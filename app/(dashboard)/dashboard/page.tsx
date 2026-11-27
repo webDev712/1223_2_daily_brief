@@ -7,7 +7,7 @@ import UserCircle from "@/app/src/components/UserCircle";
 import scrollToElement from "@/lib/html_document";
 import Loader from "@/app/src/components/Loader";
 import { useTranslations } from "next-intl";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { format, parse } from "date-fns";
 import './page.css'
 
@@ -20,7 +20,10 @@ interface HandoffToDisplayNoAnswer extends Handoff {
 
 export default function Dashboard() {
   const { date, today: todayString, timezone, now } = useDate();
-
+  const dateRef = useRef(date);
+  useEffect(() => {
+    dateRef.current = date;
+  }, [date])
   const t = useTranslations('Dashboard');
   function getGreeting() {
     const hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: timezone, hour: '2-digit', hourCycle: 'h23' }).format(now));
@@ -43,7 +46,8 @@ export default function Dashboard() {
   const [handoffsNoAnswer, setHandoffsNoAnswer] = useState<HandoffToDisplayNoAnswer[]>([]);
   const [productionDashboardRowWithNotes, setProductionDashboardRowWithNotes] = useState([])
   async function load() {
-      const dateString = format(date, "yyyy-MM-dd");
+      const dateString = format(dateRef.current, "yyyy-MM-dd");
+      let dateRefCurrent = dateRef.current;
 
       const res = await fetch(`/api/brief_history?date_from=${dateString}&date_to=${dateString}`);
 
@@ -155,7 +159,7 @@ export default function Dashboard() {
       }).sort((a, b) => (b.freezed || !b.is_department_journal || b.duty_count > 0 ? 2 : b.reports?.length ? 1 : 0)
         - (a.freezed || !a.is_department_journal || a.duty_count > 0 ? 2 : a.reports?.length ? 1 : 0) || a.department_name.localeCompare(b.department_name));
 
-      const ppoh_master_res = await fetch(`/api/ppohMaster?page=${1}&page_size=${1000000}&from_date=${format(date, 'yyyy-MM-dd')}&to_date=${format(date, 'yyyy-MM-dd')}`);
+      const ppoh_master_res = await fetch(`/api/ppohMaster?page=${1}&page_size=${1000000}&from_date=${format(dateRefCurrent, 'yyyy-MM-dd')}&to_date=${format(dateRefCurrent, 'yyyy-MM-dd')}`);
       if (!ppoh_master_res.ok){
           console.log('Failed to load ppoh_master');
           setLoading(false);
@@ -254,7 +258,7 @@ export default function Dashboard() {
       const interval = setInterval(() => {
           if (document.visibilityState !== 'visible') return;
           load()
-      }, 60000);
+      }, 5000);
 
       return () => clearInterval(interval);
   }, []);
