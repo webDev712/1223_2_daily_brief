@@ -88,6 +88,8 @@ body > .sidebar + div > div:last-child{
   transition: all 0.3s ease !important;
   user-select: none !important;
   text-decoration: none !important;
+  text-wrap-mode: nowrap;
+  height: max-content;
 }
 
 
@@ -277,7 +279,7 @@ div .progress-bar{
 }
 
 .red{
-  color: #F04438;
+  color: #F04438 !important;
 }
 
 .red-background{
@@ -302,11 +304,11 @@ div .progress-bar{
 
 .orange,
 .orange::after{
-  color: #ffb23e;
+  color: #ffb23e !important;
 }
-
+ 
 .green{
-  color: #28ae2a
+  color: #28ae2a !important;
 }
 
 [img-id="document-yellow"]{
@@ -656,9 +658,32 @@ img {
       padding: 0 !important;
       margin: 0 !important;
     }
-
+ 
     div:has(> .img-fullscreen){
       min-width: 90vw;
       max-width: 95vw;
+    }
+
+
+    .production-date-range-trigger{
+        width: 100%;
+        max-width: 100%;
+        text-wrap-mode: wrap;
+    }
+
+    .rdrMonths{
+        flex-direction: column !important;
+    }
+
+    .rdrMonth + .rdrMonth{
+        display: none;
+    }
+
+    .production-date-range-popup .rdrDefinedRangesWrapper{
+        display: none;
+    }
+
+    .production-date-range-popup{
+        z-index: 10000;
     }
 }
