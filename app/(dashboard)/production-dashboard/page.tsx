@@ -204,7 +204,7 @@ export default function ProductionDashboard() {
                                         setShowDateRange(prev => !prev);
                                     }}
                                 >
-                                    📅 {format(dateFrom, t('dateFormat'), { locale: dateLocale })}
+                                    <div>📅 </div>{format(dateFrom, t('dateFormat'), { locale: dateLocale })}
                                     {" - "}
                                     {format(dateTo, t('dateFormat'), { locale: dateLocale })}
                                 </button>
@@ -289,6 +289,23 @@ export default function ProductionDashboard() {
                                 )})}
                             </select>
                         </label>
+                        <div className="button-d-bl-sm desktop" onClick={() => {
+                            if (dateFrom > dateTo) {
+                                toast.error(t('toasts.invalidRange')); 
+                                return 0;
+                            };
+                            setPage(1);
+                            setReload(prev => prev + 1);
+                        }}>{t('filters.filter')}</div>
+                        <div className="button-w-bl desktop"
+                            onClick={() => {
+                                setShowOnlyWithNotes(true);
+                                setDateFrom(new Date(2024, 0, 1));
+                                setDateTo(yesterday);
+                                setReload(prev => prev + 1);
+                            }}
+                        >{t('filters.showAllNotes')}</div>
+                        <div className="mobile">
                         <div className="button-d-bl-sm" onClick={() => {
                             if (dateFrom > dateTo) {
                                 toast.error(t('toasts.invalidRange')); 
@@ -305,6 +322,8 @@ export default function ProductionDashboard() {
                                 setReload(prev => prev + 1);
                             }}
                         >{t('filters.showAllNotes')}</div>
+
+                        </div>
                     </div>
                     <div className="table-wrapper">
                         <div className="table-header">
@@ -325,18 +344,49 @@ export default function ProductionDashboard() {
                             {tableData.map((row: ProductionRow, i) => {
                                 return (
                                 <div key={row.id}>
-                                    <div>{String(row.date)}</div>
-                                    <div>{row.employee_name}</div>
-                                    <div style={{color: getColorsFromName(row.department).dark}}>{row.department}</div>
-                                    <div before-text={t('mobileLabels.pieces')}>{row.pieces}</div>
-                                    <div before-text={t('mobileLabels.value')}>{row.value}</div>
-                                    <div before-text={t('mobileLabels.hours')}>{row.hours}</div>
-                                    <div before-text={t('mobileLabels.ppoh')}>{row.ppoh}</div>
-                                    <div before-text={t('mobileLabels.targetPpoh')}>{row.target_ppoh}</div>
-                                    <div before-text={t('mobileLabels.efficiency')} className={row.delta_ppoh < 0 ? 'red-b' : row.delta_ppoh === 0 ? 'orange-b' : 'green-b'}>{row.delta_ppoh}</div>
-                                    <div className={row.efficiency < 100 ? 'red-b' : row.efficiency === 100 ? 'orange-b' : 'green-b'}>{row.efficiency}</div>
+                                    <div>
+                                        <div className="mobile">{t('table.date')}</div>
+                                        <div>{String(row.date)}</div>
+                                    </div>
+                                    <div>
+                                        <div className="mobile">{t('table.employee')}</div>
+                                        <div>{row.employee_name}</div>
+                                    </div>
+                                    <div style={{color: getColorsFromName(row.department).dark}}>
+                                        <div className="mobile">{t('table.department')}</div>
+                                        <div>{row.department}</div>
+                                    </div>
+                                    <div>
+                                        <div className="mobile">{t('table.pieces')}</div>
+                                        <div>{row.pieces}</div>
+                                    </div>
+                                    <div>
+                                        <div className="mobile">{t('table.value')}</div>
+                                        <div>{row.value}</div>
+                                    </div>
+                                    <div>
+                                        <div className="mobile">{t('table.hours')}</div>
+                                        <div>{row.hours}</div>
+                                    </div>
+                                    <div>
+                                        <div className="mobile">{t('table.ppoh')}</div>
+                                        <div>{row.ppoh}</div>
+                                    </div>
+                                    <div>
+                                        <div className="mobile">{t('table.targetPpoh')}</div>
+                                        <div>{row.target_ppoh}</div>
+                                    </div>
+                                    <div>
+                                        <div className="mobile">{t('table.deltaVsTarget')}</div>
+                                        <div className={row.delta_ppoh < 0 ? 'red b' : row.delta_ppoh === 0 ? 'orange b' : 'green b'}>{row.delta_ppoh}</div>
+                                    </div>
+                                    <div>
+                                        <div className="mobile">{t('table.efficiency')}</div>
+                                        <div className={row.efficiency < 100 ? 'red b' : row.efficiency === 100 ? 'orange b' : 'green b'}>{row.efficiency}%</div>
+                                    </div>
                                     <div style={{position: 'relative'}}>
                                         <textarea
+                                            placeholder="Notes..."
                                             value={row.notes || ""}
                                             ref={(el) => {
                                                 if (el) {

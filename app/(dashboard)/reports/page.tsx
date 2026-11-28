@@ -900,7 +900,7 @@ return (
                       ) {
                         return (
                           <div className="report" key={`report_${r.id}`} id={`report_${r.id}`} style={{gridTemplateRows: `repeat(${r.schedules?.length ?? 1}, auto)`}} >
-                            <div>
+                            <div className="desktop">
                               <span className='button-w-bl' style={{margin: 'auto 0'}} onClick={() => {
                                 if (!user?.permissions.edit_reports){
                                   toast.error(t("no_permission"))
@@ -912,27 +912,51 @@ return (
                               }}>{t("edit")}</span>
                             </div>
                             <div>
+                              <div className="mobile">{t("col_report")}</div>
                               <div className="show">{r.name}</div>
                             </div>
                             <div>
+                              <div className="mobile">{t("col_source")}</div>
                               <div className="show">{r.source}</div>
                             </div>
-                            <div>
-                              <div className="show">
-                                {r.metric ? (metricLabels[r.metric] ?? r.metric) : ''}
-                                {r.metric === 'Metric' && ` ${t("metric_range", { from: r.metric_range_from ?? '', to: r.metric_range_to ?? '' })}`}
+                            {r.metric ? (
+                              <div>
+                                <div className="mobile">{t("col_metric")}</div>
+                                <div className="show">
+                                  {r.metric ? (metricLabels[r.metric] ?? r.metric) : ''}
+                                  {r.metric === 'Metric' && ` ${t("metric_range", { from: r.metric_range_from ?? '', to: r.metric_range_to ?? '' })}`}
+                                </div>
+                              </div>
+                            ) : (<div></div>)}
+                            <div className="schedule-column">
+                              <div className="mobile">{t("col_period")}</div>
+                              <div>
+                                {renderScheduleFields(r, 'period', dep.id, false)}
                               </div>
                             </div>
                             <div className="schedule-column">
-                              {renderScheduleFields(r, 'period', dep.id, false)}
+                              <div className="mobile">{t("col_day_time")}</div>
+                              <div>
+                                {renderScheduleFields(r, 'time', dep.id, false)}
+                              </div>
                             </div>
                             <div className="schedule-column">
-                              {renderScheduleFields(r, 'time', dep.id, false)}
-                            </div>
-                            <div className="schedule-column">
-                              {renderScheduleFields(r, 'holder', dep.id, false)}
+                              <div className="mobile">{t("col_default_holder")}</div>
+                              <div>
+                                {renderScheduleFields(r, 'holder', dep.id, false)}
+                              </div>
                             </div>
                             <div>
+                              <span className='button-w-bl mobile-button' style={{margin: 'auto 0'}} onClick={() => {
+                                if (!user?.permissions.edit_reports){
+                                  toast.error(t("no_permission"))
+                                  return;
+                                }
+                                setReportToAdd({...r});
+                                setReportDepartmentId(dep.id);
+                                setShowAddReport(true);
+                              }}>{t("edit")}</span>
+
                               <div style={{margin: 'auto auto auto 0', height: 'min-content'}} className="button-r-sm" onClick={() => {
                                 if (!user?.permissions.edit_reports){
                                   toast.error(t("no_permission"))

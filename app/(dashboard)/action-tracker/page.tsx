@@ -496,7 +496,7 @@ export default function ActionTracker () {
                                         setShowDateRange(prev => !prev);
                                     }}
                                 >
-                                    📅 {format(filters.fromDate, "MMMM d, yyyy", { locale: dateLocale })}
+                                    <div>📅 </div>{format(filters.fromDate, "MMMM d, yyyy", { locale: dateLocale })}
                                     {" - "}
                                     {format(filters.toDate, "MMMM d, yyyy", { locale: dateLocale })}
                                 </button>
@@ -636,47 +636,53 @@ export default function ActionTracker () {
                             {auditLogData.map((row: DailyLogRow, i) => {
                                 return (
                                 <div key={row.id}>
-                                    <div>{formatDateWithoutTimezone(row.date)}</div>
-                                    {/* <div>{row.date}</div> */}
-                                    <div>{row.u_name}{row.assigned_to_name && row.assigned_to_name !== row.u_name ? ` → ${row.assigned_to_name}` : ''}</div>
-                                    <div style={{color: getColorsFromName(row.d_name ?? '').dark}} before-text={t('table.beforeDepartment')}>
+                                    <div>
+                                        <div className="mobile">{t('table.date')}</div>
+                                        <div>{formatDateWithoutTimezone(row.date)}</div>
+                                    </div>
+                                    <div>
+                                        <div className="mobile">{t('table.employee')}</div>
+                                        <div>{row.u_name}{row.assigned_to_name && row.assigned_to_name !== row.u_name ? ` → ${row.assigned_to_name}` : ''}</div>
+                                    </div>
+                                    <div>
+                                        <div className="mobile">{t('table.departmentImpacted')}</div>
                                         <Link
                                             href={`/daily-brief?${row.saved_brief_id ? `brief_id=${row.saved_brief_id}&` : ''}${row.finding_id ? `finding_id=${row.finding_id}&` : ''}${row.brief_date ? `date=${format(parse(row.brief_date, 'yyyy-MM-dd', new Date()), 'dd-MM-yyyy')}&` : ''}department_id=${row.brief_department_id ?? row.department_id}`}
-                                            style={{color: 'inherit', textDecoration: 'underline', cursor: 'pointer'}}
+                                            style={{color: getColorsFromName(row.d_name ?? '').dark, textDecoration: 'underline', cursor: 'pointer'}}
                                         >
                                             {row.d_name}
                                         </Link>
                                     </div>
-                                    <div before-text={t('table.beforeShift')}>{row.shift}</div>
-                                    <div before-text={t('table.beforeCategory')} style={{color: getColorsFromName(row.category ?? '').dark}} className='b'>{row.category}</div>
-                                    <div before-text={t('table.beforeSeverity')} className={row.severity === 'Low' ? 'b' : (row.severity === 'Med' ? 'orange b' : 'red b')}>{severityLabel(row.severity)}</div>
-                                    <div before-text=''>{row.text}</div>
-                                    <div before-text=''>
-                                        <div className='button-w-bl' onClick={() => { setRowShowActions(row) }}>{t('table.showList')} {row.actions && `(${row.actions.length})`}</div>
+                                    <div>
+                                        <div className="mobile">{t('table.shift')}</div>
+                                        <div>{row.shift}</div>
                                     </div>
-                                     {(() => {
+                                    <div className='b'>
+                                        <div className="mobile">{t('table.category')}</div>
+                                        <div style={{color: getColorsFromName(row.category ?? '').dark}}>{row.category}</div>
+                                    </div>
+                                    <div>
+                                        <div className="mobile">{t('table.severity')}</div>
+                                        <div  className={row.severity === 'Low' ? 'b' : (row.severity === 'Med' ? 'orange b' : 'red b')}>{severityLabel(row.severity)}</div>
+                                    </div>
+                                    <div>{row.text}</div>
+                                    <div>
+                                        <div className='button-w-bl desktop' onClick={() => { setRowShowActions(row) }}>{t('table.showList')} {row.actions && `(${row.actions.length})`}</div>
+                                    </div>
+                                    {(() => {
                                         const startDate = new Date(row.date);
-                                        const endDate = row.date_resolved
-                                            ? new Date(row.date_resolved)
-                                            : new Date();
-
+                                        const endDate = row.date_resolved ? new Date(row.date_resolved) : new Date();
                                         const daysOpen = differenceInCalendarDays(endDate, startDate);
-
                                         return (
-                                            <div
-                                                className={
-                                                    daysOpen < 3
-                                                        ? 'green b'
-                                                        : daysOpen < 10
-                                                            ? 'orange b'
-                                                            : 'red b'
-                                                }
-                                            >
+                                        <div>
+                                            <div className="mobile">{t('table.daysOpen')}</div>
+                                            <div className={ daysOpen < 3 ? 'green b' : daysOpen < 10 ? 'orange b' : 'red b' }>
                                                 {daysOpen}
                                             </div>
-                                        );
+                                        </div>);
                                     })()}
-                                    <div before-text={t('table.beforeStatus')}>
+                                    <div>
+                                        <div className="mobile">{t('table.status')}</div>
                                         <div className={row.status === 'Resolved' ? 'green b' : (row.status === 'In progress' ? 'orange b resolve-button' : 'red b resolve-button')}>
                                             {row.status.toLowerCase() === 'resolved' ? (
                                                 <div>{t('status.resolved')}</div>
@@ -689,9 +695,12 @@ export default function ActionTracker () {
                                             )}
                                     </div>
                                     </div>
-                                    {user.permissions.edit_action_tracker === true && (<div>
-                                        <div className="button-w-bl" onClick={() => { resetInvenassetFields(); setAuditLogRowToAdd({...row, date: format(new Date(row.date), 'MM-dd-yyyy')}); setShowAdd(true); }}>{t('table.edit')}</div>
-                                    </div>)}
+                                    <div className='mobile'>{row.text}</div>
+                                    <div>
+                                        <div className='button-w-bl mobile-button' onClick={() => { setRowShowActions(row) }}>{t('table.showList')} {row.actions && `(${row.actions.length})`}</div>
+                                        {user.permissions.edit_action_tracker === true && (<div className="button-w-bl" onClick={() => { resetInvenassetFields(); setAuditLogRowToAdd({...row, date: format(new Date(row.date), 'MM-dd-yyyy')}); setShowAdd(true); }}>{t('table.edit')}</div>)}
+
+                                    </div>
                                 </div>)
                             })}
                         </div>

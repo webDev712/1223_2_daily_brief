@@ -558,6 +558,17 @@
     color: rgb(33, 37, 41);
 }
 
+.reports .desktop{
+    display: block !important;
+}
+
+.reports .mobile{
+    display: none !important;
+}
+
+.reports .mobile-button{
+    display: none !important;
+}
 
 @media (max-width: 500px) {
     .reports .schedule-slot-fields{
@@ -571,12 +582,16 @@
     }
     
     .reports .table-wrapper > .table-reports{
-        width: max-content;
-        min-width: 600px
+        width: 100%;
+        min-width: unset
     }
 
     .reports .how-to-use{
-        background-position: left 20px top 25px;
+        background-position: center;
+    }
+
+    .reports .how-to-use:has(input[type="checkbox"]:checked) {
+        background-position: 20px;
     }
 
     .reports div.flex > h3 + div.flex > span{
@@ -605,5 +620,106 @@
 
     .reports .confirm.add-report > div > div:nth-child(2) > div:nth-child(4){
         flex-direction: row;
+    }
+
+    .reports div.flex:has(+ .table-wrapper) {
+        /* flex-wrap: wrap; */
+        gap: 10px;
+        justify-content: start;
+    }
+    
+    .reports div.flex:has( + .table-wrapper) > h3{
+        text-wrap-mode: wrap;
+    }
+
+    .reports .table-reports {
+        width: 100%;
+        min-width: unset;
+    }
+    .reports .table-reports > div:first-child{
+        display: none;
+    }
+
+    .reports .table-reports .report{
+        width: 100%;
+        display: flex;
+        flex-direction: column;
+        padding: 20px 10px;
+    }
+
+    .reports .table-reports .report:has(+ .report){
+        border-bottom: 2px solid #eaecf0;
+    }
+
+
+
+    .reports .mobile{
+        display: block !important;
+        padding: 0 !important;
+        font-weight: 600;
+        width: 100px !important; 
+        position: relative;
+        text-align: left;
+        margin: auto 0 !important;
+    }
+
+    .reports .mobile + * {
+        padding: 0 !important;
+        text-align: left;
+        line-height: 1.2;
+        width: auto;
+    }
+
+    .reports .mobile + * > * {
+        padding-left: 0 !important;
+        text-align: left;
+        margin-right: auto;
+        width: auto;
+    }
+
+    .reports .mobile-button{
+        display: block !important;
+    }
+
+    .reports .table-reports > div > :nth-child(8){
+        justify-content: space-around;
+        gap: 5px;
+    }
+
+    .reports .table-reports > div > :nth-child(8) > *{
+        border-radius: 10px;
+        width: auto;
+        padding: 12px 20px;
+        flex: 1;
+        display: block;
+        height: 100% !important;
+        margin: auto 0 !important;
+        min-width: unset;
+        max-width: unset;
+    }
+
+    .reports .table-reports .report > div:not(:last-child){
+        width: 100% !important;
+        display: grid !important;
+        padding: 0px 10px !important;
+        grid-template-columns: 80px 1fr !important;
+        gap: 10px !important;
+
+    }
+
+    .reports .table-reports .report > div.desktop{
+        display: none !important;
+    }
+
+    .reports .table-reports .schedule-column > .schedule-stack{
+        grid-row: unset
+    }
+
+    .reports .table-reports > div > :nth-child(7) > div{
+        margin: auto 0;
+    }
+
+    .reports .table-reports > .report > div:nth-child(6) > div > div.show > div:first-child{
+        width: auto;
     }
 }

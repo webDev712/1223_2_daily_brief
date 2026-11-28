@@ -7,6 +7,7 @@
 
 .brief-history .table > label{
     display: flex;
+    flex-direction: row;
     padding: 10px 20px;
     background-color: white;
     cursor: pointer;
@@ -22,6 +23,7 @@
     overflow: hidden;
     font-weight: 400;
     padding: 10px 0;
+    transition: none;
 }
 
 .brief-history .table > label > b *{
@@ -258,6 +260,9 @@
 .brief-history .table > label > div:nth-child(3) > div:nth-child(2){
     color: #98a2b3;
     background-color: transparent;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
 }
 
 .brief-history .table > label > div:nth-child(3) > div:first-child{
@@ -266,11 +271,11 @@
     gap: 10px;
 }
 
-.brief-history .table > label > div:nth-child(3) > div:first-child,
-.brief-history .table > label > div:nth-child(3) > div:nth-child(3){
+.brief-history .table > label > div:nth-child(3) > div:nth-child(2) > div:first-child,
+.brief-history .table > label > div:nth-child(3) > div:nth-child(2) > div:nth-child(3){
     flex-wrap: nowrap;
     display: flex;
-    gap: 10px;
+    gap: 5px;
     flex-basis: 100%;
 }
 
@@ -279,11 +284,12 @@
     margin-left: 0;
 }
 
-.brief-history .table > label > div:nth-child(3).duty-employees > .duty-employee-item{
+
+.brief-history .table > label > div:nth-child(3).duty-employees .duty-employee-item{
     flex-wrap: nowrap;
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 5px;
     flex-basis: 100%;
     width: 100%;
     margin: 0;
@@ -291,8 +297,8 @@
     background-color: transparent;
 }
 
-.brief-history .table > label > div:nth-child(3).duty-employees > .duty-employee-item > div:nth-child(2){
-    color: #98a2b3;
+.brief-history .table > label > div:nth-child(3).duty-employees .duty-employee-item > div:nth-child(2){
+    color: black;
     background-color: transparent !important;
 }
 
@@ -354,33 +360,30 @@
     height: 6px !important;
 }
 
-.brief-history .table > label > div:nth-child(7){
+.brief-history .table > label > div:nth-child(7) > div:nth-child(2){
     width: 100px;
     background-repeat: no-repeat;
     background-position: left center;
     padding-left: 20px;
     color: #98A2B3;
-    font-size: 12px;
 }
 
 .brief-history .table > label:first-child > div:nth-child(7){
     padding-left: 0;
 }
 
-.brief-history .table > label > div:nth-child(7).yellow{
+.brief-history .table > label > div:nth-child(7) > div:nth-child(2).yellow{
     color: #F79009;
     background-image: url('../../../public/medium.svg');
-    font-size: 14px;
 }
 
 
-.brief-history .table > label > div:nth-child(7).red{
+.brief-history .table > label > div:nth-child(7) > div:nth-child(2).red{
     color: #F04438;
     background-image: url('../../../public/high.svg');
-    font-size: 14px;
 }
 
-.brief-history .table > label > div:nth-child(8){
+.brief-history .table > label > div:nth-child(8) > div:nth-child(2){
     width: 100px;
     background-image: url('../../../public/task.svg');
     background-repeat: no-repeat;
@@ -430,6 +433,67 @@
     padding-right: 10px;
 }
 
+.brief-history .filters > :last-child{
+    padding: 5px 20px;
+    border-radius: 8px;
+    margin-left: auto;
+}
+
+.brief-history .confirm .filters select{
+        width: auto;
+    background-color: white;
+    border: 1px solid #EAECF0;
+    border-radius: 10px;
+    padding: 5px 8px;
+    padding-right: 10px;
+
+}
+
+.brief-history .confirm .filters{
+    margin-bottom: 0;
+}
+
+.mobile{
+    display: none !important;
+}
+
+.brief-history .confirm > div{
+    position: relative;
+    min-height: 100px;
+    width: 80vw;
+}
+
+.brief-history .confirm > div >.x{
+    right: 10px;
+    top: 10px;
+    position: absolute;
+}
+
+.brief-history .confirm > div > div:nth-child(4){
+    flex-direction: column;
+}
+
+.brief-history .table > label div {
+    background: transparent;
+}
+
+.brief-history .finding-list-finding > div{
+    display: flex;
+    gap: 5px;
+}
+
+.brief-history .finding-list-finding > div > *{
+    margin: auto 0;
+}
+
+.brief-history .finding-list-finding .user-circle > div{
+    border-radius: 50px !important;
+}
+
+.brief-history .finding-list-finding > div:first-child * {
+    margin: auto 0;
+}
+
 @media (max-width: 500px) {
     .brief-history .filters{
         flex-direction: column;
@@ -447,6 +511,8 @@
 
     .table {
         width: max-content;
+
+        width: 100%;
     }
 
     .brief-history .table > label > b > div:nth-child(2) > div ,
@@ -458,5 +524,119 @@
     .brief-history .table > label > b > div:nth-child(2) > div > div:last-child ,
     .brief-history .table > label > b > div:nth-child(4) > div > div:last-child {
         flex-basis: 100%;
+    }
+
+    .brief-history .table > label{
+        flex-direction: column;
+        width: 100%;
+        gap: 10px;
+    }
+
+    .brief-history .table > label:first-child{
+        display: none;
+    }
+
+    .brief-history .table > label > div{
+        width: 100% !important;
+        display: grid !important;
+        padding: 0 !important;
+        grid-template-columns: 100px 1fr !important;
+        gap: 40px !important;
+    }
+
+    .brief-history .table > label * {
+        font-size: 16px;
+    }
+
+    .brief-history .table > label > div:first-child > :nth-child(2){
+        display: flex;
+        gap: 5px;
+    }
+
+    .brief-history .table > label > div:first-child > :nth-child(2) > :nth-child(2) {
+        margin: auto 0;
+    }
+
+    .brief-history .table > label > div:first-child > :nth-child(2) > :nth-child(2):not(.today){
+        display: none;
+    }
+
+    .brief-history .mobile {
+        display: block !important;
+        padding: 0 !important;
+        font-weight: 600;
+        width: 100px !important; 
+        position: relative;
+        text-align: left;
+        margin: auto 0 !important;
+    }
+
+    .brief-history .mobile + * {
+        text-align: left;
+        margin: auto 0;
+    }
+
+    .duty-employees > :nth-child(2){
+        display: flex;
+        gap: 5px;
+        margin: 0 !important;
+    }
+
+    .duty-employees > :nth-child(2) > div{
+        display: flex;
+        gap: 5px;
+    }
+
+    .brief-history .table > label > div:nth-child(3) > div:nth-child(2){
+        margin: 0;
+        padding: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+    }
+
+    .brief-history .table > label .progress-bar {
+        width: 100% !important;
+    }
+
+    .brief-history .table > label:has(input[type="checkbox"]:checked) > b{
+        width: 100%;
+    }
+
+    .brief-history .table > label > b > div:nth-child(4) > div{
+        padding-left: 30px;
+    }
+
+    .brief-history .table > label > b > div:nth-child(4) > div > div.do-not-roll-next-brief:not(.d):hover:before, 
+    .brief-history .table > label > b > div:nth-child(4) > div > div.roll-next-brief:not(.d):hover:before {
+        width: 150px;
+    }
+
+    .brief-history .filters > :last-child{
+        width: 100% !important;
+        flex-basis: 100% !important;
+        max-width: unset !important;
+        min-width: unset !important;
+        text-align: center;
+    }
+
+    .brief-history .confirm .filters > :last-child{
+        width: auto !important;
+        flex-basis: 100% !important;
+        max-width: unset !important;
+        min-width: unset !important;
+        text-align: left;
+    }
+
+    .brief-history .finding-list-finding > div > *{
+        line-break: anywhere;
+    }
+
+    .brief-history .finding-list-finding > div:first-child{
+        flex-wrap: wrap;
+    }
+
+    .brief-history .confirm .filters{
+        gap: 5px;
     }
 }
