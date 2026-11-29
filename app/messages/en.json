@@ -186,7 +186,7 @@
       "invalid_action": "This action is not available.",
       "Forbidden": "You do not have permission for this action."
     },
-    "mentionedNotification": "INFO: You were mentioned in a finding in the {department} department on {date}: \"{action}...\" Open Daily Brief to see it.",
+    "mentionedNotification": "INFO: You were mentioned in a finding in the {department} department on {date}: \"{action}...\"",
     "add_finding_modal": "Add finding related to report \"{name}\""
   },
   "Sidebar": {
@@ -205,11 +205,11 @@
     "brief_history": "Brief History",
     "all_route": "All Route Department daily briefs",
     "reports": "Reports",
-    "configure_what": "Configure what work appears on each department's daily board.",
+    "configure_what": "Configure department's daily reports.",
     "report_scheduling": "Report Scheduling",
     "configure_which": "Configure which reports each Route Lead is required to review",
     "teams_and_roles": "Team & Roles",
-    "route_department": "Route Department members and access permissions",
+    "route_department": "Route Department members and access",
     "settings": "Settings",
     "configure_your": "Configure your account",
     "production_dashboard": "Production Dashboard",
@@ -338,7 +338,11 @@
     "tasks_label": "Tasks:",
     "no_findings": "No Findings in this brief",
     "no_tasks": "No Tasks in this brief",
-    "view_brief": "View This Daily Brief ➯"
+    "view_brief": "View This Daily Brief ➯",
+    "created_by": "Created by",
+    "department": "Department",
+    "at": "at",
+    "list_of_findings": "List of Findings"
   },
   "Reports": {
     "any_shift": "Any shift",

@@ -186,7 +186,7 @@
       "invalid_action": "Esta acción no está disponible.",
       "Forbidden": "No tienes permiso para realizar esta acción."
     },
-    "mentionedNotification": "INFO: Te mencionaron en un hallazgo del departamento {department} el {date}: \"{action}...\" Abre Daily Brief para verlo.",
+    "mentionedNotification": "INFO: Te mencionaron en un hallazgo del departamento {department} el {date}: \"{action}...\"",
     "add_finding_modal": "Agregar hallazgo relacionado con el reporte \"{name}\""
   },
   "Sidebar": {
@@ -338,7 +338,11 @@
     "tasks_label": "Tareas:",
     "no_findings": "No hay hallazgos en este informe",
     "no_tasks": "No hay tareas en este informe",
-    "view_brief": "Ver este informe diario ➯"
+    "view_brief": "Ver este informe diario ➯",
+    "created_by": "Creado por",
+    "department": "Departamento",
+    "at": "a las",
+    "list_of_findings": "Lista de hallazgos"
   },
   "Reports": {
     "any_shift": "Cualquier turno",

@@ -212,7 +212,7 @@
 }
 
 .production-dashboard > div:first-child > :nth-child(4),
-.production-dashboard > div:first-child > :last-child{
+.production-dashboard > div:first-child > :nth-last-child(2){
     height: max-content;
     padding: 4px 20px;
     margin-top: auto !important;
@@ -259,8 +259,15 @@
     border-radius: 16px 16px 0 0;
 }
 
+.production-dashboard .mobile {
+    display: none !important;
+}
+
+.production-dashboard .desktop {
+    display: auto;
+}
+
 @media (max-width: 500px) {
-    
     .table-wrapper {
         width: 100%;
         overflow-x: auto;
@@ -268,17 +275,19 @@
     }
 
     .table-wrapper > .table{
-        width: max-content;
-        min-width: 600px
+        width: 100%;
+        min-width: unset
     }
 
     .production-dashboard > div:first-child{
         flex-direction: column;
+        gap: 5px;
     }
 
     .production-dashboard .table-wrapper .table-header{
         position: relative !important;
         top: 0 !important;
+        display: none !important;
     }
     .production-dashboard .table-footer{
         flex-direction: column;
@@ -309,6 +318,7 @@
         top: -8px;
         font-size: 10px;
         color: rgb(189, 189, 189);
+        display: none;
     }
 }
 
@@ -340,5 +350,65 @@
         width: 200px !important;
         min-width: 200px !important;
         max-width: 200px !important;
+    }
+
+    .production-dashboard .table > div{
+        display: flex;
+        flex-direction: column;
+    }
+
+    .production-dashboard .table-footer > div:first-child{
+        text-wrap-mode: wrap;
+    }
+    .production-dashboard .desktop{
+        display: none !important;
+    }
+    .production-dashboard .mobile {
+        display: block !important;
+        padding: 0 !important;
+        font-weight: 600;
+        width: 100px !important; 
+        position: relative;
+        text-align: left;
+        margin: auto 0 !important;
+    }
+
+    .production-dashboard .mobile + * {
+        text-align: left;
+        margin: auto 0;
+    }
+
+    .production-dashboard .table > div > div{
+        width: 100% !important;
+        display: grid !important;
+        padding: 0 !important;
+        grid-template-columns: 100px 1fr !important;
+        gap: 40px !important;
+    }
+
+    .production-dashboard .table > div > div:last-child{
+        display: flex !important;
+        width: 100% !important;
+        flex: 1 !important;
+        max-width: unset !important;
+        min-width: unset !important;
+    }
+
+    .production-dashboard .table > div > div:last-child textarea{
+        width: 100% !important;
+        flex: 1 !important;
+        max-width: unset !important;
+        min-width: unset !important;
+    }
+
+    .production-dashboard > div:first-child > :last-child{
+        display: flex !important;
+        justify-content: space-between !important;
+        width: 100% !important;
+        flex-direction: row-reverse;
+    }
+
+    .production-dashboard > div:first-child > :last-child > *{
+        padding: 10px 15px !important;
     }
 }
