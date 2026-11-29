@@ -77,6 +77,12 @@
     "invenasset_supply_requested": "Requested",
     "invenasset_supply_ordered": "Ordered",
     "invenasset_supply_note": "Note (optional)",
+    "invenasset_complete_task": "Complete InvenAsset Task",
+    "invenasset_complete_description": "All maintenance steps below will be marked as completed in InvenAsset.",
+    "invenasset_steps_summary": "{steps} steps",
+    "invenasset_steps_metrics_summary": "{steps} steps · {metrics} metrics",
+    "invenasset_enter_all_metrics": "Enter all required metric values before completing.",
+    "invenasset_confirm_complete": "Complete Task",
     "high": "High",
     "moderate": "Moderate",
     "info": "Info",
@@ -187,7 +193,8 @@
       "Forbidden": "You do not have permission for this action."
     },
     "mentionedNotification": "INFO: You were mentioned in a finding in the {department} department on {date}: \"{action}...\"",
-    "add_finding_modal": "Add finding related to report \"{name}\""
+    "add_finding_modal": "Add finding related to report \"{name}\"",
+    "past_deadline_by": "Past Deadline ({delay} late)."
   },
   "Sidebar": {
     "dashboard": "Dashboard",

@@ -19,7 +19,7 @@ import isBlobLink from '@/lib/img';
 import scrollToElement from '@/lib/html_document';
 import { useLocale, useTranslations } from 'next-intl';
 import { getActionLogCategories } from '@/lib/config';
-import { beforeCheckTime } from '@/lib/date';
+import { formatDeadlineDelay, getDeadlineDelayMinutes } from '@/lib/date';
 import { safeUUID } from '@/lib/uuid';
 import MentionsHelper from '@/app/src/components/MentionsHelper';
 import { sendMessageGlobal } from '@/app/src/components/Chat';
@@ -70,6 +70,11 @@ export default function DailyBrief() {
   const [showCallout, setShowCallout] = useState(false)
   const [showVideoGuide, setShowVideoGuide] = useState(false)
   const [reportToCallout, setReportToCallout] = useState<Report>()
+  const [invenassetStepModal, setInvenassetStepModal] = useState<{
+    brief: SavedBrief;
+    report: Report;
+    values: Record<string, string>;
+  } | null>(null);
   const [findingText, setFindingText] = useState('')
   const [findingCursor, setFindingCursor] = useState(0)
   const [findingFocused, setFindingFocused] = useState(false)
@@ -403,6 +408,53 @@ export default function DailyBrief() {
   const [departments, setDepartments] = useState<Department[]>([])
   const [company, setCompany] = useState<Company>();
   const translation = useTranslations('DailyBrief');
+  const getReportDeadlineProps = (r: Report, briefDate: string, baseClass: string) => {
+    const delayMinutes = getDeadlineDelayMinutes(
+      r.check_before,
+      timezone,
+      r.timestamp ? new Date(r.timestamp) : now,
+      briefDate
+    );
+    if (delayMinutes <= 0) return { className: baseClass };
+    const statusClass = delayMinutes < 60 ? 'orange-background' : 'red-background';
+    return {
+      className: `${baseClass} ${statusClass}`,
+      'data-deadline-label': translation('past_deadline_by', { delay: formatDeadlineDelay(delayMinutes) }),
+    };
+  };
+  const renderReportSource = (r: Report) => (
+    r.external_source === 'invenasset' ? (
+      <span className="invenasset-source-badge">
+        <img src="/invenasset-logo.svg" alt="InvenAsset" width={14} height={14} />
+        <span>InvenAsset</span>
+      </span>
+    ) : r.source
+  );
+  const getReportMetricLabel = (r: Report) => {
+    if (r.external_source === 'invenasset') {
+      const steps = r.external_payload?.steps ?? [];
+      const meterSteps = steps.filter(s => Number(s.meter_id) > 0);
+      if (steps.length > 1) {
+        return meterSteps.length > 0
+          ? translation('invenasset_steps_metrics_summary', { steps: steps.length, metrics: meterSteps.length })
+          : translation('invenasset_steps_summary', { steps: steps.length });
+      }
+      if (steps.length === 1 && meterSteps.length === 1) {
+        return meterSteps[0].meter_name || r.metric || 'Metric';
+      }
+    }
+    return r.metric ?? 'No Metric';
+  };
+  const openInvenassetStepModal = (b: SavedBrief, r: Report) => {
+    const steps = r.external_payload?.steps ?? [];
+    const values: Record<string, string> = {};
+    for (const s of steps) {
+      if (Number(s.meter_id) > 0) {
+        values[String(s.step_id)] = s.value ?? '';
+      }
+    }
+    setInvenassetStepModal({ brief: b, report: r, values });
+  };
   const [showSelectShift, setShowSelectShift] = useState(false);
   const [selectedShift, setSelectedShift] = useState<string>("");
   const [pendingHandoff, setPendingHandoff] = useState<{brief: SavedBrief; handoff: SavedBrief['handoffs'][number]} | null>(null);
@@ -1075,6 +1127,76 @@ export default function DailyBrief() {
                             </div>
                           </div>
                         )}
+                        {invenassetStepModal && invenassetStepModal.brief.id === b.id && (
+                          <div className='confirm callout invenasset-steps-modal'>
+                            <div>
+                              <h1>{translation('invenasset_complete_task')}</h1>
+                              <p>{invenassetStepModal.report.name}</p>
+                              <p style={{ fontSize: 13, color: '#667085' }}>{translation('invenasset_complete_description')}</p>
+                              <div className='invenasset-steps-list'>
+                                {(invenassetStepModal.report.external_payload?.steps ?? []).map((step, idx) => {
+                                  const sid = String(step.step_id);
+                                  const hasMeter = Number(step.meter_id) > 0;
+                                  return (
+                                    <div className='invenasset-step-item' key={`${sid}-${idx}`}>
+                                      <label className='invenasset-step-row'>
+                                        <input type='checkbox' checked readOnly />
+                                        <span>{idx + 1}. {step.text || step.meter_name}</span>
+                                      </label>
+                                      {hasMeter && (
+                                        <div className='invenasset-step-metric'>
+                                          <span>{step.meter_name || 'Metric'}:</span>
+                                          <input
+                                            type='number'
+                                            step='any'
+                                            className='input'
+                                            placeholder='Value'
+                                            value={invenassetStepModal.values[sid] ?? ''}
+                                            onChange={(e) => {
+                                              const val = e.target.value;
+                                              setInvenassetStepModal(prev => prev ? ({
+                                                ...prev,
+                                                values: { ...prev.values, [sid]: val },
+                                              }) : null);
+                                            }}
+                                          />
+                                        </div>
+                                      )}
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                              <div>
+                                <div className='button-w-bl' onClick={() => setInvenassetStepModal(null)}>{translation('cancel')}</div>
+                                <div
+                                  className={savingReports.includes(invenassetStepModal.report.id) ? 'button-d-bl d' : 'button-d-bl'}
+                                  onClick={async () => {
+                                    if (savingReports.includes(invenassetStepModal.report.id)) return;
+                                    const modal = invenassetStepModal;
+                                    const steps = modal.report.external_payload?.steps ?? [];
+                                    const meterSteps = steps.filter(s => Number(s.meter_id) > 0);
+                                    for (const s of meterSteps) {
+                                      const val = (modal.values[String(s.step_id)] ?? '').trim();
+                                      if (!val || !Number.isFinite(Number(val))) {
+                                        toast.error(translation('invenasset_enter_all_metrics'));
+                                        return;
+                                      }
+                                    }
+                                    const summary = meterSteps
+                                      .map(s => `${s.meter_name || 'Metric'}: ${(modal.values[String(s.step_id)] ?? '').trim()}`)
+                                      .join(', ');
+                                    const ok = await changeBrief(modal.brief, 'complete', {
+                                      report_id: modal.report.id,
+                                      text: summary,
+                                      step_values: modal.values,
+                                    });
+                                    if (ok) setInvenassetStepModal(null);
+                                  }}
+                                >{translation('invenasset_confirm_complete')}</div>
+                              </div>
+                            </div>
+                          </div>
+                        )}
                       </div>
                       <div>
                         <div style={{display: 'flex', justifyContent: 'left', gap: 32, width: '100%'}}>
@@ -1336,7 +1458,7 @@ export default function DailyBrief() {
                         </div>
                         {reports_sorted.filter((r: Report) => !r.holder_id && (filters.user_id === '') && (filters.day_time === '' || filters.day_time.toLowerCase() === r.day_time.toLowerCase())).map(
                           (r: Report, i: number) => (
-                            <div className={i === 0 ? 'report reports-to-assign' : 'report'} key={r.id}>
+                            <div {...getReportDeadlineProps(r, b.date, i === 0 ? 'report reports-to-assign' : 'report')} key={r.id}>
                               <div></div>
                               <div>{r.name}</div>
                               <div>
@@ -1344,9 +1466,9 @@ export default function DailyBrief() {
                                 {r.shift_name && <div style={{fontSize: 10}}>{r.shift_name}</div>}
                                 {r.check_before && (<div style={{ fontSize: 10, fontWeight: 600, lineHeight: 1.2 }}>{translation('check_before')}: {r.check_before}</div>)}
                               </div>
-                              <div>{r.source}</div>
+                              <div>{renderReportSource(r)}</div>
                               <div>{translation('assignee')}: <div className=''>{leads.find((lead: User) => lead.id === r.holder_id)?.name ?? '-'}</div></div>
-                              <div style={{color: '#000000', fontSize: 14, fontFamily: 'inherit'}}>{r.metric ?? 'No Metric'}</div>
+                              <div style={{color: '#000000', fontSize: 14, fontFamily: 'inherit'}}>{getReportMetricLabel(r)}</div>
                               <div className={noAccessEdit(b) ? 'button-w-bl d' : 'button-w-bl'} onClick={() => {if (!noAccessEdit(b)) addReportFinding(r, b)}}>Create Finding</div>
                               <span className={r.timestamp ? translation('done') : translation('pending')}>{r.timestamp ? briefTime.format(new Date(r.timestamp)) : b.freezed === true ? 'Not Done' : 'Pending'}</span>
                               <div className={r.checked || noAccessEdit(b) || (!manager && user.department_id !== b.department_id) ? 'button-d-bl-sm d' : 'button-d-bl-sm'} onClick={() => {if (!r.checked && !noAccessEdit(b) && (manager || user.department_id === b.department_id)) updateReports(b, {...r, holder_id: user.id}, r.checked)}}>{translation('take')}</div>
@@ -1355,8 +1477,12 @@ export default function DailyBrief() {
                         )}
                         {reports_sorted.filter((r: Report) => r.holder_id === user.id && (filters.user_id === '' || filters.user_id === r.holder_id) && (filters.day_time === '' || filters.day_time.toLowerCase() === r.day_time.toLowerCase())).map(
                           (r: Report, i: number) => (
-                            <div className={(i === 0 ? 'report border-top reports-you-took' : 'report') + (beforeCheckTime(r.check_before, timezone, r.timestamp ? new Date(r.timestamp) : now, b.date) ? '' : ' red-background')} key={r.id}>
+                            <div {...getReportDeadlineProps(r, b.date, i === 0 ? 'report border-top reports-you-took' : 'report')} key={r.id}>
                               <input className={savingReports.includes(r.id) || noAccessReport(b, r) ? 'd' : ''} disabled={savingReports.includes(r.id) || noAccessReport(b, r)} type='checkbox' checked={r.checked} onChange={() => {
+                                if (!r.checked && r.external_source === 'invenasset' && (r.external_payload?.steps?.length ?? 0) > 1) {
+                                  openInvenassetStepModal(b, r);
+                                  return;
+                                }
                                 const metric_lowercase = r.metric?.toLowerCase();
                                 if ((metric_lowercase === 'metric' || 
                                      metric_lowercase === 'count' ||
@@ -1375,11 +1501,11 @@ export default function DailyBrief() {
                                 {r.shift_name && <div style={{fontSize: 10}}>{r.shift_name}</div>}
                                 {r.check_before && (<div style={{ fontSize: 10, fontWeight: 600, lineHeight: 1.2 }}>{translation('check_before')}: {r.check_before}</div>)}
                               </div>
-                              <div>{r.source}</div>
+                              <div>{renderReportSource(r)}</div>
                               <div>{translation('assignee')}: <div className='green' style={{display: 'flex', gap: '5px'}}><UserCircle user_name={leads.find((lead: User) => lead.id === r.holder_id)?.name || 'A'} size={15}></UserCircle><span>{leads.find((lead: User) => lead.id === r.holder_id)?.name} (You)</span></div></div>
                               <div style={{ display: 'flex', flexDirection: 'column', color: '#000000', fontSize: 14, fontFamily: 'inherit' }}>
                                 <div className="flex" style={{ gap: 5, marginBottom: 5 }}>
-                                  {r.metric ? (<div style={{ margin: 'auto 0' }}>{r.metric}</div>) : 'No Metric'}
+                                  {r.external_source === 'invenasset' || r.metric ? (<div style={{ margin: 'auto 0' }}>{getReportMetricLabel(r)}</div>) : 'No Metric'}
                                   {(r.metric === 'Image') && r.checked !== true && (
                                     <ImageUploader disabled={(r.checked ?? false) || noAccessReport(b, r)} send_url_to={(url) => {
                                       if (!r.checked && !noAccessReport(b, r)) {
@@ -1403,6 +1529,7 @@ export default function DailyBrief() {
                                         value={r.text ?? ''}
                                         disabled={(r.checked ?? false) || noAccessReport(b, r)}
                                         type="number"
+                                        step="any"
 
                                         onChange={(e) => {
                                             if (!r.checked && !noAccessReport(b, r)) {
@@ -1558,6 +1685,9 @@ export default function DailyBrief() {
                                       </label>
                                     )}
                                   </div>) }
+                                {r.checked && r.external_source === 'invenasset' && r.metric === 'No Metric' && r.text && (
+                                  <strong>{r.text}</strong>
+                                )}
                                 
                             </div>
                               <div className={noAccessEdit(b) ? 'button-w-bl d' : 'button-w-bl'} onClick={() => {if (!noAccessEdit(b)) addReportFinding(r, b)}}>Create Finding</div>
@@ -1570,7 +1700,7 @@ export default function DailyBrief() {
                         )}
                         {reports_sorted.filter((r: Report) => r.holder_id && r.holder_id !== user.id && (filters.user_id === '' || filters.user_id === r.holder_id) && (filters.day_time === '' || filters.day_time.toLowerCase() === r.day_time.toLowerCase())).map(
                           (r: Report, i: number) => (
-                            <div className={(i === 0 ? 'report border-top reports-other-users-took' : 'report') + (beforeCheckTime(r.check_before, timezone, r.timestamp ? new Date(r.timestamp) : now, b.date) ? '' : ' red-background')} key={r.id}>
+                            <div {...getReportDeadlineProps(r, b.date, i === 0 ? 'report border-top reports-other-users-took' : 'report')} key={r.id}>
                               <div></div>
                               <div>{r.name}</div>
                               <div>
@@ -1578,9 +1708,9 @@ export default function DailyBrief() {
                                 {r.shift_name && <div style={{fontSize: 10}}>{r.shift_name}</div>}
                                 {r.check_before && (<div style={{ fontSize: 10, fontWeight: 600, lineHeight: 1.2 }}>{translation('check_before')}: {r.check_before}</div>)}
                               </div>
-                              <div>{r.source}</div>
+                              <div>{renderReportSource(r)}</div>
                               <div>{translation('assignee')}: <div className='' style={{display: 'flex', gap: '5px'}}><UserCircle user_name={leads.find((lead: User) => lead.id === r.holder_id)?.name || 'A'} size={15}></UserCircle><span>{leads.find((lead: User) => lead.id === r.holder_id)?.name}</span></div></div>
-                              <div style={{ display: 'flex', flexDirection: 'column', color: '#000000', fontSize: 14, fontFamily: 'inherit' }}><div>{r.metric ?? 'No Metric'}</div>{r.checked && r.metric === 'Image' && r.text && isBlobLink(r.text) === true && 
+                              <div style={{ display: 'flex', flexDirection: 'column', color: '#000000', fontSize: 14, fontFamily: 'inherit' }}><div>{getReportMetricLabel(r)}</div>{r.checked && r.metric === 'Image' && r.text && isBlobLink(r.text) === true && 
                                   (<div style={{ position: 'relative' }}>
                                     {r.text && (
                                       <label>
