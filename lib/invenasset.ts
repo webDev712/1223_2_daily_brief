@@ -398,6 +398,16 @@ export function formatInvenassetMaintenanceText(steps: InvenassetMaintenanceStep
 
 const maintenanceSyncInFlight = new Map<string, Promise<boolean>>();
 
+const INVENASSET_EMAIL_ALIAS_DOMAINS = new Set(["helenasdc.com", "helenascleaners.com"]);
+
+export function normalizeInvenassetEmail(value: unknown) {
+    const email = typeof value === "string" ? value.trim().toLowerCase() : "";
+    const at = email.lastIndexOf("@");
+    if (at <= 0) return email;
+    const domain = email.slice(at + 1);
+    return INVENASSET_EMAIL_ALIAS_DOMAINS.has(domain) ? `${email.slice(0, at)}@helenas.alias` : email;
+}
+
 async function runSyncInvenassetMaintenanceTasks(companyId: string, date: string, timezone: string): Promise<boolean> {
     let connection: { companyId: number; token: string; prevEtag: string | null };
     try {
@@ -471,7 +481,7 @@ async function runSyncInvenassetMaintenanceTasks(companyId: string, date: string
     const mainDeptIds = new Set<string>(mainDepartments.map((d: any) => String(d.id)));
     const usersByEmail = new Map<string, { id: string; department_id: string }>();
     for (const u of localUsers) {
-        const email = typeof u.email === "string" ? u.email : "";
+        const email = normalizeInvenassetEmail(u.email);
         const deptId = u.department_id ? String(u.department_id) : "";
         if (email && deptId && mainDeptIds.has(deptId) && !usersByEmail.has(email)) {
             usersByEmail.set(email, { id: String(u.id), department_id: deptId });
@@ -481,7 +491,7 @@ async function runSyncInvenassetMaintenanceTasks(companyId: string, date: string
     const tasksByDept = new Map<string, { task: any; userId: string }[]>();
     for (const task of remoteData.tasks) {
         const extId = typeof task?.external_id === "string" ? task.external_id.trim() : "";
-        const targetEmail = typeof task?.target_email === "string" ? task.target_email.trim().toLowerCase() : "";
+        const targetEmail = normalizeInvenassetEmail(task?.target_email);
         if (!extId || !targetEmail) continue;
         const matched = usersByEmail.get(targetEmail);
         if (!matched) continue;
