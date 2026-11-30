@@ -47,6 +47,11 @@ export async function GET(request: Request) {
               AND (
                 d.id IN (SELECT department_id FROM saved)
                 OR EXISTS (
+                    SELECT 1 FROM saved_report sr
+                    WHERE sr.company_id = ${company_id} AND sr.department_id = d.id
+                        AND sr.transfer_at = ${date}::date AND sr.cancelled_at IS NULL
+                )
+                OR EXISTS (
                     SELECT 1 FROM report r
                     JOIN report_schedule s ON s.report_id = r.id AND s.company_id = r.company_id
                     WHERE r.company_id = ${company_id} AND r.archived IS NOT TRUE

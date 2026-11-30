@@ -27,6 +27,7 @@ async function checkReportsDeadline (request: Request) {
         WHERE sr.date = (NOW() AT TIME ZONE c.timezone)::date
             AND sr.check_before is not NULL
             AND sr.checked <> TRUE
+            AND sr.transfer_at IS NULL
             AND c.id = sr.company_id
             AND sr.holder_id = u.id
             AND (

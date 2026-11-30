@@ -172,12 +172,15 @@ export async function POST(request: Request) {
             throw Object.assign(new Error("brief_read_only"), { status: 409 });
         }
         const duties = await client.query("SELECT user_id FROM brief_duty WHERE saved_brief_id = $1 AND user_id = $2 AND ended_at IS NULL", [id, user.id]);
-        if (!duties.rows.length && !(manager && ["reassign", "finding", "add_task", "task", "shift", "driving", "add_cover", "cover_driver", "update_cover", "remove_cover"].includes(action))) {
+        if (!duties.rows.length && !(manager && (
+            ["reassign", "finding", "add_task", "task", "shift", "driving", "add_cover", "cover_driver", "update_cover", "remove_cover", "transfer", "remove_transfer"].includes(action)
+            || (action === "submit" && b.started_at && Number.isInteger(body.report_id))
+        ))) {
             throw Object.assign(new Error("Forbidden"), { status: 403 });
         }
         const departmentEditor = manager || (user.department_id === b.department_id && user.permissions.update_brief);
         const briefEditor = departmentEditor || (duties.rows.length > 0 && user.permissions.update_brief);
-        const reportActions = ["take", "withdraw", "reassign", "value", "complete", "undo"];
+        const reportActions = ["take", "withdraw", "reassign", "value", "complete", "undo", "transfer", "remove_transfer"];
 
         if (reportActions.includes(action)) {
             const reports = await client.query(`
@@ -189,7 +192,20 @@ export async function POST(request: Request) {
             const r = reports.rows[0];
             if (!r) throw Object.assign(new Error("Not found"), { status: 404 });
             const own = r.holder_id === user.id && user.permissions.update_brief;
-            if (action === "take") {
+            if (r.transfer_at && action !== "remove_transfer") throw Object.assign(new Error("report_changed"), { status: 409 });
+            if (action === "transfer" || action === "remove_transfer") {
+                if (!own && !manager && (r.holder_id || !departmentEditor)) throw Object.assign(new Error("Forbidden"), { status: 403 });
+                if (r.checked || r.external_source || r.report_id == null) throw Object.assign(new Error("report_changed"), { status: 409 });
+                const transferAt = action === "transfer" ? body.transfer_at : null;
+                if (action === "transfer") {
+                    const date = typeof transferAt === "string" && /^\d{4}-\d{2}-\d{2}$/.test(transferAt)
+                        ? new Date(`${transferAt}T00:00:00Z`) : null;
+                    if (!date || !Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== transferAt || transferAt <= b.date) {
+                        throw Object.assign(new Error("invalid_transfer_date"), { status: 400 });
+                    }
+                }
+                await client.query("UPDATE saved_report SET transfer_at = $1::date WHERE id = $2", [transferAt, r.id]);
+            } else if (action === "take") {
                 if (!departmentEditor) throw Object.assign(new Error("Forbidden"), { status: 403 });
                 if (r.holder_id || r.checked) throw Object.assign(new Error("report_taken"), { status: 409 });
                 await client.query("UPDATE saved_report SET holder_id = $1, assignment_overridden = true WHERE id = $2", [user.id, r.id]);
@@ -499,9 +515,15 @@ export async function POST(request: Request) {
                     }
                 }
             } else if (action === "submit") {
+                if (!duties.rows.length && !(await client.query(`
+                    SELECT 1 FROM saved_report WHERE id = $1 AND saved_brief_id = $2
+                        AND company_id = $3 AND cancelled_at IS NULL AND transfer_at IS NOT NULL
+                `, [body.report_id, id, user.company_id])).rows.length) {
+                    throw Object.assign(new Error("Forbidden"), { status: 403 });
+                }
                 const reports = await client.query(`
                     SELECT id, name, check_before, day_time, shift_name FROM saved_report WHERE saved_brief_id = $1
-                        AND company_id = $2 AND cancelled_at IS NULL AND checked IS NOT TRUE ORDER BY id
+                        AND company_id = $2 AND cancelled_at IS NULL AND checked IS NOT TRUE AND transfer_at IS NULL ORDER BY id
                 `, [id, user.company_id]);
                 if (reports.rows.length) {
                     const pending = reports.rows.filter((r: any) => beforeCheckTime(r.check_before, user.timezone, undefined, b.date));

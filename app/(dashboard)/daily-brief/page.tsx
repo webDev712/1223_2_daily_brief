@@ -4,7 +4,7 @@ import { useDate } from '../../src/components/DateContext';
 import Loader from '../../src/components/Loader';
 import { useEffect, useState, useRef } from 'react';
 import getColorsFromName from '@/lib/color';
-import { format, parse } from "date-fns";
+import { addDays, format, parse } from "date-fns";
 import { toast } from 'sonner';
 import { Company, Covered, Report, SavedBrief, Shift, User, IdName, DailyLogRow, Department } from '@/lib/types';
 import './page.css'
@@ -37,6 +37,7 @@ export default function DailyBrief() {
   const { date, setDate, today: todayString, timezone, now } = useDate();
   const locale = useLocale();
   const briefTime = new Intl.DateTimeFormat(locale, { timeZone: timezone, hour: 'numeric', minute: '2-digit' });
+  const transferDate = new Intl.DateTimeFormat(locale, { timeZone: 'UTC', dateStyle: 'medium' });
   const manager = !!user && (user.id === user.main_admin_id || user.permissions.reasign_reports === true
     || (user.permissions.see_all_briefs === true && user.permissions.update_brief === true));
   const readOnly = (b: SavedBrief) => !b.is_department_journal || b.freezed || b.date !== todayString;
@@ -46,12 +47,13 @@ export default function DailyBrief() {
   const noAccessHandoff = (b: SavedBrief) => readOnly(b) || !user
     || (manager ? false : (!b.duties.some(d => d.user_id === user.id && !d.ended_at)
       || b.handoffs.some(h => h.from_user_id === user.id) || !user.permissions.handoff_brief));
-  const noAccessReport = (b: SavedBrief, r: Report) => noAccessEditShort(b) || !user
+  const noAccessReport = (b: SavedBrief, r: Report) => noAccessEditShort(b) || !user || !!r.transfer_at
     || (!manager && !(user.permissions.update_brief && (user.department_id === b.department_id || r.holder_id === user.id)));
   const [submitErrors, setSubmitErrors] = useState<{pending: Report[]; overdue: Report[]}>({pending: [], overdue: []});
   const requestQueue = useRef(Promise.resolve(true));
   const [savingReports, setSavingReports] = useState<number[]>([]);
-  const [showSubmit, setShowSubmit] = useState<{briefId: number; reportId: number} | null>(null)
+  const [showSubmit, setShowSubmit] = useState<{briefId: number; reportId: number; action: 'undo' | 'remove_transfer'} | null>(null)
+  const [reportTransfer, setReportTransfer] = useState<{briefId: number; report: Report} | null>(null);
   const [handoffConfirm, setHandoffConfirm] = useState<{
     briefId: string | number;
     departmentId?: string;
@@ -82,7 +84,7 @@ export default function DailyBrief() {
   const findingTextareaRef = useRef<HTMLTextAreaElement>(null)
 
   const changeBrief = (b: SavedBrief, action: string, values: Record<string, unknown> = {}) => {
-    const reportId = action === 'complete' || action === 'undo' ? Number(values.report_id) : null;
+    const reportId = ['complete', 'undo', 'transfer', 'remove_transfer'].includes(action) ? Number(values.report_id) : null;
     if (reportId !== null) {
       if (savingReports.includes(reportId)) return Promise.resolve(false);
       setSavingReports(previous => [...previous, reportId]);
@@ -113,9 +115,10 @@ export default function DailyBrief() {
           ? previous.map(brief => brief.id === b.id ? data.brief : brief)
           : previous.filter(brief => brief.id !== b.id));
         if (!data.brief) setReload(previous => previous + 1);
-        if (action === 'complete' && data.brief?.reports.length && data.brief.reports.every((r: Report) => r.checked)) {
+        if ((action === 'complete' || (action === 'transfer' && data.brief?.started_at)) && data.brief?.reports.length
+          && data.brief.reports.every((r: Report) => r.checked || r.transfer_at)) {
           setSubmitErrors({pending: [], overdue: []});
-          setShowSubmit({briefId: b.id, reportId: Number(values.report_id)});
+          setShowSubmit({briefId: b.id, reportId: Number(values.report_id), action: action === 'transfer' ? 'remove_transfer' : 'undo'});
         }
         return true;
       } catch {
@@ -165,7 +168,7 @@ export default function DailyBrief() {
   };
 
   const submitBrief = async (b: SavedBrief) => {
-    if (await changeBrief(b, 'submit')) setShowSubmit(null);
+    if (await changeBrief(b, 'submit', showSubmit?.action === 'remove_transfer' ? {report_id: showSubmit.reportId} : {})) setShowSubmit(null);
   };
 
   const addFinding = async (b: SavedBrief, finding: any) => {
@@ -409,6 +412,7 @@ export default function DailyBrief() {
   const [company, setCompany] = useState<Company>();
   const translation = useTranslations('DailyBrief');
   const getReportDeadlineProps = (r: Report, briefDate: string, baseClass: string) => {
+    if (r.transfer_at) return { className: baseClass };
     const delayMinutes = getDeadlineDelayMinutes(
       r.check_before,
       timezone,
@@ -458,21 +462,49 @@ export default function DailyBrief() {
     }).format(new Date(`${dueYmd}T12:00:00Z`));
     return { formattedDate, overdueDays };
   };
-  const renderReportTitle = (r: Report, briefDate: string) => {
-    const dueInfo = getInvenassetDueInfo(r, briefDate);
-    if (!dueInfo) return <div>{r.name}</div>;
+  const renderReportTitle = (r: Report, b: SavedBrief) => {
+    const dueInfo = getInvenassetDueInfo(r, b.date);
     return (
       <div>
         <div>{r.name}</div>
-        <div className="invenasset-task-meta">
+        {r.transferred_from && <small className="text-muted d-block">{translation('report_transferred_from', {date: transferDate.format(new Date(r.transferred_from))})}</small>}
+        {dueInfo && <div className="invenasset-task-meta">
           <span className="invenasset-due-date">{translation('invenasset_due_date', { date: dueInfo.formattedDate })}</span>
           {dueInfo.overdueDays > 0 && (
             <span className="invenasset-overdue-badge">{translation('invenasset_overdue_days', { days: dueInfo.overdueDays })}</span>
           )}
-        </div>
+        </div>}
       </div>
     );
   };
+  const canRescheduleReport = (r: Report, b: SavedBrief) => !r.external_source && !r.checked
+    && (manager ? !readOnly(b) : !noAccessEditShort(b)
+      && (r.holder_id ? r.holder_id === user?.id : b.department_id === user?.department_id));
+
+  const renderReportActions = (r: Report, b: SavedBrief) => (
+    <div className="report-actions">
+      <button type="button" className="button-w-bl" disabled={noAccessEdit(b)} onClick={() => addReportFinding(r, b)}>
+        {translation('report_finding')}
+      </button>
+      {!r.transfer_at && canRescheduleReport(r, b) && (
+        <button type="button" className="button-w-bl" disabled={savingReports.includes(r.id)}
+          onClick={() => setReportTransfer({briefId: b.id, report: r})}>{translation('transfer_report')}</button>
+      )}
+    </div>
+  );
+
+  const renderReportStatus = (r: Report, b: SavedBrief) => r.transfer_at ? (
+    <div className="report-rescheduled">
+      <span>{translation('report_transferred_to', {date: transferDate.format(new Date(r.transfer_at))})}</span>
+      {canRescheduleReport(r, b) && (
+        <button type="button" aria-label={translation('remove_report_transfer')} title={translation('remove_report_transfer')}
+          disabled={savingReports.includes(r.id)} onClick={() => void changeBrief(b, 'remove_transfer', {report_id: r.id})}>×</button>
+      )}
+    </div>
+  ) : (
+    <span className={r.timestamp ? translation('done') : translation('pending')}>{r.timestamp ? briefTime.format(new Date(r.timestamp)) : b.freezed === true ? 'Not Done' : 'Pending'}</span>
+  );
+
   const getReportMetricLabel = (r: Report) => {
     if (r.external_source === 'invenasset') {
       const steps = r.external_payload?.steps ?? [];
@@ -1095,20 +1127,40 @@ export default function DailyBrief() {
                         </div>
                         <div className='button-w-bl' onClick={() => {generateEmailHTML(b)}} >{translation('copy_for_email')}</div>
                         <div className='button-w-bl' onClick={() => {downloadPDF(b)}}>{translation('save_as_pdf')}</div>
+                        {reportTransfer?.briefId === b.id && !readOnly(b) && (
+                          <form className='confirm' onSubmit={async (event) => {
+                            event.preventDefault();
+                            const transferAt = new FormData(event.currentTarget).get('transfer_at');
+                            if (await changeBrief(b, 'transfer', {report_id: reportTransfer.report.id, transfer_at: transferAt})) setReportTransfer(null);
+                          }}>
+                            <div>
+                              <h1>{translation('transfer_report')}</h1>
+                              <p>{reportTransfer.report.name}</p>
+                              <label>{translation('date')}
+                                <input className='input' name='transfer_at' type='date' required
+                                  min={format(addDays(parse(b.date, 'yyyy-MM-dd', new Date()), 1), 'yyyy-MM-dd')} />
+                              </label>
+                              <div>
+                                <button type='button' className='button-w-bl' disabled={savingReports.includes(reportTransfer.report.id)} onClick={() => setReportTransfer(null)}>{translation('cancel')}</button>
+                                <button type='submit' className='button-d-bl' disabled={savingReports.includes(reportTransfer.report.id)}>{translation('transfer_report')}</button>
+                              </div>
+                            </div>
+                          </form>
+                        )}
                         {showSubmit?.briefId === b.id && (
                           <div className='confirm'>
                             <div>
                               <h1>{translation('submit_daily_brief')}?</h1>
-                              {!submitErrors.pending.length && !submitErrors.overdue.length && <p>{translation('submit_whole_day')}</p>}
+                              {!submitErrors.pending.length && !submitErrors.overdue.length && <p>{translation(b.reports.some(r => r.transfer_at) ? 'submit_transferred_reports' : 'submit_whole_day')}</p>}
                               <p>{translation('after_submission')} <strong>{translation('read_only')}</strong></p>
                               <p>{translation('freezed')}</p>
-                              <p>{translation('cancel_submit_notice')}</p>
+                              <p>{translation(showSubmit.action === 'remove_transfer' ? 'cancel_submit_transfer_notice' : 'cancel_submit_notice')}</p>
                               {submitErrors.pending.length > 0 && <div><strong>{translation('pending_reports')}</strong><ul>{submitErrors.pending.map(r => <li key={r.id}>{[r.name, capitalize(r.day_time), r.shift_name].filter(Boolean).join(', ')}</li>)}</ul></div>}
                               {submitErrors.overdue.length > 0 && <div><strong>{translation('overdue_reports')}</strong><ul>{submitErrors.overdue.map(r => <li key={r.id}>{[r.name, capitalize(r.day_time), r.shift_name, r.check_before].filter(Boolean).join(', ')}</li>)}</ul></div>}
                               <div>
                                 <div className='button-w-bl' onClick={async () => {
-                                  if (await changeBrief(b, 'undo', {report_id: showSubmit.reportId})) setShowSubmit(null);
-                                }}>{translation('cancel_submit')}</div>
+                                  if (await changeBrief(b, showSubmit.action, {report_id: showSubmit.reportId})) setShowSubmit(null);
+                                }}>{translation(showSubmit.action === 'remove_transfer' ? 'cancel_submit_transfer' : 'cancel_submit')}</div>
                                 <div className={submitErrors.pending.length || submitErrors.overdue.length ? 'button-d-bl d' : 'button-d-bl'} onClick={() => {if (!submitErrors.pending.length && !submitErrors.overdue.length) submitBrief(b)}}>{translation('submit_brief')}</div>
                               </div>
                             </div>
@@ -1266,7 +1318,7 @@ export default function DailyBrief() {
                               {d.ended_at ? translation('duty_transferred', {name: d.handed_to ?? ''})
                                 : pending ? translation('duty_awaiting', {name: pending.to_name})
                                 : !reports.length ? translation('duty_pending')
-                                : reports.every(r => r.checked) ? translation('duty_completed') : translation('duty_in_progress')}
+                                : reports.every(r => r.checked || r.transfer_at) ? translation('duty_completed') : translation('duty_in_progress')}
                             </div>;
                           })}
                         </div>
@@ -1285,7 +1337,7 @@ export default function DailyBrief() {
                           <span>{translation('personal_reports')}</span>
                           {duties.map((d, i) => {
                             const reports = b.reports.filter(r => r.holder_id === d.user_id);
-                            const done = reports.filter(r => r.checked).length;
+                            const done = reports.filter(r => r.checked || r.transfer_at).length;
                             return <div key={d.user_id} style={{height: 25, marginBottom: i < duties.length - 1 ? 10 : 0}}>
                               <div style={{fontSize: 12, lineHeight: '18px'}}>{translation('personal_report_counts', {taken: reports.length, done})}</div>
                               <div className='progress-bar' style={{width: '100%', margin: 0}}>
@@ -1434,7 +1486,7 @@ export default function DailyBrief() {
                               {closedHandoffBanner}
                               <div style={{padding: '0 20px 20px', display: 'flex', flexDirection: 'column', gap: 10}}>
                                 {myHandoffs.map(h => {
-                                  const senderReports = b.reports.filter(r => r.holder_id === h.from_user_id);
+                                  const senderReports = b.reports.filter(r => r.holder_id === h.from_user_id && !r.transfer_at);
                                   const senderDone = senderReports.filter(r => r.checked).length;
                                   const defaultShift = String(h.from_shift_id ?? duties.find(d => d.user_id === h.from_user_id)?.shift_id ?? "");
                                   return (
@@ -1476,7 +1528,7 @@ export default function DailyBrief() {
                       })()}
                     </div>
                     <div className='reports'>
-                      <div className='flex'>{translation('reports_of_department')} "{b.department_name}": <span>{b.reports.filter((r: Report) => r.checked === true && (filters.user_id === '' || filters.user_id === r.holder_id)).length} of {b.reports.filter((r: Report) => filters.user_id === '' || filters.user_id === r.holder_id).length} {translation('reviewed')} ({translation('yours')} {b.reports.filter((r: Report) => r.holder_id === user.id && r.checked).length} / {b.reports.filter((r: Report) => r.holder_id === user.id).length})</span>
+                      <div className='flex'>{translation('reports_of_department')} "{b.department_name}": <span>{b.reports.filter((r: Report) => (r.checked || r.transfer_at) && (filters.user_id === '' || filters.user_id === r.holder_id)).length} of {b.reports.filter((r: Report) => filters.user_id === '' || filters.user_id === r.holder_id).length} {translation('reviewed')} ({translation('yours')} {b.reports.filter((r: Report) => r.holder_id === user.id && (r.checked || r.transfer_at)).length} / {b.reports.filter((r: Report) => r.holder_id === user.id).length})</span>
                       <div className='flex ms-auto gap-2 fs-8'>
                         <select className='input' value={filters.user_id} onChange={(e) => {setFilters(prev => {return {...prev, user_id: e.target.value}})}}>
                           <option value="">All Employees</option>
@@ -1497,13 +1549,13 @@ export default function DailyBrief() {
                       </div>
                       <div>
                         <div className='progress-bar'>
-                          <span style={{width: b.reports.length === 0 ? '100%' : b.reports.filter((r: any) => r.checked === true).length / b.reports.length * 100 + "%"}}></span>
+                          <span style={{width: b.reports.length === 0 ? '100%' : b.reports.filter(r => r.checked || r.transfer_at).length / b.reports.length * 100 + "%"}}></span>
                         </div>
                         {reports_sorted.filter((r: Report) => !r.holder_id && (filters.user_id === '') && (filters.day_time === '' || filters.day_time.toLowerCase() === r.day_time.toLowerCase())).map(
                           (r: Report, i: number) => (
                             <div {...getReportDeadlineProps(r, b.date, i === 0 ? 'report reports-to-assign' : 'report')} key={r.id}>
                               <div></div>
-                              {renderReportTitle(r, b.date)}
+                              {renderReportTitle(r, b)}
                               <div>
                                 <div>{capitalize(r.day_time)}</div>
                                 {r.shift_name && <div style={{fontSize: 10}}>{r.shift_name}</div>}
@@ -1512,9 +1564,9 @@ export default function DailyBrief() {
                               <div>{renderReportSource(r)}</div>
                               <div>{translation('assignee')}: <div className=''>{leads.find((lead: User) => lead.id === r.holder_id)?.name ?? '-'}</div></div>
                               <div style={{color: '#000000', fontSize: 14, fontFamily: 'inherit'}}>{getReportMetricLabel(r)}</div>
-                              <div className={noAccessEdit(b) ? 'button-w-bl d' : 'button-w-bl'} onClick={() => {if (!noAccessEdit(b)) addReportFinding(r, b)}}>Create Finding</div>
-                              <span className={r.timestamp ? translation('done') : translation('pending')}>{r.timestamp ? briefTime.format(new Date(r.timestamp)) : b.freezed === true ? 'Not Done' : 'Pending'}</span>
-                              <div className={r.checked || noAccessEdit(b) || (!manager && user.department_id !== b.department_id) ? 'button-d-bl-sm d' : 'button-d-bl-sm'} onClick={() => {if (!r.checked && !noAccessEdit(b) && (manager || user.department_id === b.department_id)) updateReports(b, {...r, holder_id: user.id}, r.checked)}}>{translation('take')}</div>
+                              {renderReportActions(r, b)}
+                              {renderReportStatus(r, b)}
+                              <div className={r.checked || r.transfer_at || noAccessEdit(b) || (!manager && user.department_id !== b.department_id) ? 'button-d-bl-sm d' : 'button-d-bl-sm'} onClick={() => {if (!r.checked && !r.transfer_at && !noAccessEdit(b) && (manager || user.department_id === b.department_id)) updateReports(b, {...r, holder_id: user.id}, r.checked)}}>{translation('take')}</div>
 
                             </div>)
                         )}
@@ -1538,7 +1590,7 @@ export default function DailyBrief() {
                                 }
                                 updateReports(b, r, !r.checked);
                               }} />
-                              {renderReportTitle(r, b.date)}
+                              {renderReportTitle(r, b)}
                               <div>
                                 <div>{capitalize(r.day_time)}</div>
                                 {r.shift_name && <div style={{fontSize: 10}}>{r.shift_name}</div>}
@@ -1733,9 +1785,9 @@ export default function DailyBrief() {
                                 )}
                                 
                             </div>
-                              <div className={noAccessEdit(b) ? 'button-w-bl d' : 'button-w-bl'} onClick={() => {if (!noAccessEdit(b)) addReportFinding(r, b)}}>Create Finding</div>
+                              {renderReportActions(r, b)}
 
-                              <span className={r.timestamp ? translation('done') : translation('pending')}>{r.timestamp ? briefTime.format(new Date(r.timestamp)) : b.freezed === true ? 'Not Done' : 'Pending'}</span>
+                              {renderReportStatus(r, b)}
                               <div className={r.checked || noAccessReport(b, r) ? 'button-d-bl-sm d' : 'button-d-bl-sm'}
                                 onClick={() => {if (!r.checked && !noAccessReport(b, r) ) updateReports(b, {...r, holder_id: null}, r.checked)}}
                               >{translation('withdraw')}</div>
@@ -1745,7 +1797,7 @@ export default function DailyBrief() {
                           (r: Report, i: number) => (
                             <div {...getReportDeadlineProps(r, b.date, i === 0 ? 'report border-top reports-other-users-took' : 'report')} key={r.id}>
                               <div></div>
-                              {renderReportTitle(r, b.date)}
+                              {renderReportTitle(r, b)}
                               <div>
                                 <div>{capitalize(r.day_time)}</div>
                                 {r.shift_name && <div style={{fontSize: 10}}>{r.shift_name}</div>}
@@ -1779,10 +1831,10 @@ export default function DailyBrief() {
                                   </div>) }
                               {r.checked && r.metric !== 'Image' && (<strong>{r.text}</strong>)}
                               </div>
-                              <div className={noAccessEdit(b) ? 'button-w-bl d' : 'button-w-bl'} onClick={() => {if (!noAccessEdit(b)) addReportFinding(r, b)}}>Create Finding</div>
-                              <span className={r.timestamp ? translation('done') : translation('pending')}>{r.timestamp ? briefTime.format(new Date(r.timestamp)) : b.freezed === true ? 'Not Done' : 'Pending'}</span>
+                              {renderReportActions(r, b)}
+                              {renderReportStatus(r, b)}
                               {
-                                manager && !readOnly(b) && !r.checked ? (
+                                manager && !readOnly(b) && !r.checked && !r.transfer_at ? (
                                   <div className={readOnly(b) ? 'button-d-bl-sm d' : 'button-d-bl-sm'}
                                     onClick={() => {if (!readOnly(b)) {setReportToCallout({...r}); setShowCallout(true); }}}
                                   >{translation('call-out')}</div>
@@ -2165,7 +2217,7 @@ export default function DailyBrief() {
                     </div>
                     {(manager || (user.permissions.update_brief && user.permissions.handoff_brief)) && (() => {
                       const dutyUserIds = b.duties.filter(d => !d.ended_at).map(d => d.user_id);
-                      const reportUserIds = b.reports.filter(r => r.holder_id && !r.checked).map(r => r.holder_id as string);
+                      const reportUserIds = b.reports.filter(r => r.holder_id && !r.checked && !r.transfer_at).map(r => r.holder_id as string);
                       const userOnDuty = b.duties.some(d => d.user_id === user.id && !d.ended_at);
                       const candidateIds = Array.from(new Set([
                         ...(userOnDuty || reportUserIds.includes(user.id) ? [user.id] : []),
@@ -2196,7 +2248,7 @@ export default function DailyBrief() {
                                     {candidateIds.map(uid => {
                                       const u = leads.find(l => l.id === uid) || (uid === user.id ? user : null);
                                       const name = u?.name || uid;
-                                      const count = b.reports.filter(r => r.holder_id === uid && !r.checked).length;
+                                      const count = b.reports.filter(r => r.holder_id === uid && !r.checked && !r.transfer_at).length;
                                       return (
                                         <option value={uid} key={uid}>
                                           {uid === user.id ? `${name} (${translation('myself')})` : `${name} (${count} reports)`}
