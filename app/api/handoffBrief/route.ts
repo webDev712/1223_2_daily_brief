@@ -166,7 +166,7 @@ export async function PATCH(request: Request) {
             await client.query(`
                 UPDATE saved_report
                 SET holder_id = $1, assignment_overridden = true
-                WHERE saved_brief_id = $2 AND holder_id = $3 AND checked IS NOT TRUE AND cancelled_at IS NULL
+                WHERE saved_brief_id = $2 AND holder_id = $3 AND checked IS NOT TRUE AND cancelled_at IS NULL AND transfer_at IS NULL
             `, [user.id, actualBriefId, h.from_user_id]);
 
             await client.query(`
@@ -280,7 +280,7 @@ export async function PATCH(request: Request) {
             const moved = await client.query(`
                 UPDATE saved_report
                 SET holder_id = $1, assignment_overridden = true
-                WHERE saved_brief_id = $2 AND holder_id = $3 AND checked IS NOT TRUE AND cancelled_at IS NULL
+                WHERE saved_brief_id = $2 AND holder_id = $3 AND checked IS NOT TRUE AND cancelled_at IS NULL AND transfer_at IS NULL
             `, [toUser.id, actualBriefId, sourceUserId]);
             if (!moved.rowCount && !fromDuty) {
                 throw Object.assign(new Error("nothing_to_transfer"), { status: 409 });

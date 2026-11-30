@@ -99,6 +99,10 @@ export async function getBriefs(user: User, filters: {
                 SELECT json_agg(row_to_json(r) ORDER BY r.id)
                 FROM (
                     SELECT sr.*,
+                        (SELECT max(origin.date)::text FROM saved_report origin
+                         WHERE origin.company_id = sr.company_id AND origin.department_id = sr.department_id
+                            AND origin.report_id = sr.report_id AND origin.slot_key = sr.slot_key
+                            AND origin.transfer_at = sr.date AND origin.cancelled_at IS NULL) AS transferred_from,
                         hu.name AS holder_name,
                         cu.name AS completed_by_name
                     FROM saved_report sr
@@ -141,10 +145,27 @@ export async function getBriefs(user: User, filters: {
 }
 
 export const departmentReportCandidates = `
+        WITH transfers AS (
+            SELECT DISTINCT ON (b.id, sr.report_id, sr.slot_key)
+                b.id AS brief_id, b.date, b.department_id AS brief_department_id,
+                sr.report_id AS id, sr.company_id, sr.name, sr.source, sr.metric,
+                sr.metric_range_from, sr.metric_range_to, sr.slot_key, sr.slot_position,
+                sr.day_time, sr.shift_id, sr.shift_name, sr.planned_holder_id AS planned_holder,
+                sr.check_before, sr.holder_id, COALESCE(sr.text, '') AS text, true AS assignment_overridden
+            FROM saved_brief b
+            JOIN company c ON c.id = b.company_id
+            JOIN saved_report sr ON sr.company_id = b.company_id AND sr.department_id = b.department_id
+                AND sr.transfer_at = b.date AND sr.cancelled_at IS NULL
+            WHERE b.company_id = $1 AND b.is_department_journal AND NOT b.freezed
+                AND b.date = ${SQL_COMPANY_DATE}
+                AND ($2::integer IS NULL OR sr.report_id = $2) AND ($3::integer IS NULL OR b.id = $3)
+            ORDER BY b.id, sr.report_id, sr.slot_key, sr.date DESC
+        )
         SELECT b.id AS brief_id, b.date, b.department_id AS brief_department_id,
             r.id, r.company_id, r.name, r.source, r.metric, r.metric_range_from, r.metric_range_to,
             s.slot_key::text, s.position AS slot_position, s.day_time, s.shift_id, sh.name AS shift_name,
-            s.holder_id AS planned_holder, s.check_before
+            s.holder_id AS planned_holder, s.check_before,
+            s.holder_id, ''::text AS text, false AS assignment_overridden
         FROM saved_brief b
         JOIN company c ON c.id = b.company_id
         JOIN report r ON r.company_id = b.company_id
@@ -160,6 +181,10 @@ export const departmentReportCandidates = `
             AND (s.once_per = 'day'
                 OR (s.once_per = 'month' AND s.month_day = EXTRACT(DAY FROM b.date)::int)
                 OR (s.once_per = 'week' AND (s.weekday_mask & (1 << EXTRACT(DOW FROM b.date)::int)) <> 0))
+            AND NOT EXISTS (SELECT 1 FROM transfers t
+                WHERE t.brief_id = b.id AND t.id = r.id AND t.slot_key = s.slot_key::text)
+        UNION ALL
+        SELECT * FROM transfers
     `;
 export const departmentCarryoverTasks = `
     SELECT t.id, t.text, t.task_type
@@ -203,7 +228,7 @@ export async function syncDepartmentReports(client: any, company_id: string, rep
     const conflicts = await client.query(`WITH candidates AS (${candidates})
         SELECT sr.id FROM saved_report sr JOIN candidates r ON r.brief_id = sr.saved_brief_id
             AND r.id = sr.report_id AND r.slot_key = sr.slot_key
-        WHERE sr.checked IS NOT TRUE AND COALESCE(sr.text, '') <> ''
+        WHERE sr.checked IS NOT TRUE AND sr.transfer_at IS NULL AND COALESCE(sr.text, '') <> ''
             AND (COALESCE(sr.metric, 'No Metric') IS DISTINCT FROM COALESCE(r.metric, 'No Metric')
                 OR sr.metric_range_from IS DISTINCT FROM r.metric_range_from
                 OR sr.metric_range_to IS DISTINCT FROM r.metric_range_to)
@@ -216,7 +241,7 @@ export async function syncDepartmentReports(client: any, company_id: string, rep
         WHERE sr.saved_brief_id = b.id AND sr.company_id = $1 AND b.company_id = $1
             AND b.is_department_journal AND NOT b.freezed AND b.date = ${SQL_COMPANY_DATE}
             AND ($2::integer IS NULL OR sr.report_id = $2) AND ($3::integer IS NULL OR b.id = $3)
-            AND sr.checked IS NOT TRUE AND sr.cancelled_at IS NULL AND sr.external_source IS NULL AND NOT EXISTS (
+            AND sr.checked IS NOT TRUE AND sr.transfer_at IS NULL AND sr.cancelled_at IS NULL AND sr.external_source IS NULL AND NOT EXISTS (
                 SELECT 1 FROM candidates r WHERE r.brief_id = b.id AND r.id = sr.report_id AND r.slot_key = sr.slot_key
             )
     `, values);
@@ -242,10 +267,10 @@ export async function syncDepartmentReports(client: any, company_id: string, rep
         )
         INSERT INTO saved_report (saved_brief_id, report_id, date, department_id, company_id,
             name, source, text, checked, day_time, metric, metric_range_from, metric_range_to,
-            holder_id, planned_holder_id, check_before, slot_key, slot_position, shift_id, shift_name)
+            holder_id, planned_holder_id, check_before, slot_key, slot_position, shift_id, shift_name, assignment_overridden)
         SELECT r.brief_id, r.id, r.date, r.brief_department_id, r.company_id,
-            r.name, r.source, '', false, r.day_time, r.metric, r.metric_range_from, r.metric_range_to,
-            r.planned_holder, r.planned_holder, r.check_before, r.slot_key, r.slot_position, r.shift_id, r.shift_name
+            r.name, r.source, r.text, false, r.day_time, r.metric, r.metric_range_from, r.metric_range_to,
+            r.holder_id, r.planned_holder, r.check_before, r.slot_key, r.slot_position, r.shift_id, r.shift_name, r.assignment_overridden
         FROM eligible r
         WHERE r.is_active OR r.rn <= GREATEST(0, r.candidate_count - r.active_count)
         ON CONFLICT (company_id, department_id, date, report_id, slot_key) DO UPDATE SET
@@ -255,7 +280,7 @@ export async function syncDepartmentReports(client: any, company_id: string, rep
             check_before = EXCLUDED.check_before, slot_position = EXCLUDED.slot_position,
             shift_id = EXCLUDED.shift_id, shift_name = EXCLUDED.shift_name, cancelled_at = NULL,
             holder_id = CASE WHEN saved_report.assignment_overridden THEN saved_report.holder_id ELSE EXCLUDED.holder_id END
-        WHERE saved_report.checked IS NOT TRUE
+        WHERE saved_report.checked IS NOT TRUE AND saved_report.transfer_at IS NULL
     `, values);
     await client.query(`
         UPDATE saved_brief b SET updated_at = clock_timestamp(),

@@ -125,6 +125,8 @@ export interface Report {
   completed_by?: string | null;
   completed_by_name?: string | null;
   cancelled_at?: string | null;
+  transfer_at?: string | null;
+  transferred_from?: string | null;
   schedules?: ReportSchedule[];
   slot_key?: string;
   slot_position?: number | null;
