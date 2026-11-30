@@ -175,6 +175,7 @@
     "errors": {
       "invenasset_not_connected": "Conecte InvenAsset primero en Configuración de la empresa.",
       "invenasset_unavailable": "No se pudo conectar con InvenAsset. Revise la conexión e inténtelo de nuevo. El hallazgo no se ha guardado.",
+      "invenasset_task_deleted": "Esta tarea de mantenimiento se eliminó en InvenAsset y se retiró del brief.",
       "handoff_pending": "Ya tienes un traspaso pendiente de aceptación.",
       "handoff_changed": "Este traspaso ya se ha procesado o no está disponible. El brief se actualizará.",
       "handoff_reports_changed": "Los reportes han cambiado. Revisa la lista actualizada antes de volver a aceptar.",

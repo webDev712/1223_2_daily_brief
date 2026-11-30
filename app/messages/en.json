@@ -176,6 +176,7 @@
       "handoff_pending": "You already have a handoff awaiting acceptance.",
       "invenasset_not_connected": "Connect InvenAsset in Company Settings first.",
       "invenasset_unavailable": "Could not reach InvenAsset. Check the connection and try again. The finding has not been saved.",
+      "invenasset_task_deleted": "This maintenance task was deleted in InvenAsset and removed from the brief.",
       "handoff_changed": "This handoff has already been processed or is no longer available. The brief will refresh.",
       "handoff_reports_changed": "The reports have changed. Review the refreshed list before accepting again.",
       "decline_reason_required": "Enter a reason for declining the handoff.",

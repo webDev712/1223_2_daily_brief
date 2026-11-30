@@ -415,7 +415,7 @@ async function runSyncInvenassetMaintenanceTasks(companyId: string, date: string
                 AND (
                     maintenance_sync_date IS DISTINCT FROM ${date}::date
                     OR maintenance_synced_at IS NULL
-                    OR maintenance_synced_at < now() - interval '30 seconds'
+                    OR maintenance_synced_at < now() - interval '10 seconds'
                 )
             RETURNING invenasset_company_id, token_encrypted, maintenance_etag
         `;
@@ -498,7 +498,7 @@ async function runSyncInvenassetMaintenanceTasks(companyId: string, date: string
                 WHERE sr.company_id = ${companyId} AND b.date = ${date}::date
                     AND b.is_department_journal AND NOT b.freezed
                     AND sr.external_source = 'invenasset'
-                    AND sr.checked IS NOT TRUE AND sr.cancelled_at IS NULL
+                    AND sr.cancelled_at IS NULL
                 LIMIT 1
             `;
             if (!activeRows.length) {
@@ -724,7 +724,7 @@ async function runSyncInvenassetMaintenanceTasks(companyId: string, date: string
                     SET cancelled_at = COALESCE(cancelled_at, now())
                     WHERE saved_brief_id = $1 AND company_id = $2
                         AND external_source = 'invenasset'
-                        AND checked IS NOT TRUE AND cancelled_at IS NULL
+                        AND cancelled_at IS NULL
                         AND NOT (external_id = ANY($3::text[]))
                 `, [briefId, companyId, activeExternalIds]);
                 if ((cancelRes.rowCount ?? 0) > 0) briefChanged = true;
@@ -734,7 +734,7 @@ async function runSyncInvenassetMaintenanceTasks(companyId: string, date: string
                     SET cancelled_at = COALESCE(cancelled_at, now())
                     WHERE saved_brief_id = $1 AND company_id = $2
                         AND external_source = 'invenasset'
-                        AND checked IS NOT TRUE AND cancelled_at IS NULL
+                        AND cancelled_at IS NULL
                 `, [briefId, companyId]);
                 if ((cancelRes.rowCount ?? 0) > 0) briefChanged = true;
             }
