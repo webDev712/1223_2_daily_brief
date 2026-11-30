@@ -77,6 +77,14 @@
     "invenasset_supply_requested": "Solicitado",
     "invenasset_supply_ordered": "Pedido",
     "invenasset_supply_note": "Nota (opcional)",
+    "invenasset_complete_task": "Completar tarea de InvenAsset",
+    "invenasset_complete_description": "Todos los pasos de mantenimiento se marcarán como completados en InvenAsset.",
+    "invenasset_steps_summary": "{steps} pasos",
+    "invenasset_steps_metrics_summary": "{steps} pasos · {metrics} métricas",
+    "invenasset_enter_all_metrics": "Ingrese todos los valores de métricas requeridos antes de completar.",
+    "invenasset_confirm_complete": "Completar tarea",
+    "invenasset_due_date": "Programada {date}",
+    "invenasset_overdue_days": "Vencida {days}d",
     "high": "Alto",
     "moderate": "Moderado",
     "info": "Información",
@@ -167,6 +175,7 @@
     "errors": {
       "invenasset_not_connected": "Conecte InvenAsset primero en Configuración de la empresa.",
       "invenasset_unavailable": "No se pudo conectar con InvenAsset. Revise la conexión e inténtelo de nuevo. El hallazgo no se ha guardado.",
+      "invenasset_task_deleted": "Esta tarea de mantenimiento se eliminó en InvenAsset y se retiró del brief.",
       "handoff_pending": "Ya tienes un traspaso pendiente de aceptación.",
       "handoff_changed": "Este traspaso ya se ha procesado o no está disponible. El brief se actualizará.",
       "handoff_reports_changed": "Los reportes han cambiado. Revisa la lista actualizada antes de volver a aceptar.",
@@ -187,7 +196,8 @@
       "Forbidden": "No tienes permiso para realizar esta acción."
     },
     "mentionedNotification": "INFO: Te mencionaron en un hallazgo del departamento {department} el {date}: \"{action}...\"",
-    "add_finding_modal": "Agregar hallazgo relacionado con el reporte \"{name}\""
+    "add_finding_modal": "Agregar hallazgo relacionado con el reporte \"{name}\"",
+    "past_deadline_by": "Plazo vencido ({delay} tarde)."
   },
   "Sidebar": {
     "dashboard": "Panel",

@@ -1,5 +1,8 @@
 import { getCurrentUser } from "@/lib/auth";
+import { ensureDepartmentBrief } from "@/lib/briefs";
+import { companyDate } from "@/lib/date";
 import sql, { pool } from "@/lib/db";
+import { InvenassetMaintenancePayload, InvenassetMaintenanceStep } from "@/lib/types";
 
 export function invenassetConfig() {
     return { issuer: "https://invenasset.com" };
@@ -372,6 +375,419 @@ export async function reconcileInvenassetDailyLogs(companyId: string, rows: any[
         ? await sql(`SELECT id, findings FROM saved_brief WHERE company_id = $1 AND id = ANY($2::integer[])`, [companyId, briefIds])
         : [];
     return reconcileInvenassetBriefs(companyId, briefs, directSourceIds);
+}
+
+export function formatInvenassetMaintenanceText(steps: InvenassetMaintenanceStep[], values?: Record<string, string | number | null | undefined>) {
+    const meterSteps = steps.filter(s => Number(s.meter_id) > 0);
+    if (!meterSteps.length) return "";
+    if (steps.length === 1) {
+        const sid = String(meterSteps[0].step_id);
+        const raw = values ? values[sid] : meterSteps[0].value;
+        return raw !== undefined && raw !== null ? String(raw).trim() : "";
+    }
+    return meterSteps
+        .map(s => {
+            const sid = String(s.step_id);
+            const raw = values ? values[sid] : s.value;
+            const val = raw !== undefined && raw !== null ? String(raw).trim() : "";
+            return val ? `${s.meter_name || "Metric"}: ${val}` : "";
+        })
+        .filter(Boolean)
+        .join(", ");
+}
+
+const maintenanceSyncInFlight = new Map<string, Promise<boolean>>();
+
+async function runSyncInvenassetMaintenanceTasks(companyId: string, date: string, timezone: string): Promise<boolean> {
+    let connection: { companyId: number; token: string; prevEtag: string | null };
+    try {
+        const claimed = await sql`
+            UPDATE invenasset_connection
+            SET maintenance_sync_date = ${date}::date,
+                maintenance_synced_at = now(),
+                maintenance_etag = CASE
+                    WHEN maintenance_sync_date IS DISTINCT FROM ${date}::date THEN NULL
+                    ELSE maintenance_etag
+                END
+            WHERE company_id = ${companyId}
+                AND issuer = ${invenassetConfig().issuer}
+                AND expires_at > now()
+                AND (
+                    maintenance_sync_date IS DISTINCT FROM ${date}::date
+                    OR maintenance_synced_at IS NULL
+                    OR maintenance_synced_at < now() - interval '10 seconds'
+                )
+            RETURNING invenasset_company_id, token_encrypted, maintenance_etag
+        `;
+        if (!claimed.length) return false;
+        connection = {
+            companyId: Number(claimed[0].invenasset_company_id),
+            token: String(claimed[0].token_encrypted),
+            prevEtag: typeof claimed[0].maintenance_etag === "string" && claimed[0].maintenance_etag ? claimed[0].maintenance_etag : null,
+        };
+    } catch (error) {
+        console.error("InvenAsset maintenance sync claim error:", error);
+        return false;
+    }
+
+    const syncStartedAt = Date.now();
+    let remoteData: any = null;
+    try {
+        const { response, data } = await requestInvenasset({
+            action: "maintenance.tasks",
+            date,
+            timezone,
+            ...(connection.prevEtag ? { if_none_match: connection.prevEtag } : {}),
+        }, connection.token, 5000);
+        if (!response.ok || !data?.connected || data?.company_id !== connection.companyId) {
+            return false;
+        }
+        if (data?.unchanged === true) {
+            return false;
+        }
+        if (!Array.isArray(data?.tasks)) {
+            return false;
+        }
+        remoteData = data;
+    } catch (error) {
+        console.error("InvenAsset maintenance fetch error:", error);
+        return false;
+    }
+
+    const nextEtag = typeof remoteData.version === "string" && remoteData.version ? remoteData.version : null;
+
+    const [localUsers, mainDepartments] = await Promise.all([
+        sql`
+            SELECT id, department_id, LOWER(TRIM(email)) AS email
+            FROM website_user
+            WHERE company_id = ${companyId}
+                AND archived IS NOT TRUE
+                AND email IS NOT NULL
+                AND TRIM(email) <> ''
+        `,
+        sql`SELECT id FROM department WHERE company_id = ${companyId} AND is_main`,
+    ]);
+
+    const mainDeptIds = new Set<string>(mainDepartments.map((d: any) => String(d.id)));
+    const usersByEmail = new Map<string, { id: string; department_id: string }>();
+    for (const u of localUsers) {
+        const email = typeof u.email === "string" ? u.email : "";
+        const deptId = u.department_id ? String(u.department_id) : "";
+        if (email && deptId && mainDeptIds.has(deptId) && !usersByEmail.has(email)) {
+            usersByEmail.set(email, { id: String(u.id), department_id: deptId });
+        }
+    }
+
+    const tasksByDept = new Map<string, { task: any; userId: string }[]>();
+    for (const task of remoteData.tasks) {
+        const extId = typeof task?.external_id === "string" ? task.external_id.trim() : "";
+        const targetEmail = typeof task?.target_email === "string" ? task.target_email.trim().toLowerCase() : "";
+        if (!extId || !targetEmail) continue;
+        const matched = usersByEmail.get(targetEmail);
+        if (!matched) continue;
+        const list = tasksByDept.get(matched.department_id) ?? [];
+        list.push({ task, userId: matched.id });
+        tasksByDept.set(matched.department_id, list);
+    }
+
+    if (tasksByDept.size === 0) {
+        try {
+            const activeRows = await sql`
+                SELECT 1 FROM saved_report sr
+                JOIN saved_brief b ON b.id = sr.saved_brief_id
+                WHERE sr.company_id = ${companyId} AND b.date = ${date}::date
+                    AND b.is_department_journal AND NOT b.freezed
+                    AND sr.external_source = 'invenasset'
+                    AND sr.cancelled_at IS NULL
+                LIMIT 1
+            `;
+            if (!activeRows.length) {
+                if (nextEtag) {
+                    await sql`
+                        UPDATE invenasset_connection
+                        SET maintenance_etag = ${nextEtag}
+                        WHERE company_id = ${companyId} AND maintenance_sync_date = ${date}::date
+                    `;
+                }
+                return false;
+            }
+        } catch (error) {
+            console.error("InvenAsset maintenance empty check error:", error);
+            return false;
+        }
+    }
+
+    const client = await pool.connect();
+    try {
+        await client.query("BEGIN");
+        if (tasksByDept.size > 0) {
+            for (const deptId of tasksByDept.keys()) {
+                await ensureDepartmentBrief(client, companyId, deptId, date);
+            }
+        } else {
+            await client.query("SELECT id FROM company WHERE id = $1 FOR UPDATE", [companyId]);
+        }
+
+        const openBriefsRes = await client.query(`
+            SELECT id, department_id
+            FROM saved_brief
+            WHERE company_id = $1 AND date = $2::date AND is_department_journal AND NOT freezed
+        `, [companyId, date]);
+
+        const affectedBriefIds: number[] = [];
+        let skippedStaleRollback = false;
+
+        for (const briefRow of openBriefsRes.rows) {
+            const briefId = Number(briefRow.id);
+            const deptId = String(briefRow.department_id);
+            const deptTasks = tasksByDept.get(deptId) ?? [];
+
+            const existingRes = await client.query(`
+                SELECT id, saved_brief_id, external_id, name, metric, checked, text, timestamp,
+                    assignment_overridden, holder_id, planned_holder_id, cancelled_at, external_payload
+                FROM saved_report
+                WHERE company_id = $1 AND department_id = $2 AND date = $3::date
+                    AND external_source = 'invenasset' AND external_id IS NOT NULL
+                FOR UPDATE
+            `, [companyId, deptId, date]);
+
+            const existingByExtId = new Map<string, any>();
+            for (const row of existingRes.rows) {
+                existingByExtId.set(String(row.external_id), row);
+            }
+
+            let briefChanged = false;
+            const activeExternalIds: string[] = [];
+            for (const { task, userId } of deptTasks) {
+                const extId = String(task.external_id);
+                activeExternalIds.push(extId);
+
+                const rawSteps: InvenassetMaintenanceStep[] = Array.isArray(task.steps) && task.steps.length
+                    ? task.steps.map((s: any) => ({
+                        step_id: Number(s?.step_id ?? 0),
+                        text: typeof s?.text === "string" ? s.text : "",
+                        meter_id: Number(s?.meter_id ?? 0),
+                        meter_name: typeof s?.meter_name === "string" ? s.meter_name : "",
+                        meter_type: Number(s?.meter_type ?? 0),
+                        report: Number(s?.report ?? 0),
+                        completed: Boolean(s?.completed),
+                        value: s?.value !== undefined && s?.value !== null ? String(s.value) : null,
+                    }))
+                    : [{
+                        step_id: 0,
+                        text: typeof task.task_name === "string" ? task.task_name : "",
+                        meter_id: 0,
+                        meter_name: "",
+                        meter_type: 0,
+                        report: 0,
+                        completed: Number(task.status) >= 4,
+                        value: null,
+                    }];
+
+                const meterSteps = rawSteps.filter(s => s.meter_id > 0);
+                const metric = rawSteps.length === 1 && meterSteps.length === 1 ? "Count" : "No Metric";
+                const eqName = typeof task.equipment_name === "string" ? task.equipment_name.trim() : "";
+                const taskName = typeof task.task_name === "string" ? task.task_name.trim() : "Maintenance Task";
+                const displayName = eqName ? `${eqName}: ${taskName}` : taskName;
+                const isRemoteDone = Number(task.status) >= 4;
+
+                const existing = existingByExtId.get(extId);
+                const existingTs = existing?.timestamp ? new Date(existing.timestamp).getTime() : 0;
+                if (existing?.checked && !isRemoteDone && existingTs >= syncStartedAt - 10000) {
+                    skippedStaleRollback = true;
+                    continue;
+                }
+
+                const prevSteps: InvenassetMaintenanceStep[] = Array.isArray(existing?.external_payload?.steps)
+                    ? existing.external_payload.steps
+                    : [];
+                const mergedSteps = rawSteps.map(s => {
+                    if (!isRemoteDone && existing && !existing.checked && (s.value === null || s.value === "")) {
+                        const prev = prevSteps.find(p => Number(p.step_id) === s.step_id);
+                        if (prev?.value) return { ...s, value: prev.value };
+                    }
+                    return s;
+                });
+
+                const prevScheduleDate = Number(existing?.external_payload?.schedule_date ?? 0);
+                const incomingScheduleDate = Number(task.schedule_date ?? 0);
+                const effectiveScheduleDate = isRemoteDone && prevScheduleDate > 0 && prevScheduleDate < incomingScheduleDate
+                    ? prevScheduleDate
+                    : incomingScheduleDate;
+
+                const payload: InvenassetMaintenancePayload = {
+                    company_id: connection.companyId,
+                    task_id: Number(task.task_id ?? 0),
+                    request_id: task.request_id != null ? Number(task.request_id) : null,
+                    equipment_id: Number(task.equipment_id ?? 0),
+                    equipment_name: eqName,
+                    warehouse_name: typeof task.warehouse_name === "string" ? task.warehouse_name : "",
+                    task_name: taskName,
+                    schedule_date: effectiveScheduleDate,
+                    status: Number(task.status ?? 0),
+                    target_email: typeof task.target_email === "string" ? task.target_email : "",
+                    steps: mergedSteps,
+                };
+
+                const remoteText = isRemoteDone ? formatInvenassetMaintenanceText(mergedSteps) : "";
+                const completedAt = isRemoteDone && Number(task.end_time) > 0
+                    ? new Date(Number(task.end_time) * 1000).toISOString()
+                    : (isRemoteDone ? new Date().toISOString() : null);
+
+                if (existing) {
+                    const nextChecked = isRemoteDone;
+                    const nextText = isRemoteDone ? (remoteText || existing.text || "") : (existing.text || "");
+                    const nextHolderId = (!existing.checked && !existing.assignment_overridden) ? userId : existing.holder_id;
+                    const payloadJson = JSON.stringify(payload);
+                    const updRes = await client.query(`
+                        UPDATE saved_report
+                        SET saved_brief_id = $1,
+                            name = $2,
+                            source = 'Invenasset',
+                            metric = $3,
+                            metric_range_from = NULL,
+                            metric_range_to = NULL,
+                            holder_id = $4,
+                            planned_holder_id = $5,
+                            checked = $6,
+                            text = $7,
+                            timestamp = CASE
+                                WHEN $6 AND NOT checked THEN COALESCE($8::timestamptz, clock_timestamp())
+                                WHEN NOT $6 THEN NULL
+                                ELSE timestamp
+                            END,
+                            completed_by = CASE WHEN NOT $6 THEN NULL ELSE completed_by END,
+                            cancelled_at = NULL,
+                            external_payload = $9::jsonb
+                        WHERE id = $10
+                            AND (
+                                saved_brief_id IS DISTINCT FROM $1
+                                OR name IS DISTINCT FROM $2
+                                OR source IS DISTINCT FROM 'Invenasset'
+                                OR metric IS DISTINCT FROM $3
+                                OR holder_id IS DISTINCT FROM $4
+                                OR planned_holder_id IS DISTINCT FROM $5
+                                OR checked IS DISTINCT FROM $6
+                                OR text IS DISTINCT FROM $7
+                                OR cancelled_at IS NOT NULL
+                                OR external_payload IS DISTINCT FROM $9::jsonb
+                            )
+                    `, [
+                        briefId,
+                        displayName,
+                        metric,
+                        nextHolderId,
+                        userId,
+                        nextChecked,
+                        nextText,
+                        completedAt,
+                        payloadJson,
+                        existing.id,
+                    ]);
+                    if ((updRes.rowCount ?? 0) > 0) briefChanged = true;
+                } else {
+                    await client.query(`
+                        INSERT INTO saved_report (
+                            saved_brief_id, report_id, date, department_id, company_id,
+                            name, source, text, checked, day_time, metric, metric_range_from, metric_range_to,
+                            holder_id, planned_holder_id, check_before, slot_key, slot_position, shift_id, shift_name,
+                            timestamp, external_source, external_id, external_payload
+                        )
+                        VALUES (
+                            $1, NULL, $2::date, $3, $4,
+                            $5, 'Invenasset', $6, $7, 'ongoing', $8, NULL, NULL,
+                            $9, $9, NULL, $10, NULL, NULL, NULL,
+                            $11::timestamptz, 'invenasset', $12, $13::jsonb
+                        )
+                    `, [
+                        briefId,
+                        date,
+                        deptId,
+                        companyId,
+                        displayName,
+                        remoteText,
+                        isRemoteDone,
+                        metric,
+                        userId,
+                        `invenasset:${extId}`,
+                        completedAt,
+                        extId,
+                        JSON.stringify(payload),
+                    ]);
+                    briefChanged = true;
+                }
+            }
+
+            if (activeExternalIds.length > 0) {
+                const cancelRes = await client.query(`
+                    UPDATE saved_report
+                    SET cancelled_at = COALESCE(cancelled_at, now())
+                    WHERE saved_brief_id = $1 AND company_id = $2
+                        AND external_source = 'invenasset'
+                        AND cancelled_at IS NULL
+                        AND NOT (external_id = ANY($3::text[]))
+                `, [briefId, companyId, activeExternalIds]);
+                if ((cancelRes.rowCount ?? 0) > 0) briefChanged = true;
+            } else {
+                const cancelRes = await client.query(`
+                    UPDATE saved_report
+                    SET cancelled_at = COALESCE(cancelled_at, now())
+                    WHERE saved_brief_id = $1 AND company_id = $2
+                        AND external_source = 'invenasset'
+                        AND cancelled_at IS NULL
+                `, [briefId, companyId]);
+                if ((cancelRes.rowCount ?? 0) > 0) briefChanged = true;
+            }
+
+            if (briefChanged) affectedBriefIds.push(briefId);
+        }
+
+        if (affectedBriefIds.length > 0) {
+            await client.query(`
+                UPDATE saved_brief b
+                SET reports_reviewed = (SELECT count(*) FROM saved_report r WHERE r.saved_brief_id = b.id AND r.cancelled_at IS NULL AND r.checked),
+                    reports_all_count = (SELECT count(*) FROM saved_report r WHERE r.saved_brief_id = b.id AND r.cancelled_at IS NULL)
+                WHERE b.id = ANY($1::integer[])
+            `, [affectedBriefIds]);
+        }
+
+        if (!skippedStaleRollback && nextEtag) {
+            await client.query(`
+                UPDATE invenasset_connection
+                SET maintenance_etag = $1
+                WHERE company_id = $2 AND maintenance_sync_date = $3::date
+            `, [nextEtag, companyId, date]);
+        } else if (skippedStaleRollback) {
+            await client.query(`
+                UPDATE invenasset_connection
+                SET maintenance_etag = NULL
+                WHERE company_id = $1 AND maintenance_sync_date = $2::date
+            `, [companyId, date]);
+        }
+
+        await client.query("COMMIT");
+        return affectedBriefIds.length > 0;
+    } catch (error) {
+        await client.query("ROLLBACK").catch(() => {});
+        console.error("InvenAsset maintenance sync DB error:", error);
+        return false;
+    } finally {
+        client.release();
+    }
+}
+
+export async function syncInvenassetMaintenanceTasks(companyId: string, date: string, timezone: string): Promise<boolean> {
+    if (date !== companyDate(timezone)) return false;
+    const key = `${companyId}:${date}`;
+    const existing = maintenanceSyncInFlight.get(key);
+    if (existing) return existing;
+    const promise = runSyncInvenassetMaintenanceTasks(companyId, date, timezone).finally(() => {
+        if (maintenanceSyncInFlight.get(key) === promise) {
+            maintenanceSyncInFlight.delete(key);
+        }
+    });
+    maintenanceSyncInFlight.set(key, promise);
+    return promise;
 }
 
 export const invenassetCookie = "daily_brief_invenasset_flow";
