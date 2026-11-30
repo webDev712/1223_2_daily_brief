@@ -15,8 +15,8 @@ export async function POST(request: Request) {
     const client = await pool.connect();
     let inTransaction = false;
     try {
-        let preparedInvenassetUndo: { nextPayload: Record<string, any> } | null = null;
-        let preparedInvenassetComplete: { finalText: string; nextPayload: Record<string, any> } | null = null;
+        let preparedInvenassetUndo: { deleted?: boolean; nextPayload: Record<string, any> } | null = null;
+        let preparedInvenassetComplete: { deleted?: boolean; finalText: string; nextPayload: Record<string, any> } | null = null;
         if (action === "complete" || action === "undo") {
             const preBriefRes = await client.query("SELECT id, department_id, is_department_journal, freezed, date::text AS date FROM saved_brief WHERE id = $1 AND company_id = $2", [id, user.company_id]);
             const preB = preBriefRes.rows[0];
@@ -51,13 +51,17 @@ export async function POST(request: Request) {
                         timezone: user.timezone,
                         actor_email: user.email ?? "",
                     }, connection.token);
-                    if (!response.ok || !data?.success || data.company_id !== connection.companyId) {
+                    const deletedRemotely = data?.deleted === true;
+                    const validUndo = (response.ok && data?.success && data.company_id === connection.companyId)
+                        || (response.status === 404 && deletedRemotely);
+                    if (!validUndo) {
                         throw Object.assign(new Error("invenasset_unavailable"), { status: 503 });
                     }
                     const steps: InvenassetMaintenanceStep[] = Array.isArray(payload.steps)
                         ? payload.steps.map((s: any) => ({ ...s, completed: false }))
                         : [];
                     preparedInvenassetUndo = {
+                        deleted: deletedRemotely,
                         nextPayload: {
                             ...payload,
                             request_id: data.request_id ?? payload.request_id ?? null,
@@ -126,27 +130,33 @@ export async function POST(request: Request) {
                         actor_email: user.email ?? "",
                         steps: stepsToSend,
                     }, connection.token);
-                    if (!response.ok || !data?.success || data.company_id !== connection.companyId) {
+                    if (response.status === 404 && data?.deleted === true) {
+                        preparedInvenassetComplete = {
+                            deleted: true,
+                            finalText: "",
+                            nextPayload: payload,
+                        };
+                    } else if (!response.ok || !data?.success || data.company_id !== connection.companyId) {
                         throw Object.assign(new Error("invenasset_unavailable"), { status: 503 });
+                    } else {
+                        const nextSteps = steps.map(s => ({
+                            ...s,
+                            completed: true,
+                            value: Number(s.meter_id) > 0 ? (nextValues[String(s.step_id)] ?? s.value ?? null) : s.value ?? null,
+                        }));
+                        const finalText = steps.length > 1
+                            ? (formatInvenassetMaintenanceText(nextSteps, nextValues) || text)
+                            : text;
+                        preparedInvenassetComplete = {
+                            finalText,
+                            nextPayload: {
+                                ...payload,
+                                request_id: data.request_id ?? payload.request_id ?? null,
+                                status: 4,
+                                steps: nextSteps,
+                            },
+                        };
                     }
-
-                    const nextSteps = steps.map(s => ({
-                        ...s,
-                        completed: true,
-                        value: Number(s.meter_id) > 0 ? (nextValues[String(s.step_id)] ?? s.value ?? null) : s.value ?? null,
-                    }));
-                    const finalText = steps.length > 1
-                        ? (formatInvenassetMaintenanceText(nextSteps, nextValues) || text)
-                        : text;
-                    preparedInvenassetComplete = {
-                        finalText,
-                        nextPayload: {
-                            ...payload,
-                            request_id: data.request_id ?? payload.request_id ?? null,
-                            status: 4,
-                            steps: nextSteps,
-                        },
-                    };
                 }
             }
         }
@@ -203,11 +213,20 @@ export async function POST(request: Request) {
                     if (!r.checked) throw Object.assign(new Error("report_changed"), { status: 409 });
                     if (r.external_source === "invenasset") {
                         if (!preparedInvenassetUndo) throw Object.assign(new Error("report_changed"), { status: 409 });
-                        await client.query(`
-                            UPDATE saved_report
-                            SET checked = false, timestamp = NULL, completed_by = NULL, external_payload = $1::jsonb
-                            WHERE id = $2
-                        `, [JSON.stringify(preparedInvenassetUndo.nextPayload), r.id]);
+                        if (preparedInvenassetUndo.deleted) {
+                            await client.query(`
+                                UPDATE saved_report
+                                SET checked = false, timestamp = NULL, completed_by = NULL,
+                                    cancelled_at = COALESCE(cancelled_at, clock_timestamp())
+                                WHERE id = $1
+                            `, [r.id]);
+                        } else {
+                            await client.query(`
+                                UPDATE saved_report
+                                SET checked = false, timestamp = NULL, completed_by = NULL, external_payload = $1::jsonb
+                                WHERE id = $2
+                            `, [JSON.stringify(preparedInvenassetUndo.nextPayload), r.id]);
+                        }
                         await client.query("UPDATE invenasset_connection SET maintenance_etag = NULL WHERE company_id = $1", [user.company_id]);
                     } else {
                         await client.query("UPDATE saved_report SET checked = false, timestamp = NULL, completed_by = NULL WHERE id = $1", [r.id]);
@@ -234,6 +253,23 @@ export async function POST(request: Request) {
                         }
                         if (action === "complete" && r.external_source === "invenasset") {
                             if (!preparedInvenassetComplete) throw Object.assign(new Error("report_changed"), { status: 409 });
+                            if (preparedInvenassetComplete.deleted) {
+                                await client.query(`
+                                    UPDATE saved_report
+                                    SET cancelled_at = COALESCE(cancelled_at, clock_timestamp())
+                                    WHERE id = $1
+                                `, [r.id]);
+                                await client.query("UPDATE invenasset_connection SET maintenance_etag = NULL WHERE company_id = $1", [user.company_id]);
+                                await client.query(`
+                                    UPDATE saved_brief SET updated_at = clock_timestamp(),
+                                        reports_reviewed = (SELECT count(*) FROM saved_report WHERE saved_brief_id = $1 AND cancelled_at IS NULL AND checked = true),
+                                        reports_all_count = (SELECT count(*) FROM saved_report WHERE saved_brief_id = $1 AND cancelled_at IS NULL)
+                                    WHERE id = $1
+                                `, [id]);
+                                await client.query("COMMIT");
+                                inTransaction = false;
+                                return NextResponse.json({ error: "invenasset_task_deleted" }, { status: 409 });
+                            }
                             await client.query(`
                                 UPDATE saved_report
                                 SET text = $1, checked = true, timestamp = clock_timestamp(),
