@@ -77,6 +77,12 @@
     "invenasset_supply_requested": "Solicitado",
     "invenasset_supply_ordered": "Pedido",
     "invenasset_supply_note": "Nota (opcional)",
+    "invenasset_complete_task": "Completar tarea de InvenAsset",
+    "invenasset_complete_description": "Todos los pasos de mantenimiento se marcarán como completados en InvenAsset.",
+    "invenasset_steps_summary": "{steps} pasos",
+    "invenasset_steps_metrics_summary": "{steps} pasos · {metrics} métricas",
+    "invenasset_enter_all_metrics": "Ingrese todos los valores de métricas requeridos antes de completar.",
+    "invenasset_confirm_complete": "Completar tarea",
     "high": "Alto",
     "moderate": "Moderado",
     "info": "Información",
@@ -187,7 +193,8 @@
       "Forbidden": "No tienes permiso para realizar esta acción."
     },
     "mentionedNotification": "INFO: Te mencionaron en un hallazgo del departamento {department} el {date}: \"{action}...\"",
-    "add_finding_modal": "Agregar hallazgo relacionado con el reporte \"{name}\""
+    "add_finding_modal": "Agregar hallazgo relacionado con el reporte \"{name}\"",
+    "past_deadline_by": "Plazo vencido ({delay} tarde)."
   },
   "Sidebar": {
     "dashboard": "Panel",

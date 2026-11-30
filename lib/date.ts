@@ -30,6 +30,45 @@ export function companyDate(timezone: string, now = new Date()) {
     return d.toISOString().slice(0, 10);
 }
 
+export function getDeadlineDelayMinutes(
+    time: string | undefined | null,
+    timezone: string,
+    now = new Date(),
+    briefDate?: string | null
+) {
+    if (!time) return 0;
+    const [hour, period] = time.split(' ');
+    const deadline = (Number(hour) % 12 + (period === 'PM' ? 12 : 0)) * 60;
+    const { hour: currentHour, minute } = zonedWallClock(timezone, now);
+    const minutes = currentHour * 60 + minute;
+    const cutoff = WORKDAY_CUTOFF_HOUR * 60;
+    const minutesRel = (minutes - cutoff + 1440) % 1440;
+    const deadlineRel = (deadline - cutoff + 1440) % 1440;
+    if (briefDate) {
+        const refDate = companyDate(timezone, now);
+        if (refDate < briefDate) return 0;
+        if (refDate > briefDate) {
+            const refUtc = Date.parse(`${refDate}T00:00:00Z`);
+            const briefUtc = Date.parse(`${briefDate}T00:00:00Z`);
+            const dayDiff = Math.round((refUtc - briefUtc) / 86400000);
+            return Math.max(0, dayDiff * 1440 + minutesRel - deadlineRel);
+        }
+    }
+    return Math.max(0, minutesRel - deadlineRel);
+}
+
+export function formatDeadlineDelay(delayMinutes: number) {
+    const total = Math.max(0, Math.floor(delayMinutes));
+    const days = Math.floor(total / 1440);
+    const hours = Math.floor((total % 1440) / 60);
+    const minutes = total % 60;
+    const parts: string[] = [];
+    if (days > 0) parts.push(`${days}d`);
+    if (hours > 0) parts.push(`${hours}h`);
+    if (minutes > 0 || parts.length === 0) parts.push(`${minutes}m`);
+    return parts.join(' ');
+}
+
 export function beforeCheckTime(
     time: string | undefined | null,
     timezone: string,

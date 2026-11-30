@@ -72,6 +72,31 @@ export interface ReportSchedule {
   check_before: string | null;
 }
 
+export interface InvenassetMaintenanceStep {
+  step_id: number;
+  text: string;
+  meter_id: number;
+  meter_name: string;
+  meter_type: number;
+  report?: number;
+  completed?: boolean;
+  value?: string | null;
+}
+
+export interface InvenassetMaintenancePayload {
+  company_id: number;
+  task_id: number;
+  request_id: number | null;
+  equipment_id: number;
+  equipment_name: string;
+  warehouse_name?: string;
+  task_name: string;
+  schedule_date: number;
+  status: number;
+  target_email?: string;
+  steps: InvenassetMaintenanceStep[];
+}
+
 export interface Report {
   id: number;
   text: string;
@@ -105,6 +130,9 @@ export interface Report {
   slot_position?: number | null;
   shift_id?: number | null;
   shift_name?: string | null;
+  external_source?: string | null;
+  external_id?: string | null;
+  external_payload?: InvenassetMaintenancePayload | null;
 }
 
 export interface InvenassetSupplyItem {
