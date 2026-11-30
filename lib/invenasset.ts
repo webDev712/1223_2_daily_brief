@@ -609,6 +609,12 @@ async function runSyncInvenassetMaintenanceTasks(companyId: string, date: string
                     return s;
                 });
 
+                const prevScheduleDate = Number(existing?.external_payload?.schedule_date ?? 0);
+                const incomingScheduleDate = Number(task.schedule_date ?? 0);
+                const effectiveScheduleDate = isRemoteDone && prevScheduleDate > 0 && prevScheduleDate < incomingScheduleDate
+                    ? prevScheduleDate
+                    : incomingScheduleDate;
+
                 const payload: InvenassetMaintenancePayload = {
                     company_id: connection.companyId,
                     task_id: Number(task.task_id ?? 0),
@@ -617,7 +623,7 @@ async function runSyncInvenassetMaintenanceTasks(companyId: string, date: string
                     equipment_name: eqName,
                     warehouse_name: typeof task.warehouse_name === "string" ? task.warehouse_name : "",
                     task_name: taskName,
-                    schedule_date: Number(task.schedule_date ?? 0),
+                    schedule_date: effectiveScheduleDate,
                     status: Number(task.status ?? 0),
                     target_email: typeof task.target_email === "string" ? task.target_email : "",
                     steps: mergedSteps,

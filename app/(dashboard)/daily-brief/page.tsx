@@ -430,6 +430,49 @@ export default function DailyBrief() {
       </span>
     ) : r.source
   );
+  const getInvenassetDueInfo = (r: Report, briefDate: string) => {
+    if (r.external_source !== 'invenasset') return null;
+    const schedTs = Number(r.external_payload?.schedule_date ?? 0);
+    if (!Number.isFinite(schedTs) || schedTs <= 0) return null;
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: timezone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).formatToParts(new Date(schedTs * 1000));
+    const year = parts.find(p => p.type === 'year')?.value;
+    const month = parts.find(p => p.type === 'month')?.value;
+    const day = parts.find(p => p.type === 'day')?.value;
+    if (!year || !month || !day) return null;
+    const dueYmd = `${year}-${month}-${day}`;
+    const dueMs = Date.parse(`${dueYmd}T00:00:00Z`);
+    const briefYmd = typeof briefDate === 'string' ? briefDate.slice(0, 10) : '';
+    const briefMs = /^\d{4}-\d{2}-\d{2}$/.test(briefYmd) ? Date.parse(`${briefYmd}T00:00:00Z`) : NaN;
+    if (!Number.isFinite(dueMs)) return null;
+    const overdueDays = Number.isFinite(briefMs) ? Math.max(0, Math.round((briefMs - dueMs) / 86400000)) : 0;
+    const formattedDate = new Intl.DateTimeFormat('en-US', {
+      timeZone: 'UTC',
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+    }).format(new Date(`${dueYmd}T12:00:00Z`));
+    return { formattedDate, overdueDays };
+  };
+  const renderReportTitle = (r: Report, briefDate: string) => {
+    const dueInfo = getInvenassetDueInfo(r, briefDate);
+    if (!dueInfo) return <div>{r.name}</div>;
+    return (
+      <div>
+        <div>{r.name}</div>
+        <div className="invenasset-task-meta">
+          <span className="invenasset-due-date">{translation('invenasset_due_date', { date: dueInfo.formattedDate })}</span>
+          {dueInfo.overdueDays > 0 && (
+            <span className="invenasset-overdue-badge">{translation('invenasset_overdue_days', { days: dueInfo.overdueDays })}</span>
+          )}
+        </div>
+      </div>
+    );
+  };
   const getReportMetricLabel = (r: Report) => {
     if (r.external_source === 'invenasset') {
       const steps = r.external_payload?.steps ?? [];
@@ -1460,7 +1503,7 @@ export default function DailyBrief() {
                           (r: Report, i: number) => (
                             <div {...getReportDeadlineProps(r, b.date, i === 0 ? 'report reports-to-assign' : 'report')} key={r.id}>
                               <div></div>
-                              <div>{r.name}</div>
+                              {renderReportTitle(r, b.date)}
                               <div>
                                 <div>{capitalize(r.day_time)}</div>
                                 {r.shift_name && <div style={{fontSize: 10}}>{r.shift_name}</div>}
@@ -1495,7 +1538,7 @@ export default function DailyBrief() {
                                 }
                                 updateReports(b, r, !r.checked);
                               }} />
-                              <div>{r.name}</div>
+                              {renderReportTitle(r, b.date)}
                               <div>
                                 <div>{capitalize(r.day_time)}</div>
                                 {r.shift_name && <div style={{fontSize: 10}}>{r.shift_name}</div>}
@@ -1702,7 +1745,7 @@ export default function DailyBrief() {
                           (r: Report, i: number) => (
                             <div {...getReportDeadlineProps(r, b.date, i === 0 ? 'report border-top reports-other-users-took' : 'report')} key={r.id}>
                               <div></div>
-                              <div>{r.name}</div>
+                              {renderReportTitle(r, b.date)}
                               <div>
                                 <div>{capitalize(r.day_time)}</div>
                                 {r.shift_name && <div style={{fontSize: 10}}>{r.shift_name}</div>}

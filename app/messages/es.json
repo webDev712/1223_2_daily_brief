@@ -83,6 +83,8 @@
     "invenasset_steps_metrics_summary": "{steps} pasos · {metrics} métricas",
     "invenasset_enter_all_metrics": "Ingrese todos los valores de métricas requeridos antes de completar.",
     "invenasset_confirm_complete": "Completar tarea",
+    "invenasset_due_date": "Programada {date}",
+    "invenasset_overdue_days": "Vencida {days}d",
     "high": "Alto",
     "moderate": "Moderado",
     "info": "Información",
