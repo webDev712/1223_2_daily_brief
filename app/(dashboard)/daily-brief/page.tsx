@@ -115,7 +115,7 @@ export default function DailyBrief() {
           ? previous.map(brief => brief.id === b.id ? data.brief : brief)
           : previous.filter(brief => brief.id !== b.id));
         if (!data.brief) setReload(previous => previous + 1);
-        if ((action === 'complete' || action === 'transfer') && data.brief?.reports.length
+        if ((action === 'complete' || (action === 'transfer' && data.brief?.started_at)) && data.brief?.reports.length
           && data.brief.reports.every((r: Report) => r.checked || r.transfer_at)) {
           setSubmitErrors({pending: [], overdue: []});
           setShowSubmit({briefId: b.id, reportId: Number(values.report_id), action: action === 'transfer' ? 'remove_transfer' : 'undo'});
@@ -168,7 +168,7 @@ export default function DailyBrief() {
   };
 
   const submitBrief = async (b: SavedBrief) => {
-    if (await changeBrief(b, 'submit')) setShowSubmit(null);
+    if (await changeBrief(b, 'submit', showSubmit?.action === 'remove_transfer' ? {report_id: showSubmit.reportId} : {})) setShowSubmit(null);
   };
 
   const addFinding = async (b: SavedBrief, finding: any) => {
@@ -464,18 +464,10 @@ export default function DailyBrief() {
   };
   const renderReportTitle = (r: Report, b: SavedBrief) => {
     const dueInfo = getInvenassetDueInfo(r, b.date);
-    const canTransfer = !r.external_source && !r.checked && !noAccessEditShort(b) && (manager || r.holder_id === user?.id);
     return (
       <div>
         <div>{r.name}</div>
         {r.transferred_from && <small className="text-muted d-block">{translation('report_transferred_from', {date: transferDate.format(new Date(r.transferred_from))})}</small>}
-        {r.transfer_at && <small className="text-muted d-block">{translation('report_transferred_to', {date: transferDate.format(new Date(r.transfer_at))})}</small>}
-        {canTransfer && (
-          <button type="button" className="button-w-bl" disabled={savingReports.includes(r.id)} onClick={() => {
-            if (r.transfer_at) void changeBrief(b, 'remove_transfer', {report_id: r.id});
-            else setReportTransfer({briefId: b.id, report: r});
-          }}>{translation(r.transfer_at ? 'remove_report_transfer' : 'transfer_report')}</button>
-        )}
         {dueInfo && <div className="invenasset-task-meta">
           <span className="invenasset-due-date">{translation('invenasset_due_date', { date: dueInfo.formattedDate })}</span>
           {dueInfo.overdueDays > 0 && (
@@ -485,6 +477,34 @@ export default function DailyBrief() {
       </div>
     );
   };
+  const canRescheduleReport = (r: Report, b: SavedBrief) => !r.external_source && !r.checked
+    && (manager ? !readOnly(b) : !noAccessEditShort(b)
+      && (r.holder_id ? r.holder_id === user?.id : b.department_id === user?.department_id));
+
+  const renderReportActions = (r: Report, b: SavedBrief) => (
+    <div className="report-actions">
+      <button type="button" className="button-w-bl" disabled={noAccessEdit(b)} onClick={() => addReportFinding(r, b)}>
+        {translation('report_finding')}
+      </button>
+      {!r.transfer_at && canRescheduleReport(r, b) && (
+        <button type="button" className="button-w-bl" disabled={savingReports.includes(r.id)}
+          onClick={() => setReportTransfer({briefId: b.id, report: r})}>{translation('transfer_report')}</button>
+      )}
+    </div>
+  );
+
+  const renderReportStatus = (r: Report, b: SavedBrief) => r.transfer_at ? (
+    <div className="report-rescheduled">
+      <span>{translation('report_transferred_to', {date: transferDate.format(new Date(r.transfer_at))})}</span>
+      {canRescheduleReport(r, b) && (
+        <button type="button" aria-label={translation('remove_report_transfer')} title={translation('remove_report_transfer')}
+          disabled={savingReports.includes(r.id)} onClick={() => void changeBrief(b, 'remove_transfer', {report_id: r.id})}>×</button>
+      )}
+    </div>
+  ) : (
+    <span className={r.timestamp ? translation('done') : translation('pending')}>{r.timestamp ? briefTime.format(new Date(r.timestamp)) : b.freezed === true ? 'Not Done' : 'Pending'}</span>
+  );
+
   const getReportMetricLabel = (r: Report) => {
     if (r.external_source === 'invenasset') {
       const steps = r.external_payload?.steps ?? [];
@@ -1544,8 +1564,8 @@ export default function DailyBrief() {
                               <div>{renderReportSource(r)}</div>
                               <div>{translation('assignee')}: <div className=''>{leads.find((lead: User) => lead.id === r.holder_id)?.name ?? '-'}</div></div>
                               <div style={{color: '#000000', fontSize: 14, fontFamily: 'inherit'}}>{getReportMetricLabel(r)}</div>
-                              <div className={noAccessEdit(b) ? 'button-w-bl d' : 'button-w-bl'} onClick={() => {if (!noAccessEdit(b)) addReportFinding(r, b)}}>Create Finding</div>
-                              <span className={r.timestamp || r.transfer_at ? translation('done') : translation('pending')}>{r.transfer_at ? translation('report_transferred') : r.timestamp ? briefTime.format(new Date(r.timestamp)) : b.freezed === true ? 'Not Done' : 'Pending'}</span>
+                              {renderReportActions(r, b)}
+                              {renderReportStatus(r, b)}
                               <div className={r.checked || r.transfer_at || noAccessEdit(b) || (!manager && user.department_id !== b.department_id) ? 'button-d-bl-sm d' : 'button-d-bl-sm'} onClick={() => {if (!r.checked && !r.transfer_at && !noAccessEdit(b) && (manager || user.department_id === b.department_id)) updateReports(b, {...r, holder_id: user.id}, r.checked)}}>{translation('take')}</div>
 
                             </div>)
@@ -1765,9 +1785,9 @@ export default function DailyBrief() {
                                 )}
                                 
                             </div>
-                              <div className={noAccessEdit(b) ? 'button-w-bl d' : 'button-w-bl'} onClick={() => {if (!noAccessEdit(b)) addReportFinding(r, b)}}>Create Finding</div>
+                              {renderReportActions(r, b)}
 
-                              <span className={r.timestamp || r.transfer_at ? translation('done') : translation('pending')}>{r.transfer_at ? translation('report_transferred') : r.timestamp ? briefTime.format(new Date(r.timestamp)) : b.freezed === true ? 'Not Done' : 'Pending'}</span>
+                              {renderReportStatus(r, b)}
                               <div className={r.checked || noAccessReport(b, r) ? 'button-d-bl-sm d' : 'button-d-bl-sm'}
                                 onClick={() => {if (!r.checked && !noAccessReport(b, r) ) updateReports(b, {...r, holder_id: null}, r.checked)}}
                               >{translation('withdraw')}</div>
@@ -1811,8 +1831,8 @@ export default function DailyBrief() {
                                   </div>) }
                               {r.checked && r.metric !== 'Image' && (<strong>{r.text}</strong>)}
                               </div>
-                              <div className={noAccessEdit(b) ? 'button-w-bl d' : 'button-w-bl'} onClick={() => {if (!noAccessEdit(b)) addReportFinding(r, b)}}>Create Finding</div>
-                              <span className={r.timestamp || r.transfer_at ? translation('done') : translation('pending')}>{r.transfer_at ? translation('report_transferred') : r.timestamp ? briefTime.format(new Date(r.timestamp)) : b.freezed === true ? 'Not Done' : 'Pending'}</span>
+                              {renderReportActions(r, b)}
+                              {renderReportStatus(r, b)}
                               {
                                 manager && !readOnly(b) && !r.checked && !r.transfer_at ? (
                                   <div className={readOnly(b) ? 'button-d-bl-sm d' : 'button-d-bl-sm'}
