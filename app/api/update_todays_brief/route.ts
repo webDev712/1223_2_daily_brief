@@ -177,7 +177,7 @@ export async function POST(request: Request) {
         }
         const departmentEditor = manager || (user.department_id === b.department_id && user.permissions.update_brief);
         const briefEditor = departmentEditor || (duties.rows.length > 0 && user.permissions.update_brief);
-        const reportActions = ["take", "withdraw", "reassign", "value", "complete", "undo"];
+        const reportActions = ["take", "withdraw", "reassign", "value", "complete", "undo", "transfer", "remove_transfer"];
 
         if (reportActions.includes(action)) {
             const reports = await client.query(`
@@ -189,7 +189,20 @@ export async function POST(request: Request) {
             const r = reports.rows[0];
             if (!r) throw Object.assign(new Error("Not found"), { status: 404 });
             const own = r.holder_id === user.id && user.permissions.update_brief;
-            if (action === "take") {
+            if (r.transfer_at && action !== "remove_transfer") throw Object.assign(new Error("report_changed"), { status: 409 });
+            if (action === "transfer" || action === "remove_transfer") {
+                if (!own && !manager) throw Object.assign(new Error("Forbidden"), { status: 403 });
+                if (r.checked || r.external_source || r.report_id == null) throw Object.assign(new Error("report_changed"), { status: 409 });
+                const transferAt = action === "transfer" ? body.transfer_at : null;
+                if (action === "transfer") {
+                    const date = typeof transferAt === "string" && /^\d{4}-\d{2}-\d{2}$/.test(transferAt)
+                        ? new Date(`${transferAt}T00:00:00Z`) : null;
+                    if (!date || !Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== transferAt || transferAt <= b.date) {
+                        throw Object.assign(new Error("invalid_transfer_date"), { status: 400 });
+                    }
+                }
+                await client.query("UPDATE saved_report SET transfer_at = $1::date WHERE id = $2", [transferAt, r.id]);
+            } else if (action === "take") {
                 if (!departmentEditor) throw Object.assign(new Error("Forbidden"), { status: 403 });
                 if (r.holder_id || r.checked) throw Object.assign(new Error("report_taken"), { status: 409 });
                 await client.query("UPDATE saved_report SET holder_id = $1, assignment_overridden = true WHERE id = $2", [user.id, r.id]);
@@ -501,7 +514,7 @@ export async function POST(request: Request) {
             } else if (action === "submit") {
                 const reports = await client.query(`
                     SELECT id, name, check_before, day_time, shift_name FROM saved_report WHERE saved_brief_id = $1
-                        AND company_id = $2 AND cancelled_at IS NULL AND checked IS NOT TRUE ORDER BY id
+                        AND company_id = $2 AND cancelled_at IS NULL AND checked IS NOT TRUE AND transfer_at IS NULL ORDER BY id
                 `, [id, user.company_id]);
                 if (reports.rows.length) {
                     const pending = reports.rows.filter((r: any) => beforeCheckTime(r.check_before, user.timezone, undefined, b.date));
