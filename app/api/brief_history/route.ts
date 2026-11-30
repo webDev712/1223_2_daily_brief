@@ -3,6 +3,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { ensureDepartmentBrief, getBriefs, managesBriefs } from "@/lib/briefs";
 import sql, { pool } from "@/lib/db";
 import { companyDate } from "@/lib/date";
+import { syncInvenassetMaintenanceTasks } from "@/lib/invenasset";
 
 export async function GET(request: Request) {
     try {
@@ -14,9 +15,13 @@ export async function GET(request: Request) {
             to: searchParams.get("date_to"),
             department: searchParams.get("department_id")
         };
-        let rows = await getBriefs(user, filters);
         const today = companyDate(user.timezone);
-        if ((!filters.from || filters.from <= today) && (!filters.to || filters.to >= today)) {
+        const includesToday = (!filters.from || filters.from <= today) && (!filters.to || filters.to >= today);
+        if (includesToday) {
+            await syncInvenassetMaintenanceTasks(user.company_id, today, user.timezone);
+        }
+        let rows = await getBriefs(user, filters);
+        if (includesToday) {
             const departments = await sql(`
                 SELECT id FROM department WHERE company_id = $1 AND is_main
                     AND ($2 OR id = $3) AND ($4::uuid IS NULL OR id = $4)

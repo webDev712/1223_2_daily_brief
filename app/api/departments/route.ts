@@ -1,20 +1,26 @@
 import { NextResponse } from "next/server";
 import sql from "@/lib/db"
 import { auth } from "@/auth";
+import { getCurrentUser } from "@/lib/auth";
+import { companyDate } from "@/lib/date";
+import { syncInvenassetMaintenanceTasks } from "@/lib/invenasset";
 
 export async function GET(request: Request) {
     try{
-        const session = await auth();
+        const user = await getCurrentUser();
 
-        if (!session?.user) {
+        if (!user) {
             return NextResponse.json(
                 { error: "Unauthorized" },
                 { status: 401 }
             );
         }
-        const company_id = session.user.company_id;
+        const company_id = user.company_id;
         const { searchParams } = new URL(request.url);
         const date = searchParams.get("date");
+        if (date && date === companyDate(user.timezone)) {
+            await syncInvenassetMaintenanceTasks(company_id, date, user.timezone);
+        }
 
         const rows = date ? await sql`
             WITH saved AS (

@@ -3,7 +3,7 @@ import sql, { pool } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import { companyDate } from "@/lib/date";
 import { ensureDepartmentBrief, getBriefs, managesBriefs } from "@/lib/briefs";
-import { reconcileInvenassetBriefs } from "@/lib/invenasset";
+import { reconcileInvenassetBriefs, syncInvenassetMaintenanceTasks } from "@/lib/invenasset";
 
 export async function GET(request: Request) {
     try {
@@ -14,6 +14,7 @@ export async function GET(request: Request) {
         const date = searchParams.get("date");
         if (!searchParams.get("id") && department_id) {
             if (date !== companyDate(user.timezone)) return NextResponse.json({ error: "invalid_start" }, { status: 409 });
+            await syncInvenassetMaintenanceTasks(user.company_id, date, user.timezone);
             const existing = (await getBriefs(user, {department: department_id, from: date, to: date}))
                 .filter((b: any) => b.is_department_journal);
             if (existing.length) {
@@ -47,7 +48,13 @@ export async function GET(request: Request) {
             }
             return NextResponse.json(await getBriefs(user, {id}));
         }
-        const rows = await getBriefs(user, { id: searchParams.get("id") });
+        let rows = await getBriefs(user, { id: searchParams.get("id") });
+        const today = companyDate(user.timezone);
+        if (rows.some((b: any) => b.is_department_journal && !b.freezed && b.date === today)) {
+            if (await syncInvenassetMaintenanceTasks(user.company_id, today, user.timezone)) {
+                rows = await getBriefs(user, { id: searchParams.get("id") });
+            }
+        }
         if (await reconcileInvenassetBriefs(user.company_id, rows)) {
             return NextResponse.json(await getBriefs(user, { id: searchParams.get("id") }));
         }

@@ -216,7 +216,7 @@ export async function syncDepartmentReports(client: any, company_id: string, rep
         WHERE sr.saved_brief_id = b.id AND sr.company_id = $1 AND b.company_id = $1
             AND b.is_department_journal AND NOT b.freezed AND b.date = ${SQL_COMPANY_DATE}
             AND ($2::integer IS NULL OR sr.report_id = $2) AND ($3::integer IS NULL OR b.id = $3)
-            AND sr.checked IS NOT TRUE AND sr.cancelled_at IS NULL AND NOT EXISTS (
+            AND sr.checked IS NOT TRUE AND sr.cancelled_at IS NULL AND sr.external_source IS NULL AND NOT EXISTS (
                 SELECT 1 FROM candidates r WHERE r.brief_id = b.id AND r.id = sr.report_id AND r.slot_key = sr.slot_key
             )
     `, values);
