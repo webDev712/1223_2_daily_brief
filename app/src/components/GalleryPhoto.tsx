@@ -14,7 +14,7 @@ const GalleryPhoto = ({ url, deleteFunc, canDelete }: GalleryPhotoProps) => {
     return (
         <div className="gallery-photo-container" onClick={(e) => e.preventDefault()}>
             {showFullscreen && createPortal(
-                <div className="confirm gallery-photo-fullscreen" onClick={() => setShowFullscreen(false)} >
+                <div className="confirm gallery-photo-fullscreen" onClick={(e) => {e.stopPropagation(); e.preventDefault(); setShowFullscreen(false)}} >
                     <div onClick={(e) => e.stopPropagation()}>
                         <span className="x" onClick={() => setShowFullscreen(false)}>x</span>
                         {canDelete && <span className="x delete" onClick={() => deleteFunc(url)}></span>}

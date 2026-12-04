@@ -259,7 +259,7 @@ export default function Dashboard() {
       const interval = setInterval(() => {
           if (document.visibilityState !== 'visible') return;
           load()
-      }, 5000);
+      }, 60000);
 
       return () => clearInterval(interval);
   }, []);
