@@ -457,6 +457,7 @@ export async function POST(request: Request) {
                 const finding = {
                     id: String(f.id),
                     type: f.type,
+                    photo: f.photo,
                     description,
                     created_at: new Date().toISOString(),
                     user_id: user.id,

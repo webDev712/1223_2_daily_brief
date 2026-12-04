@@ -192,7 +192,7 @@ const Chat = ({openChat, setOpenChat, class_name}: {
         initialScrollRef.current = true;
         shouldAutoScrollRef.current = true;
         previousMessageIdsRef.current = new Set();
-
+        userScrolledRef.current = false;
 
         setSelectedUserId(id);
         setLoading(true);
@@ -249,7 +249,7 @@ const Chat = ({openChat, setOpenChat, class_name}: {
             container.scrollTop = container.scrollHeight;
             initialScrollRef.current = false;
             shouldAutoScrollRef.current = true;
-        } else if (hasNewMessage && !shouldAutoScrollRef.current) {
+        } else if (hasNewMessage && shouldAutoScrollRef.current) {
             // Новое сообщение: скроллим, только если пользователь был внизу
             container.scrollTop = container.scrollHeight;
         }
@@ -375,37 +375,38 @@ const Chat = ({openChat, setOpenChat, class_name}: {
         load();
     }, [reloadChats, seeUserMessageAs.id])
     const shouldAutoScrollRef = useRef(true);
-    const lastMessageIdRef = useRef<string | null>(null);
-    useEffect(() => {
-    const container = messagesRef.current;
-    if (!container || loading) return;
+    const userScrolledRef = useRef(false);
+//     const lastMessageIdRef = useRef<string | null>(null);
+//     useEffect(() => {
+//     const container = messagesRef.current;
+//     if (!container || loading) return;
 
-    const lastMessage = messages[messages.length - 1];
-    const lastMessageId = lastMessage?.id ?? null;
+//     const lastMessage = messages[messages.length - 1];
+//     const lastMessageId = lastMessage?.id ?? null;
 
-    if (initialScrollRef.current) {
-        container.scrollTop = container.scrollHeight;
-        initialScrollRef.current = false;
-        lastMessageIdRef.current = lastMessageId;
-        shouldAutoScrollRef.current = true;
-        return;
-    }
+//     if (initialScrollRef.current) {
+//         container.scrollTop = container.scrollHeight;
+//         initialScrollRef.current = false;
+//         lastMessageIdRef.current = lastMessageId;
+//         shouldAutoScrollRef.current = true;
+//         return;
+//     }
 
-    const hasNewMessage =
-        lastMessageId !== null &&
-        lastMessageId !== lastMessageIdRef.current;
+//     const hasNewMessage =
+//         lastMessageId !== null &&
+//         lastMessageId !== lastMessageIdRef.current;
 
-    lastMessageIdRef.current = lastMessageId;
+//     lastMessageIdRef.current = lastMessageId;
 
-    if (hasNewMessage && shouldAutoScrollRef.current) {
-        requestAnimationFrame(() => {
-            const currentContainer = messagesRef.current;
-            if (!currentContainer || !shouldAutoScrollRef.current) return;
+//     if (hasNewMessage && shouldAutoScrollRef.current) {
+//         requestAnimationFrame(() => {
+//             const currentContainer = messagesRef.current;
+//             if (!currentContainer || !shouldAutoScrollRef.current) return;
 
-            currentContainer.scrollTop = currentContainer.scrollHeight;
-        });
-    }
-}, [messages, loading]);
+//             currentContainer.scrollTop = currentContainer.scrollHeight;
+//         });
+//     }
+// }, [messages, loading]);
 
     useEffect(() => {
         requestAnimationFrame(() => {
@@ -510,16 +511,20 @@ const Chat = ({openChat, setOpenChat, class_name}: {
                                         {t('header.back')}
                                     </div>
                                     {loading === true ? (<div className='messages loader'><Loader></Loader></div>) : (
-                                        <div className='messages' ref={messagesRef} onScroll={() => {
+                                    <div
+                                        className='messages'
+                                        ref={messagesRef}
+                                        onWheel={() => { userScrolledRef.current = true; }}
+                                        onTouchMove={() => { userScrolledRef.current = true; }}
+                                        onMouseDown={() => { userScrolledRef.current = true; }}
+                                        onScroll={() => {
                                             const container = messagesRef.current;
-                                            if (!container) return;
+                                            if (!container || !userScrolledRef.current) return;
 
                                             shouldAutoScrollRef.current =
-                                                container.scrollHeight -
-                                                container.scrollTop -
-                                                container.clientHeight < 100;
-                                        }}>
-                                            
+                                                container.scrollHeight - container.scrollTop - container.clientHeight < 100;
+                                        }}
+                                    >                                            
                                             {messages.length > 0 
                                                 ? messages.map((message: Message) => (
                                                     <div key={message.id} className={message.from_user === seeUserMessageAs.id ? 'right' : 'left'}>
@@ -532,7 +537,7 @@ const Chat = ({openChat, setOpenChat, class_name}: {
 
                                                                             if (!container || !shouldAutoScrollRef.current) return;
 
-                                                                            container.scrollTop = container.scrollHeight;
+                                                                            if (shouldAutoScrollRef.current) container.scrollTop = container.scrollHeight;
                                                                         });
                                                                         }} />)
                                                                         : (<div>

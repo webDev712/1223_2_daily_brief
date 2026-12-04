@@ -409,6 +409,9 @@
     color: #667085;
     font-size: 12px;
     font-weight: 400;
+    gap: 5px;
+    display: flex;
+    flex-direction: column;
 }
 
 .dashboard .attention-container .info,

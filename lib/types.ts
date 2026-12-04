@@ -149,27 +149,66 @@ export interface InvenassetSupplyItem {
 }
 
 export interface Finding {
-  id: string;
-  text: string;
-  created_at: string;
+  id?: string;
+  text?: string;
+  created_at?: string;
   type: string;
   description: string;
   user_id?: string;
   category?: string;
   assigned_to_user_id?: string | null;
   action_tracker_id?: string | null;
+  send_to_action_tracker?: any | null;
+  photo?: string[] | null;
   invenasset?: {
-    company_id: number;
+    company_id?: number;
     request_id?: number;
     equipment_name?: string;
+    equipment?: number;
+    type?: number;
+    assignee?: string;
     target?: 'equipment' | 'supply';
     warehouse_id?: number;
     warehouse_name?: string;
     requests?: InvenassetSupplyItem[];
-    status: string;
+    status?: string;
     resolved_at?: string;
+    items?: any;
   };
 }
+
+[{
+	"resource": "/home/max/Files_merge_8-25-2024/projects_main/1223_2_brief/app/(dashboard)/daily-brief/page.tsx",
+	"owner": "typescript",
+	"code": "2322",
+	"severity": 8,
+	"message": "Type '{ equipment: number; type: number; assignee: string; equipment_name: string | undefined; } | { target: \"supply\"; warehouse_id: number; warehouse_name: string; items: { product_id: number; qty: number; }[]; } | undefined' is not assignable to type '{ company_id?: number | undefined; request_id?: number | undefined; equipment_name?: string | undefined; equipment?: number | undefined; type?: number | undefined; assignee?: string | undefined; ... 5 more ...; resolved_at?: string | undefined; } | undefined'.\n  Property 'status' is missing in type '{ equipment: number; type: number; assignee: string; equipment_name: string | undefined; }' but required in type '{ company_id?: number | undefined; request_id?: number | undefined; equipment_name?: string | undefined; equipment?: number | undefined; type?: number | undefined; assignee?: string | undefined; ... 5 more ...; resolved_at?: string | undefined; }'.",
+	"source": "ts",
+	"startLineNumber": 1068,
+	"startColumn": 41,
+	"endLineNumber": 1068,
+	"endColumn": 51,
+	"relatedInformation": [
+		{
+			"startLineNumber": 173,
+			"startColumn": 5,
+			"endLineNumber": 173,
+			"endColumn": 11,
+			"message": "'status' is declared here.",
+			"resource": "/home/max/Files_merge_8-25-2024/projects_main/1223_2_brief/lib/types.ts"
+		},
+		{
+			"startLineNumber": 162,
+			"startColumn": 3,
+			"endLineNumber": 162,
+			"endColumn": 13,
+			"message": "The expected type comes from property 'invenasset' which is declared here on type 'Finding'",
+			"resource": "/home/max/Files_merge_8-25-2024/projects_main/1223_2_brief/lib/types.ts"
+		}
+	],
+	"modelVersionId": 209,
+	"origin": "extHost1"
+}]
 
 export interface Project {
   id: string;

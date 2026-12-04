@@ -10,6 +10,7 @@ import { useTranslations } from "next-intl";
 import { useState, useEffect, useRef } from "react";
 import { format, parse } from "date-fns";
 import './page.css'
+import Gallery from "@/app/src/components/Gallery";
 
 interface HandoffToDisplayNoAnswer extends Handoff {
   department_name: string;
@@ -559,14 +560,19 @@ export default function Dashboard() {
                           <p>{t("high_priority_finding")}</p>
                           <span className="high">{t("badge_high")}</span>
                         </div>
-                        <div>{finding.description}</div>
+                        <div>
+                          {finding.description}
+                          {finding.photo && finding.photo.length > 0 && <div>
+                            <Gallery imgsURLs={finding.photo} canDelete={false}></Gallery>
+                          </div>}
+                        </div>
                       </div>
                       <div>
                         <div>
                           <UserCircle user_name={b.department_name} size={20}></UserCircle>
                           <div>{b.department_name}</div>
                         </div>
-                        <div>{[authorName, formatTime(finding.created_at)].filter(Boolean).join(", ")}</div>
+                        <div>{[authorName, finding.created_at && formatTime(finding.created_at)].filter(Boolean).join(", ")}</div>
                       </div>
                     </div>
                   )
@@ -702,14 +708,19 @@ export default function Dashboard() {
                         <p>{t("information_finding")}</p>
                         <span className="info">{t("badge_info")}</span>
                       </div>
-                      <div>{finding.description}</div>
+                      <div>
+                        {finding.description}
+                        {finding.photo && finding.photo.length > 0 && <div>
+                          <Gallery imgsURLs={finding.photo} canDelete={false}></Gallery>
+                        </div>}
+                      </div>
                     </div>
                     <div>
                       <div>
                         <UserCircle user_name={b.department_name} size={20}></UserCircle>
                         <div>{b.department_name}</div>
                       </div>
-                      <div>{[authorName, formatTime(finding.created_at)].filter(Boolean).join(", ")}</div>
+                      <div>{[authorName, finding.created_at && formatTime(finding.created_at)].filter(Boolean).join(", ")}</div>
                     </div>
                   </div>
                 )
