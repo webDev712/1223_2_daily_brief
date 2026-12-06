@@ -4,6 +4,7 @@ import { IdName } from "@/lib/types";
 import { getCurrentUser } from "@/lib/auth";
 import { managesBriefs } from "@/lib/briefs";
 import { getActionLogCategories } from "@/lib/config";
+import { schedulePush } from "@/lib/push";
 import { formatInvenassetSupplySummary, invenassetCompanyConnection, invenassetWebhookUrl, reconcileInvenassetDailyLogs, requestInvenasset, submitInvenassetSupplyRequest } from "@/lib/invenasset";
 
 export async function GET(request: NextRequest) {
@@ -272,7 +273,12 @@ export async function POST(request: NextRequest) {
             }
         }
         
-        await sql`
+        const [assignment] = await sql`
+            WITH previous AS MATERIALIZED (
+                SELECT id, assigned_to_user_id FROM daily_log
+                WHERE id = ${id} AND company_id = ${company_id}
+                FOR UPDATE
+            ), saved AS (
             INSERT INTO daily_log (
                 id,
                 date,
@@ -289,7 +295,7 @@ export async function POST(request: NextRequest) {
                 company_id
             )
             VALUES (
-                ${id},
+                COALESCE((SELECT id FROM previous), ${id}),
                 ${date},
                 ${user_id || user.id},
                 ${finalAssignedToUserId},
@@ -316,9 +322,17 @@ export async function POST(request: NextRequest) {
                 status = ${date_resolved !== null ? 'Resolved' : status},
                 actions = ${JSON.stringify(actions ?? [])},
                 date_resolved = ${status === 'Resolved' || date_resolved !== null ? date_resolved : null}
-            WHERE daily_log.company_id = ${company_id};
+            WHERE daily_log.company_id = ${company_id}
+            RETURNING assigned_to_user_id
+            )
+            SELECT assigned_to_user_id FROM saved
+            WHERE assigned_to_user_id IS DISTINCT FROM (SELECT assigned_to_user_id FROM previous);
         `
-        return NextResponse.json({success: true})
+        const assignedToNotify = assignment?.assigned_to_user_id ?? null;
+        if (assignedToNotify && assignedToNotify !== user.id) {
+            schedulePush(company_id, [{ userId: assignedToNotify, kind: "responsible", url: "/action-tracker" }]);
+        }
+        return NextResponse.json({success: true, assigned_to_notify: assignedToNotify})
     } catch (error) {
         console.log(error);
         return NextResponse.json(

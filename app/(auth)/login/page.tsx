@@ -36,7 +36,10 @@ export default function Login() {
 
       if (data.url) {
           window.location.href = data.url;
+          return;
       }
+      setLoading(false);
+      toast.error(data.error || 'Failed to start Stripe checkout');
   };
   const [plans, setPlans] = useState<any[]>([]);
   const [selectedPlan, setSelectedPlan] = useState<string | null>(null);
@@ -109,7 +112,7 @@ useEffect(() => {
                 <button key={plan.id} onClick={() => setSelectedPlan(plan.id)} className={selectedPlan === plan.id ? 'selected' : ''}>
                   <h3>{plan.name}</h3>
                   <p>${plan.price} / month</p>
-                  <p>Up to {plan.max_users} users</p>
+                  <p>Up to {plan.max_users} users{Number(plan.trial_days) > 0 ? ` · ${plan.trial_days}-day free trial` : ''}</p>
 
                 </button>
                 ))}

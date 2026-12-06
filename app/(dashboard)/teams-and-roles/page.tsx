@@ -21,6 +21,7 @@ export default function TeamsAndRoles() {
   const [loading, setLoading] = useState(true);
   const [me_user, setUser] = useState<User>();
   const [users, setUsers] = useState<User[]>([]);
+  const [archivedVisibility, setArchivedVisibility] = useState<boolean | null>(null);
   const [departments, setDeparments] = useState<Department[]>([]);
   const [briefs, setBriefs] = useState<SavedBrief[]>([]);
   const [roles, setRoles] = useState<Role[]>()
@@ -310,6 +311,8 @@ export default function TeamsAndRoles() {
   
   const searchParams = useSearchParams();
   const scrollToId = searchParams.get('scroll_to_id');
+  const archivedCount = users.filter(user => user.archived === true).length;
+  const showArchived = archivedVisibility ?? users.some(user => user.archived === true && String(user.id) === scrollToId);
   const [highlightedUserId, setHighlightedUserId] = useState<string | null>(null);
   useEffect(() => {
     if (loading || !scrollToId || users.length === 0) return;
@@ -335,7 +338,7 @@ export default function TeamsAndRoles() {
     }, 2000);
 
     return () => clearTimeout(timeout_1);
-  }, [loading, scrollToId, users]);  
+  }, [loading, scrollToId, users, showArchived]);
   return (
     <div className="teams-and-roles">
       {loading ? (<Loader></Loader>) :
@@ -502,9 +505,18 @@ export default function TeamsAndRoles() {
               </div>
             </div>
           )}
-          {me_user?.permissions.add_users && (<div className='button-d-bl-sm add-user' onClick={() => {setShowAddUser(true)}}>{t('addUser.button')}</div>)}
+          {(archivedCount > 0 || me_user?.permissions.add_users) && (
+            <div className='d-flex flex-wrap justify-content-end align-items-center gap-2' style={{marginBottom: 20}}>
+              {archivedCount > 0 && (
+                <button type='button' className='button-w-bl py-1 px-2' onClick={() => setArchivedVisibility(!showArchived)}>
+                  {t(showArchived ? 'employee.hideArchived' : 'employee.showArchived', { count: archivedCount })}
+                </button>
+              )}
+              {me_user?.permissions.add_users && (<div className='button-d-bl-sm' onClick={() => {setShowAddUser(true)}}>{t('addUser.button')}</div>)}
+            </div>
+          )}
           <div className='employees-container'>
-            {users.map(user => {
+            {users.filter(user => showArchived || user.archived !== true).map(user => {
               return (
                 <div key={`user_${user.id}`} id={user.id} className={[
                   'employee',

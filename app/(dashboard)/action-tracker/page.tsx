@@ -74,6 +74,7 @@ export default function ActionTracker () {
             default: return capitalize(severity);
         }
     };
+    const departmentLabel = (name: string) => name === 'Assemble' ? 'Assembly' : name;
 
     const [reload, setReload] = useState(0);
     const [loading, setLoading] = useState(true);
@@ -272,7 +273,16 @@ export default function ActionTracker () {
             setLoading(false);
             return false;
         }
-        if (!newActionTrackerRow.id && newActionTrackerRow.user_id !== user.id) {
+        const { assigned_to_notify } = await action_tracker_res.json();
+        if (assigned_to_notify && assigned_to_notify !== user.id) {
+            void sendMessageGlobal({
+                text: t('actionsList.responsibleAssigned', { action: newActionTrackerRow.text.slice(0, 20) }),
+                from_user: user.id,
+                to_user: assigned_to_notify,
+                timestamp: new Date()
+            }, user, users.find(a => a.id === assigned_to_notify));
+        }
+        if (!newActionTrackerRow.id && newActionTrackerRow.user_id !== user.id && newActionTrackerRow.user_id !== assigned_to_notify) {
             sendMessageGlobal({
                 text: t('actionsList.youAreActionOwner', {
                     action: newActionTrackerRow.text.slice(0,20),
@@ -290,7 +300,7 @@ export default function ActionTracker () {
         }
         if (mentionedUsers.length > 0) {
             mentionedUsers.map((user_id: string) => {
-                if (user_id !== user.id)
+                if (user_id !== user.id && user_id !== assigned_to_notify)
                     sendMessageGlobal({
                         text: t('actionsList.mentionedNotification', {
                             action: newActionTrackerRow.text.slice(0,20),
@@ -586,7 +596,7 @@ export default function ActionTracker () {
                                 <select value={filters.department} onChange={(e) => {setFilters({...filters, department: e.target.value})}}>
                                     <option value=''>{t('filters.all')}</option>
                                     {filtersData?.departments.map((department: IdName) => (
-                                        <option value={department.id} key={`department_${department.id}`}>{capitalize(department.name)}</option>
+                                        <option value={department.id} key={`department_${department.id}`}>{capitalize(departmentLabel(department.name))}</option>
                                     ))}
                                 </select>
                             </label>
@@ -650,7 +660,7 @@ export default function ActionTracker () {
                                             href={`/daily-brief?${row.saved_brief_id ? `brief_id=${row.saved_brief_id}&` : ''}${row.finding_id ? `finding_id=${row.finding_id}&` : ''}${row.brief_date ? `date=${format(parse(row.brief_date, 'yyyy-MM-dd', new Date()), 'dd-MM-yyyy')}&` : ''}department_id=${row.brief_department_id ?? row.department_id}`}
                                             style={{color: getColorsFromName(row.d_name ?? '').dark, textDecoration: 'underline', cursor: 'pointer'}}
                                         >
-                                            {row.d_name}
+                                            {row.d_name && departmentLabel(row.d_name)}
                                         </Link>
                                     </div>
                                     <div>
@@ -761,7 +771,7 @@ export default function ActionTracker () {
                                             <div>{t('form.department')}</div>
                                             <select value={auditLogRowToAdd.department_id} onChange={(e) => {setAuditLogRowToAdd({...auditLogRowToAdd, department_id: e.target.value})}}>
                                                 {departments.map((department: Department) => (
-                                                    <option value={department.id} key={`add_io_dep_${department.id}`}>{department.name}</option>
+                                                    <option value={department.id} key={`add_io_dep_${department.id}`}>{departmentLabel(department.name)}</option>
                                                 ))}
                                             </select>
                                         </label>

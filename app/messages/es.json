@@ -47,6 +47,7 @@
     "done": "hecho",
     "check_before": "Revisar antes de",
     "assignee": "Responsable",
+    "finding_responsible": "Responsable",
     "take": "Tomar",
     "withdraw": "Retirar",
     "call-out": "Transferir",
@@ -99,6 +100,7 @@
     "from": "De",
     "to": "A",
     "task_name": "Nombre de la tarea",
+    "task_created_by": "Creada por {name}",
     "task_description": "Descripción de la tarea...",
     "action": "Acción",
     "report_follow_up": "Seguimiento del reporte",
@@ -106,7 +108,7 @@
     "shop_vehicle": "Taller / vehículo",
     "admin": "Administración",
     "other": "Otro",
-    "handoff": "Traspaso",
+    "handoff": "Traspasar todos los reportes",
     "recipient": "Destinatario",
     "reason": "Motivo",
     "notes": "Notas",
@@ -164,6 +166,7 @@
     "cancel_submit": "Cancelar y desmarcar el último reporte",
     "cancel_submit_notice": "Cancelar volverá a marcar el último reporte como pendiente, conservará el resultado introducido y dejará el informe abierto.",
     "report_finding": "Hallazgo",
+    "report_finding_tooltip": "Añadir un hallazgo relacionado con este reporte",
     "transfer_report": "Reprogramar",
     "remove_report_transfer": "Deshacer reprogramación",
     "report_transferred_to": "Reprogramado para el {date}",
@@ -217,6 +220,21 @@
     "production_dashboard": "Panel de producción",
     "action_tracker": "Seguimiento de acciones",
     "settings": "Configuración"
+  },
+  "Push": {
+    "settings": "Configuración de notificaciones",
+    "onDevice": "Notificaciones push en este dispositivo",
+    "loading": "Comprobando la configuración de notificaciones…",
+    "unsupported": "Las notificaciones push no están disponibles en este navegador.",
+    "ios": "Añade Daily Brief a la pantalla de inicio para activar las notificaciones push.",
+    "blocked": "Permite las notificaciones en la configuración de tu navegador.",
+    "unavailable": "Las notificaciones push no están disponibles en este momento.",
+    "failed": "No se pudieron cambiar las notificaciones push. Inténtalo de nuevo.",
+    "events": {
+      "responsible": "Te asignaron como responsable en el Seguimiento de Acciones.",
+      "mention": "Te mencionaron en un hallazgo.",
+      "handoff": "Recibiste una solicitud de traspaso."
+    }
   },
   "Header": {
     "today": "Hoy",
@@ -275,7 +293,7 @@
     "duty_transferred": "Traspasado a {name}",
     "duty_awaiting": "Esperando a {name}",
     "no_shift": "Sin turno seleccionado",
-    "driving": "Conduciendo",
+    "driving": "Cubriendo",
     "floor": "Piso",
     "started_at": "Iniciado a las {time}",
     "findings": "hallazgos",
@@ -350,7 +368,7 @@
     "unknown_date": "Fecha desconocida",
     "date_short": "d MMM",
     "date_long": "d 'de' MMMM 'de' yyyy",
-    "work_driving": "🚐 Manejando",
+    "work_driving": "🚐 Cubriendo",
     "work_floor": "🏢 Piso",
     "none": "Ninguno",
     "findings_label": "Hallazgos:",
@@ -522,6 +540,8 @@
       "editSubmit": "Guardar cambios del rol"
     },
     "employee": {
+      "showArchived": "Mostrar archivados ({count})",
+      "hideArchived": "Ocultar archivados ({count})",
       "briefs": "Briefs",
       "findings": "Hallazgos",
       "tasks": "Tareas"
@@ -597,7 +617,7 @@
       "withSeverity": "Con severidad \"{severity}\""
     },
     "status": {
-      "unset": "Sin definir",
+      "unset": "Requiere acción",
       "inProgress": "En progreso",
       "resolved": "Resuelto"
     },
@@ -685,7 +705,8 @@
       "defaultUser": "Usuario",
       "notification": "INFO: Este usuario agregó una nueva acción al problema / observación que registraste ({issue}...): {action}",
       "mentionedNotification": "INFO: Te mencionaron en una acción: \"{action}\"... Abre Action Tracker para verlo.",
-      "youAreActionOwner": "INFO: Fuiste seleccionado como responsable de un problema / observación \"{action}...\" Abre el Seguimiento de Acciones para verlo."
+      "youAreActionOwner": "INFO: Fuiste seleccionado como responsable de un problema / observación \"{action}...\" Abre el Seguimiento de Acciones para verlo.",
+      "responsibleAssigned": "INFO: Te asignaron como responsable de \"{action}...\" Abre el Seguimiento de Acciones para verlo."
 
     },
     "confirm": {

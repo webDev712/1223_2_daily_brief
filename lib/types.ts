@@ -183,6 +183,8 @@ export interface Task {
   task_type: string;
   checked: boolean;
   roll_to_next_brief: boolean;
+  user_id?: string | null;
+  author_name?: string | null;
 }
 
 export interface User {
@@ -378,6 +380,7 @@ export interface Plan {
   price: number,
   max_users: number,
   additional_features: string[],
+  trial_days?: number,
 }
 
 export interface Billing {
@@ -388,6 +391,7 @@ export interface Billing {
   date_to: string,
   stripe_subscription_id: string,
   stripe_price_id: string,
+  trial_end?: string | null,
 }
 
 export interface PrivacyPageTopicInterface {

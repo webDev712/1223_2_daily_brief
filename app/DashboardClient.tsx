@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import Sidebar from "./src/components/Sidebar";
 import Header from "./src/components/Header";
@@ -17,6 +17,16 @@ export default function DashboardClient({
   children: React.ReactNode;
 }) {
   const [openChat, setOpenChat] = useState(false);
+
+  useEffect(() => {
+    if (typeof window !== "undefined" && user) {
+      (window as any).__DB_VISOR_CTX__ = {
+        userId: user.id || "",
+        userName: user.name || "",
+        companyId: user.company_id || "",
+      };
+    }
+  }, [user]);
 
   return (
     <UserProvider user={user}>

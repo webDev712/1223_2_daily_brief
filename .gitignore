@@ -40,4 +40,5 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 .env*.local
-/migrations/
+/migrations/*
+!/migrations/019_push_subscriptions.sql
