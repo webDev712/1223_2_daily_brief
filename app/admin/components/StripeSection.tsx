@@ -231,8 +231,13 @@ export default function StripeSection({
 
     const openPlanModal = (plan?: PlanItem) => {
         if (plan) {
+            const clearMissingIds = plan.stripe_sync_status === "missing_in_stripe";
             setIsNewPlan(false);
-            setEditingPlan({ ...plan });
+            setEditingPlan({
+                ...plan,
+                stripe_price_id: clearMissingIds ? "" : plan.stripe_price_id,
+                stripe_product_id: clearMissingIds ? "" : plan.stripe_product_id,
+            });
             setFeaturesText((plan.additional_features || []).join("\n"));
         } else {
             setIsNewPlan(true);
@@ -531,26 +536,39 @@ export default function StripeSection({
                                         </ul>
                                     )}
                                 </div>
-                                <div style={{ display: "flex", gap: 8 }}>
-                                    {missingInStripe && (
+                                <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                                    {missingInStripe ? (
+                                        <>
+                                            <button
+                                                type="button"
+                                                className="pa-btn pa-btn-primary pa-btn-sm"
+                                                style={{ flex: 1, whiteSpace: "nowrap" }}
+                                                onClick={() => handleSyncPlanToStripe(plan.id)}
+                                                disabled={syncingPlanId !== null}
+                                            >
+                                                {syncingPlanId === plan.id ? "Creating..." : "Create in Stripe"}
+                                            </button>
+                                            <button
+                                                type="button"
+                                                className="pa-icon-btn"
+                                                style={{ width: 32, height: 30, flexShrink: 0 }}
+                                                title="Edit Plan"
+                                                aria-label="Edit Plan"
+                                                onClick={() => openPlanModal(plan)}
+                                            >
+                                                <img src="/admin/edit.svg" alt="Edit Plan" width={15} height={15} />
+                                            </button>
+                                        </>
+                                    ) : (
                                         <button
                                             type="button"
-                                            className="pa-btn pa-btn-primary pa-btn-sm"
+                                            className="pa-btn pa-btn-outline pa-btn-sm"
                                             style={{ flex: 1 }}
-                                            onClick={() => handleSyncPlanToStripe(plan.id)}
-                                            disabled={syncingPlanId !== null}
+                                            onClick={() => openPlanModal(plan)}
                                         >
-                                            {syncingPlanId === plan.id ? "Creating..." : "Create in Stripe"}
+                                            Edit Plan
                                         </button>
                                     )}
-                                    <button
-                                        type="button"
-                                        className="pa-btn pa-btn-outline pa-btn-sm"
-                                        style={{ flex: missingInStripe ? 0 : 1 }}
-                                        onClick={() => openPlanModal(plan)}
-                                    >
-                                        Edit Plan
-                                    </button>
                                 </div>
                             </div>
                         );
@@ -571,6 +589,7 @@ export default function StripeSection({
                                 type="button"
                                 className="pa-btn pa-btn-outline pa-btn-sm"
                                 onClick={() => setEditingPlan(null)}
+                                disabled={savingPlan}
                             >
                                 Close
                             </button>
@@ -649,6 +668,11 @@ export default function StripeSection({
                                     value={editingPlan.stripe_price_id || ""}
                                     onChange={(e) => setEditingPlan({ ...editingPlan, stripe_price_id: e.target.value })}
                                 />
+                                {editingPlan.stripe_sync_status === "missing_in_stripe" && (
+                                    <span className="pa-field-hint" style={{ color: "#B54708" }}>
+                                        Previous Price ID does not exist in connected Stripe key — leave empty to auto-create on Save.
+                                    </span>
+                                )}
                             </div>
 
                             <div className="pa-field">
@@ -690,14 +714,6 @@ export default function StripeSection({
                         </div>
 
                         <div className="pa-modal-foot">
-                            <button
-                                type="button"
-                                className="pa-btn pa-btn-outline"
-                                onClick={() => setEditingPlan(null)}
-                                disabled={savingPlan}
-                            >
-                                Cancel
-                            </button>
                             <button
                                 type="button"
                                 className="pa-btn pa-btn-primary"
