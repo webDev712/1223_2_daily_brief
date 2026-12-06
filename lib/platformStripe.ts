@@ -9,6 +9,7 @@ import {
     maskSecret,
     setPlatformSetting,
 } from "@/lib/platformAdmin";
+import { ensureBillingExemptSchema } from "@/lib/subscription";
 
 export const STRIPE_WEBHOOK_EVENTS: Stripe.WebhookEndpointCreateParams.EnabledEvent[] = [
     "checkout.session.completed",
@@ -527,6 +528,7 @@ export interface CompanySubscriptionRow {
     billing_id: string | null;
     stripe_subscription_id: string | null;
     stripe_price_id: string | null;
+    billing_exempt: boolean;
     status: string;
     cancel_at_period_end: boolean;
     date_from: string | null;
@@ -571,6 +573,7 @@ export async function getStripeOverviewAndCompanies(): Promise<{
     monthlyRevenue: MonthlyRevenuePoint[];
     companies: CompanySubscriptionRow[];
 }> {
+    await ensureBillingExemptSchema();
     const config = await getStripeConfig();
     const companyRows = await sql`
         SELECT
@@ -579,6 +582,7 @@ export async function getStripeOverviewAndCompanies(): Promise<{
             c.created_at,
             c.plan_id,
             c.stripe_customer_id,
+            COALESCE(c.billing_exempt, false) AS billing_exempt,
             p.name AS plan_name,
             p.price AS plan_price,
             p.max_users,
@@ -726,7 +730,12 @@ export async function getStripeOverviewAndCompanies(): Promise<{
     const companies: CompanySubscriptionRow[] = companyRows.map((row: any) => {
         const subId = row.stripe_subscription_id || null;
         const live = subId ? liveSubMap.get(subId) : undefined;
-        const status = live?.status || row.billing_status || "no_subscription";
+        const billingExempt = Boolean(row.billing_exempt);
+        const rawStatus = live?.status || row.billing_status || "no_subscription";
+        const status =
+            billingExempt && rawStatus !== "active" && rawStatus !== "trialing"
+                ? "exempt"
+                : rawStatus;
         const amountCents =
             live?.amount_cents ??
             (row.amount_cents !== null && row.amount_cents !== undefined
@@ -759,6 +768,7 @@ export async function getStripeOverviewAndCompanies(): Promise<{
             billing_id: row.billing_id || null,
             stripe_subscription_id: subId,
             stripe_price_id: row.stripe_price_id || null,
+            billing_exempt: billingExempt,
             status,
             cancel_at_period_end: live?.cancel_at_period_end ?? Boolean(row.cancel_at_period_end),
             date_from: live?.date_from ?? (row.date_from ? new Date(row.date_from).toISOString().slice(0, 10) : null),

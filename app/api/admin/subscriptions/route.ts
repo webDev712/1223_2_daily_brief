@@ -4,6 +4,7 @@ import { requirePlatformAdmin } from "@/lib/platformAdmin";
 import { isValidUuid } from "@/lib/platformHtml";
 import { buildStripeIdempotencyKey, getStripeClient } from "@/lib/platformStripe";
 import { dispatchPlatformNotification } from "@/lib/platformMailer";
+import { ensureBillingExemptSchema } from "@/lib/subscription";
 
 export async function POST(request: NextRequest) {
     const authCheck = await requirePlatformAdmin();
@@ -148,5 +149,40 @@ export async function POST(request: NextRequest) {
     } catch (error) {
         console.error("Admin subscription cancel error:", error);
         return NextResponse.json({ error: "Failed to cancel subscription" }, { status: 500 });
+    }
+}
+
+export async function PATCH(request: NextRequest) {
+    const authCheck = await requirePlatformAdmin();
+    if (!authCheck.ok) return authCheck.response;
+
+    try {
+        await ensureBillingExemptSchema();
+        const body = await request.json();
+        const companyId = typeof body.companyId === "string" ? body.companyId.trim() : "";
+        const billingExempt = Boolean(body.billingExempt);
+
+        if (!isValidUuid(companyId)) {
+            return NextResponse.json({ error: "Invalid companyId" }, { status: 400 });
+        }
+
+        const updated = await sql`
+            UPDATE company
+            SET billing_exempt = ${billingExempt}
+            WHERE id = ${companyId}
+            RETURNING id, billing_exempt;
+        `;
+        if (!updated.length) {
+            return NextResponse.json({ error: "Company not found" }, { status: 404 });
+        }
+
+        return NextResponse.json({
+            success: true,
+            companyId: updated[0].id,
+            billingExempt: Boolean(updated[0].billing_exempt),
+        });
+    } catch (error) {
+        console.error("Admin company exempt update error:", error);
+        return NextResponse.json({ error: "Failed to update company billing exempt flag" }, { status: 500 });
     }
 }

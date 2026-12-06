@@ -47,6 +47,7 @@ function formatMoney(cents: number | null | undefined, currency = "usd"): string
 }
 
 function statusBadgeClass(status: string, cancelAtPeriodEnd: boolean): string {
+    if (status === "exempt") return "pa-badge is-brand";
     if (cancelAtPeriodEnd && (status === "active" || status === "trialing")) return "pa-badge is-warning";
     if (status === "active") return "pa-badge is-success";
     if (status === "trialing") return "pa-badge is-brand";
@@ -56,6 +57,7 @@ function statusBadgeClass(status: string, cancelAtPeriodEnd: boolean): string {
 }
 
 function statusLabel(status: string, cancelAtPeriodEnd: boolean): string {
+    if (status === "exempt") return "Exempt";
     if (cancelAtPeriodEnd && (status === "active" || status === "trialing")) return "Cancels at end";
     if (status === "trialing") return "Trial";
     if (status === "no_subscription") return "No billing";
@@ -108,6 +110,7 @@ export default function OverviewSection({
     const [showCancelConfirm, setShowCancelConfirm] = useState(false);
     const [cancelMode, setCancelMode] = useState<"period_end" | "immediate">("period_end");
     const [canceling, setCanceling] = useState(false);
+    const [updatingExempt, setUpdatingExempt] = useState(false);
 
     if (loading && !data) {
         return (
@@ -180,6 +183,44 @@ export default function OverviewSection({
             toast.error("Network error while canceling subscription");
         } finally {
             setCanceling(false);
+        }
+    };
+
+    const handleToggleExempt = async (nextExempt: boolean) => {
+        if (!selectedCompany || updatingExempt) return;
+        setUpdatingExempt(true);
+        try {
+            const res = await fetch("/api/admin/subscriptions", {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    companyId: selectedCompany.company_id,
+                    billingExempt: nextExempt,
+                }),
+            });
+            const payload = await res.json();
+            if (!res.ok) {
+                toast.error(payload.error || "Failed to update exempt status");
+                return;
+            }
+            setSelectedCompany({
+                ...selectedCompany,
+                billing_exempt: nextExempt,
+                status:
+                    nextExempt && selectedCompany.status !== "active" && selectedCompany.status !== "trialing"
+                        ? "exempt"
+                        : !nextExempt && selectedCompany.status === "exempt"
+                        ? selectedCompany.billing_id
+                            ? "canceled"
+                            : "no_subscription"
+                        : selectedCompany.status,
+            });
+            toast.success(nextExempt ? "Subscription requirement disabled" : "Subscription required");
+            onRefresh();
+        } catch {
+            toast.error("Network error updating exempt status");
+        } finally {
+            setUpdatingExempt(false);
         }
     };
 
@@ -556,6 +597,18 @@ export default function OverviewSection({
                                     <span className="pa-detail-val">{selectedCompany.company_id}</span>
                                 </div>
                             </div>
+
+                            <label className="pa-switch-row" style={{ cursor: updatingExempt ? "wait" : "pointer" }}>
+                                <div>
+                                    <div style={{ fontSize: 13, fontWeight: 600 }}>No subscription required (Exempt)</div>
+                                </div>
+                                <input
+                                    type="checkbox"
+                                    checked={Boolean(selectedCompany.billing_exempt)}
+                                    disabled={updatingExempt}
+                                    onChange={(e) => handleToggleExempt(e.target.checked)}
+                                />
+                            </label>
 
                             {(selectedCompany.stripe_subscription_id || selectedCompany.billing_id) &&
                                 selectedCompany.status !== "canceled" &&
