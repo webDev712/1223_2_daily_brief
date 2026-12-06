@@ -40,6 +40,12 @@ export default function NotificationsSection() {
     const [hasSmtpPass, setHasSmtpPass] = useState(false);
     const [configured, setConfigured] = useState(false);
 
+    const [pushEnabled, setPushEnabled] = useState(false);
+    const [pushConfigured, setPushConfigured] = useState(false);
+    const [pushSubject, setPushSubject] = useState("mailto:noreply@dailybrief.app");
+    const [pushSource, setPushSource] = useState<"db" | "env" | "none">("none");
+    const [pushSaving, setPushSaving] = useState(false);
+
     const [eventLog, setEventLog] = useState<EventRow[]>([]);
 
     const loadData = async () => {
@@ -61,6 +67,12 @@ export default function NotificationsSection() {
                 setSmtpUser(data.mailer.smtpUser || "");
                 setHasSmtpPass(Boolean(data.mailer.hasSmtpPass));
                 setConfigured(Boolean(data.mailer.configured));
+            }
+            if (data.push) {
+                setPushEnabled(Boolean(data.push.enabled));
+                setPushConfigured(Boolean(data.push.configured));
+                setPushSubject(data.push.subject || "mailto:noreply@dailybrief.app");
+                setPushSource(data.push.source || "none");
             }
             setEventLog(data.eventLog || []);
         } catch {
@@ -97,6 +109,10 @@ export default function NotificationsSection() {
                         smtpUser,
                         smtpPass: smtpPass.trim() || undefined,
                     },
+                    push: {
+                        enabled: pushEnabled,
+                        subject: pushSubject,
+                    },
                 }),
             });
             const payload = await res.json();
@@ -112,6 +128,38 @@ export default function NotificationsSection() {
             toast.error("Error saving settings");
         } finally {
             setSaving(false);
+        }
+    };
+
+    const handleTogglePush = async (nextEnabled: boolean) => {
+        setPushSaving(true);
+        try {
+            const res = await fetch("/api/admin/notifications", {
+                method: "PUT",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    push: {
+                        enabled: nextEnabled,
+                        subject: pushSubject,
+                    },
+                }),
+            });
+            const payload = await res.json();
+            if (!res.ok) {
+                toast.error(payload.error || "Failed to update push setting");
+                return;
+            }
+            if (payload.push) {
+                setPushEnabled(Boolean(payload.push.enabled));
+                setPushConfigured(Boolean(payload.push.configured));
+                setPushSubject(payload.push.subject || "mailto:noreply@dailybrief.app");
+                setPushSource(payload.push.source || "none");
+            }
+            toast.success(nextEnabled ? "Web Push enabled" : "Web Push disabled");
+        } catch {
+            toast.error("Error updating push setting");
+        } finally {
+            setPushSaving(false);
         }
     };
 
@@ -331,6 +379,48 @@ export default function NotificationsSection() {
                             {testing ? "Sending Test..." : "Send Test Email"}
                         </button>
                     </div>
+                </div>
+            </div>
+
+            <div className="pa-card" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+                <div className="pa-card-head" style={{ marginBottom: 0 }}>
+                    <div>
+                        <h2 className="pa-card-title">Web Push Notifications</h2>
+                        <p className="pa-card-sub">
+                            Background browser push alerts across workspaces. Automatically sets up encrypted keys & table when enabled.
+                        </p>
+                    </div>
+                    <span className={`pa-badge ${pushEnabled && pushConfigured ? "is-success" : "is-neutral"}`}>
+                        {pushEnabled ? (pushConfigured ? "Enabled" : "Enabling...") : "Disabled"}
+                    </span>
+                </div>
+
+                <label className="pa-switch-row" style={{ cursor: pushSaving ? "wait" : "pointer" }}>
+                    <div>
+                        <div style={{ fontSize: 13, fontWeight: 600 }}>Enable Web Push Notifications</div>
+                        <div style={{ fontSize: 11, color: "#667085" }}>
+                            {pushEnabled
+                                ? `Active (${pushSource === "env" ? "ENV fallback" : "encrypted in DB"})`
+                                : "When off, user push toggles are disabled across workspaces"}
+                        </div>
+                    </div>
+                    <input
+                        type="checkbox"
+                        checked={pushEnabled}
+                        disabled={pushSaving}
+                        onChange={(e) => handleTogglePush(e.target.checked)}
+                    />
+                </label>
+
+                <div className="pa-field">
+                    <label className="pa-field-label">VAPID Subject (mailto: or https://)</label>
+                    <input
+                        type="text"
+                        className="pa-input"
+                        value={pushSubject}
+                        onChange={(e) => setPushSubject(e.target.value)}
+                        placeholder="mailto:noreply@dailybrief.app"
+                    />
                 </div>
             </div>
 

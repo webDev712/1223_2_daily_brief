@@ -91,11 +91,9 @@ export async function POST(request: NextRequest) {
                 ],
 
                 success_url:
-                    `${origin}/landing?message=${encodeURIComponent(
-                        'Success! Now you can log in to your account.'
-                    )}`,
+                    `${origin}/landing?checkout=success&session_id={CHECKOUT_SESSION_ID}`,
 
-                cancel_url: `${origin}/landing`,
+                cancel_url: `${origin}/landing?checkout=canceled`,
 
                 customer_email: normalizedEmail,
 
