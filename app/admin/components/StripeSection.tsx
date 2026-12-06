@@ -16,6 +16,7 @@ interface PlanItem {
     is_active: boolean;
     billing_interval: "month" | "year";
     companies_count: number;
+    stripe_sync_status?: "synced" | "missing_in_stripe" | "no_stripe_key";
 }
 
 interface StripeConfigState {
@@ -52,6 +53,7 @@ export default function StripeSection({
     const [featuresText, setFeaturesText] = useState("");
     const [syncWithStripe, setSyncWithStripe] = useState(true);
     const [savingPlan, setSavingPlan] = useState(false);
+    const [syncingPlanId, setSyncingPlanId] = useState<string | null>(null);
 
     const loadStripeConfig = async () => {
         try {
@@ -117,6 +119,7 @@ export default function StripeSection({
                 toast.success("Stripe Restricted Key encrypted & saved");
             }
             onOverviewInvalidate();
+            loadPlans();
         } catch {
             toast.error("Error saving Stripe key");
         } finally {
@@ -144,6 +147,7 @@ export default function StripeSection({
                 toast.error(payload.error || "Stripe connection failed");
             }
             loadStripeConfig();
+            loadPlans();
         } catch {
             toast.error("Failed to verify Stripe scopes");
         } finally {
@@ -185,10 +189,43 @@ export default function StripeSection({
                 toast.success("Webhook created on Stripe & encrypted whsec_ saved");
             }
             onOverviewInvalidate();
+            loadPlans();
         } catch {
             toast.error("Network error configuring Stripe webhook");
         } finally {
             setProvisioningWebhook(false);
+        }
+    };
+
+    const handleSyncPlanToStripe = async (planId?: string) => {
+        if (syncingPlanId) return;
+        setSyncingPlanId(planId || "all");
+        try {
+            const res = await fetch("/api/admin/plans", {
+                method: "PUT",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(planId ? { id: planId } : {}),
+            });
+            const payload = await res.json();
+            if (!res.ok) {
+                toast.error(payload.error || "Failed to sync plans to Stripe");
+                return;
+            }
+            if (payload.errors?.length) {
+                toast.warning(payload.errors.join("; "));
+            } else {
+                toast.success(
+                    planId
+                        ? "Plan created & linked in Stripe"
+                        : `Synced ${payload.syncedCount || 0} missing plan(s) to Stripe`
+                );
+            }
+            await loadPlans();
+            onOverviewInvalidate();
+        } catch {
+            toast.error("Network error syncing plans");
+        } finally {
+            setSyncingPlanId(null);
         }
     };
 
@@ -416,23 +453,38 @@ export default function StripeSection({
                             Plans are synced with checkout (checkout uses each plan Stripe Price ID dynamically).
                         </p>
                     </div>
-                    <button type="button" className="pa-btn pa-btn-primary" onClick={() => openPlanModal()}>
-                        + New Plan
-                    </button>
+                    <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                        {plans.some((p) => p.stripe_sync_status === "missing_in_stripe" && p.is_active !== false) && (
+                            <button
+                                type="button"
+                                className="pa-btn pa-btn-outline"
+                                onClick={() => handleSyncPlanToStripe()}
+                                disabled={syncingPlanId !== null}
+                            >
+                                {syncingPlanId === "all" ? "Creating in Stripe..." : "Create Missing in Stripe"}
+                            </button>
+                        )}
+                        <button type="button" className="pa-btn pa-btn-primary" onClick={() => openPlanModal()}>
+                            + New Plan
+                        </button>
+                    </div>
                 </div>
 
                 {loadingPlans ? (
                     <p className="pa-field-hint">Loading plans...</p>
                 ) : (
                     <div className="pa-grid-3">
-                        {plans.map((plan) => (
+                        {plans.map((plan) => {
+                            const missingInStripe = plan.stripe_sync_status === "missing_in_stripe";
+                            return (
                             <div
                                 key={plan.id}
                                 className="pa-card"
                                 style={{
                                     padding: 18,
-                                    background: plan.is_active === false ? "#F9FAFB" : "#FFFFFF",
-                                    opacity: plan.is_active === false ? 0.72 : 1,
+                                    background: plan.is_active === false || missingInStripe ? "#F9FAFB" : "#FFFFFF",
+                                    borderColor: missingInStripe ? "#FDE68A" : undefined,
+                                    opacity: plan.is_active === false ? 0.68 : missingInStripe ? 0.88 : 1,
                                     display: "flex",
                                     flexDirection: "column",
                                     justifyContent: "space-between",
@@ -442,9 +494,14 @@ export default function StripeSection({
                                 <div>
                                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
                                         <h3 style={{ fontSize: 16, fontWeight: 700, margin: 0 }}>{plan.name}</h3>
-                                        <span className={`pa-badge ${plan.is_active === false ? "is-neutral" : "is-success"}`}>
-                                            {plan.is_active === false ? "Archived" : "Active"}
-                                        </span>
+                                        <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                                            {missingInStripe && plan.is_active !== false && (
+                                                <span className="pa-badge is-warning">Not in Stripe</span>
+                                            )}
+                                            <span className={`pa-badge ${plan.is_active === false ? "is-neutral" : missingInStripe ? "is-neutral" : "is-success"}`}>
+                                                {plan.is_active === false ? "Archived" : missingInStripe ? "Inactive in Checkout" : "Active"}
+                                            </span>
+                                        </div>
                                     </div>
                                     <div style={{ marginTop: 10, display: "flex", alignItems: "baseline", gap: 4 }}>
                                         <span style={{ fontSize: 26, fontWeight: 700 }}>${Number(plan.price).toFixed(2)}</span>
@@ -461,6 +518,11 @@ export default function StripeSection({
                                     <div style={{ marginTop: 8, fontSize: 11, color: "#98A2B3", wordBreak: "break-all" }}>
                                         Price ID: {plan.stripe_price_id || "Not linked"}
                                     </div>
+                                    {missingInStripe && (
+                                        <div style={{ marginTop: 8, fontSize: 12, color: "#B54708", background: "#FFFAEB", border: "1px solid #FDE68A", borderRadius: 8, padding: "8px 10px" }}>
+                                            This Price ID does not exist under the current Stripe key. Recreate it in Stripe before users can subscribe.
+                                        </div>
+                                    )}
                                     {Array.isArray(plan.additional_features) && plan.additional_features.length > 0 && (
                                         <ul style={{ margin: "10px 0 0 16px", padding: 0, fontSize: 12, color: "#475467" }}>
                                             {plan.additional_features.map((f, i) => (
@@ -469,15 +531,30 @@ export default function StripeSection({
                                         </ul>
                                     )}
                                 </div>
-                                <button
-                                    type="button"
-                                    className="pa-btn pa-btn-outline pa-btn-sm"
-                                    onClick={() => openPlanModal(plan)}
-                                >
-                                    Edit Plan
-                                </button>
+                                <div style={{ display: "flex", gap: 8 }}>
+                                    {missingInStripe && (
+                                        <button
+                                            type="button"
+                                            className="pa-btn pa-btn-primary pa-btn-sm"
+                                            style={{ flex: 1 }}
+                                            onClick={() => handleSyncPlanToStripe(plan.id)}
+                                            disabled={syncingPlanId !== null}
+                                        >
+                                            {syncingPlanId === plan.id ? "Creating..." : "Create in Stripe"}
+                                        </button>
+                                    )}
+                                    <button
+                                        type="button"
+                                        className="pa-btn pa-btn-outline pa-btn-sm"
+                                        style={{ flex: missingInStripe ? 0 : 1 }}
+                                        onClick={() => openPlanModal(plan)}
+                                    >
+                                        Edit Plan
+                                    </button>
+                                </div>
                             </div>
-                        ))}
+                        );
+                        })}
                     </div>
                 )}
             </div>
