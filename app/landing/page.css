@@ -313,6 +313,86 @@
     font-size: 14px;
 }
 
+.landing .confirm > div.checkout-success-modal{
+    height: auto;
+    max-width: 520px;
+}
+
+.landing .confirm > div.checkout-success-modal > div:last-child{
+    align-items: center;
+}
+
+.landing .checkout-success-body{
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    align-items: center;
+    text-align: center;
+}
+
+.landing .checkout-success-badge{
+    background: #ECFDF3;
+    color: #027A48;
+    border: 1px solid #ABEFC6;
+    border-radius: 12px;
+    padding: 10px 14px;
+    font-size: 14px;
+    font-weight: 600;
+    width: 100%;
+}
+
+.landing .checkout-info-card{
+    width: 100%;
+    border: 1px solid #EAECF0;
+    border-radius: 12px;
+    padding: 12px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    background: #F9FAFB;
+}
+
+.landing .checkout-info-row{
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 14px;
+    color: #667085;
+}
+
+.landing .checkout-info-row strong{
+    color: #101828;
+}
+
+.landing .checkout-owner-box{
+    width: 100%;
+    border: 1px solid #C7D7FE;
+    background: #F5F8FF;
+    border-radius: 12px;
+    padding: 14px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.landing .checkout-owner-title{
+    font-size: 14px;
+    font-weight: 600;
+    color: #101828;
+}
+
+.landing .checkout-owner-desc{
+    font-size: 13px;
+    color: #475467;
+}
+
+.landing .checkout-owner-email{
+    font-size: 15px;
+    font-weight: 700;
+    color: #3538CD;
+    word-break: break-all;
+}
+
 
 .landing .swiper-horizontal > .swiper-scrollbar, .swiper-scrollbar.swiper-scrollbar-horizontal{
     height: 10px !important;

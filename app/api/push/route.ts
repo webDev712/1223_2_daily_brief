@@ -1,14 +1,14 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import sql from "@/lib/db";
-import { isPushEndpoint, pushConfig } from "@/lib/push";
+import { ensurePushSubscriptionSchema, getActivePushConfig, isPushEndpoint } from "@/lib/push";
 
 export async function POST(request: Request) {
     const user = await getCurrentUser();
     if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     const body = await request.json().catch(() => null);
-    const config = pushConfig();
     try {
+        const config = await getActivePushConfig();
         if (body?.action === "status") {
             let enabled = false;
             if (config && isPushEndpoint(body.endpoint)) {
@@ -21,6 +21,7 @@ export async function POST(request: Request) {
             return NextResponse.json({ publicKey: config?.publicKey ?? null, enabled });
         }
         if (body?.action === "disable" && isPushEndpoint(body.endpoint)) {
+            await ensurePushSubscriptionSchema();
             await sql`DELETE FROM push_subscription WHERE endpoint = ${body.endpoint}
                 AND user_id = ${user.id} AND company_id = ${user.company_id}`;
             return NextResponse.json({ enabled: false });

@@ -13,15 +13,17 @@ import {
     saveMailerConfig,
     sendPlatformEmail,
 } from "@/lib/platformMailer";
+import { getPushSettingsState, savePushSettings } from "@/lib/push";
 
 export async function GET() {
     const authCheck = await requirePlatformAdmin();
     if (!authCheck.ok) return authCheck.response;
 
     try {
-        const [notifications, mailer, eventLog] = await Promise.all([
+        const [notifications, mailer, push, eventLog] = await Promise.all([
             getPlatformSetting<NotificationSettings>("notifications", DEFAULT_NOTIFICATION_SETTINGS),
             getResolvedMailerConfig(),
+            getPushSettingsState(),
             sql`
                 SELECT id, event_type, title, details, email_sent, email_error, created_at
                 FROM platform_event_log
@@ -46,6 +48,12 @@ export async function GET() {
                     smtpUser: mailer.smtpUser,
                     hasSmtpPass: mailer.hasSmtpPass,
                     configured: mailer.configured,
+                },
+                push: {
+                    enabled: push.enabled,
+                    configured: push.hasKeys,
+                    subject: push.subject,
+                    source: push.source,
                 },
                 eventLog,
             },
@@ -112,9 +120,20 @@ export async function PUT(request: NextRequest) {
             );
         }
 
-        const [notifications, mailer] = await Promise.all([
+        if (body.push && typeof body.push.enabled === "boolean") {
+            await savePushSettings(
+                {
+                    enabled: Boolean(body.push.enabled),
+                    subject: body.push.subject,
+                },
+                authCheck.admin.email
+            );
+        }
+
+        const [notifications, mailer, push] = await Promise.all([
             getPlatformSetting<NotificationSettings>("notifications", DEFAULT_NOTIFICATION_SETTINGS),
             getResolvedMailerConfig(),
+            getPushSettingsState(),
         ]);
 
         return NextResponse.json(
@@ -135,12 +154,18 @@ export async function PUT(request: NextRequest) {
                     hasSmtpPass: mailer.hasSmtpPass,
                     configured: mailer.configured,
                 },
+                push: {
+                    enabled: push.enabled,
+                    configured: push.hasKeys,
+                    subject: push.subject,
+                    source: push.source,
+                },
             },
             { headers: { "Cache-Control": "no-store" } }
         );
     } catch (error) {
         const msg = error instanceof Error ? error.message : "Failed to save notification settings";
-        if (msg.includes("Invalid ") || msg.includes("SMTP ")) {
+        if (msg.includes("Invalid ") || msg.includes("SMTP ") || msg.includes("VAPID ")) {
             return NextResponse.json({ error: msg }, { status: 400 });
         }
         console.error("Admin notifications PUT error:", error);
