@@ -966,15 +966,6 @@
     padding: 0;
 }
 
-.daily-brief .confirm.add-report-finding .add-finding label:has( > .image-uploader) {
-    margin: auto 0;
-    height: 55px;
-}
-
-.daily-brief .confirm.add-report-finding .gallery{
-    margin: auto 0;
-}
-
 .daily-brief .add-finding > div{
     display: flex;
     flex-direction: column;

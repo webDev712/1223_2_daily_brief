@@ -194,10 +194,6 @@ div .progress-bar{
   transition: 0.5s ease all !important;
 }
 
-.progress-bar span:not(:has(+ span)){
-  border-radius: 0 10px 10px 0px;
-}
-
 .four-block {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
@@ -227,7 +223,7 @@ div .progress-bar{
 }
 
 
-.four-block:not(.four-block-new) > div div{
+.four-block > div div{
   color: #667085;
   font-size: 14px;
 }
@@ -241,77 +237,6 @@ div .progress-bar{
 .four-block > div h1{
   font-weight: 600;
   font-size: 26px;
-}
-
-
-
-.four-block-new > div h1{
-  color: #667085;
-  font-weight: 500;
-  font-size: 12px;
-  line-height: 40px;
-  padding-left: 40px;
-  background-position: left center;
-  background-size: 32px;
-}
-
-.four-block-new > div{
-  padding: 16px;
-}
-
-.four-block-new > div > div:nth-child(2) > div:nth-child(1){
-  color: #101828;
-  font-weight: 700;
-  font-style: Bold;
-  font-size: 26px;
-  line-height: 30px;
-}
-
-.four-block-new > div > div:nth-child(2) > div:nth-child(2){
-  color: var(--text-tertiary, #98A2B3);
-  font-weight: 500;
-  font-size: 13px;
-  margin-top: auto;
-}
-
-
-.four-block-new > div > span:nth-child(3){
-  display: flex;
-}
-
-.four-block-new > div > span:nth-child(4) > div > div{
-  color: inherit;
-}
-
-.four-block-new > div > span:nth-child(4) > div:first-child{
-  display: flex;
-  text-wrap-mode: nowrap;
-  font-weight: 700;
-  font-style: Bold;
-  font-size: 10.5px;
-  line-height: 16px;
-  gap: 5px;
-  padding: 2px 5px !important;
-  border-radius: 50px;
-  height: max-content;
-}
-
-.four-block-new > div > span:nth-child(4) > div:last-child{
-  display: flex;
-  text-wrap-mode: nowrap;
-  font-weight: 500;
-  font-style: Bold;
-  font-size: 10.5px;
-  line-height: 16px;
-  gap: 5px;
-  padding: 2px 5px !important;
-  border-radius: 50px;
-  height: max-content;
-}
-
-
-.four-block-new *{
-  user-select: none;
 }
 
 .four-block > div > h2{
@@ -349,22 +274,6 @@ div .progress-bar{
   color: #F04438
 }
 
-[img-id="flag-red"] h1{
-  background-image: url('../public/flag-red.svg');
-}
-
-[img-id="clock-green"] h1{
-  background-image: url('../public/clock-green.svg');
-}
-
-[img-id="document-yellow-new"] h1{
-  background-image: url('../public/document-yellow.svg');
-}
-
-[img-id="house-dark-blue"] h1{
-  background-image: url('../public/house-dark-blue.svg');
-}
-
 .b{
   font-weight: 600;
 }
@@ -374,7 +283,7 @@ div .progress-bar{
 }
 
 .red-background{
-  background-color: #FEF3F2 !important;
+  background-color: #F0443805 !important;
   padding-bottom: 30px !important;
 }
 
@@ -393,7 +302,7 @@ div .progress-bar{
 }
 
 .orange-background{
-  background-color: #FFFAEB !important;
+  background-color: #F7900908 !important;
   padding-bottom: 30px !important;
 }
 

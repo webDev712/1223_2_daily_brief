@@ -6,7 +6,7 @@ import { useEffect, useState, useRef } from 'react';
 import getColorsFromName from '@/lib/color';
 import { addDays, format, parse } from "date-fns";
 import { toast } from 'sonner';
-import { Company, Covered, Report, SavedBrief, Shift, User, IdName, DailyLogRow, Department, Finding } from '@/lib/types';
+import { Company, Covered, Report, SavedBrief, Shift, User, IdName, DailyLogRow, Department } from '@/lib/types';
 import './page.css'
 import { downloadPDF, generateEmailHTML } from '@/lib/documents';
 import SmallLoader from '@/app/src/components/SmallLoader';
@@ -30,7 +30,6 @@ import InvenassetSupplyPicker, {
 } from '@/app/src/components/InvenassetSupplyPicker';
 import formatTime12Hour from '@/lib/time';
 import { sortShifts } from '../settings/page';
-import Gallery from '@/app/src/components/Gallery';
 
 
 export default function DailyBrief() {
@@ -79,7 +78,6 @@ export default function DailyBrief() {
     values: Record<string, string>;
   } | null>(null);
   const [findingText, setFindingText] = useState('')
-  const [findingPhotos, setFindingPhotos] = useState<string[]>([]);
   const [findingCursor, setFindingCursor] = useState(0)
   const [findingFocused, setFindingFocused] = useState(false)
   const [mentionedUsers, setMentionedUsers] = useState<string[]>([])
@@ -959,10 +957,6 @@ export default function DailyBrief() {
                                     });
                                   }}
                                 />
-                                <div className="flex gap-1 h-[55px]">
-                                  <ImageUploader send_url_to={(url) => {setFindingPhotos(prev => [...prev, url])}}></ImageUploader>
-                                  <Gallery imgsURLs={findingPhotos} setImgsURLs={setFindingPhotos}></Gallery>
-                                </div>
                               </div>
                             </div>                            
                             {sendFindingToTracker && (
@@ -1055,7 +1049,7 @@ export default function DailyBrief() {
                                     onClick={() => {
                                       if (isAddFindingDisabled) return;
                                       const selectedInvenassetAssignee = invenassetOptions?.assignees.find(a => String(a.id) === invenassetAssignee);
-                                      const transFinding: Finding = {
+                                      addFinding(findingBrief, {
                                         type: (document.getElementById(`new_f_type_${findingBrief.id}`) as HTMLSelectElement)?.value || '',
                                         description: `Finding related to report "${findingReport?.name?.trim()}": ${findingText}`,
                                         send_to_action_tracker: sendFindingToTracker,
@@ -1066,9 +1060,7 @@ export default function DailyBrief() {
                                             : ((document.getElementById(`new_f_assignee_${findingBrief.id}`) as HTMLSelectElement)?.value || null))
                                           : undefined,
                                         invenasset: isInvenassetEquipment ? {
-                                          equipment: Number(invenassetEquipment), 
-                                          type: Number(invenassetType),
-                                          assignee: invenassetAssignee,
+                                          equipment: Number(invenassetEquipment), type: Number(invenassetType), assignee: invenassetAssignee,
                                           equipment_name: invenassetOptions?.equipments.find(e => e.id === Number(invenassetEquipment))?.name,
                                         } : (isInvenassetSupply ? {
                                           target: 'supply',
@@ -1078,12 +1070,7 @@ export default function DailyBrief() {
                                             .map(it => ({ product_id: it.product_id, qty: Number(it.qty) }))
                                             .filter(it => it.product_id > 0 && it.qty > 0),
                                         } : undefined),
-                                      }
-                                      if (findingPhotos.length > 0) {
-                                        transFinding.photo = findingPhotos;
-                                        setFindingPhotos([]);
-                                      };
-                                      addFinding(findingBrief, transFinding);
+                                      });
                                     }}
                                   >
                                     {savingFinding && <span className="spinner-border" role="status" style={{ width: 14, height: 14, borderWidth: 2 }} />}
@@ -1566,7 +1553,7 @@ export default function DailyBrief() {
                         </div>
                         {reports_sorted.filter((r: Report) => !r.holder_id && (filters.user_id === '') && (filters.day_time === '' || filters.day_time.toLowerCase() === r.day_time.toLowerCase())).map(
                           (r: Report, i: number) => (
-                            <div {...getReportDeadlineProps(r, b.date, i === 0 ? 'report reports-to-assign' : 'report')} key={`${r.id}+${crypto.randomUUID()}`}>
+                            <div {...getReportDeadlineProps(r, b.date, i === 0 ? 'report reports-to-assign' : 'report')} key={r.id}>
                               <div></div>
                               {renderReportTitle(r, b)}
                               <div>
@@ -1885,9 +1872,6 @@ export default function DailyBrief() {
                                 <div className={f.type}>{f.type}</div>
                                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                                   {showFindingText && <div>{f.description}</div>}
-                                  {showFindingText && f.photo && f.photo.length > 0 && <div>
-                                    <Gallery imgsURLs={f.photo} canDelete={false}></Gallery>
-                                  </div>}
                                   {f.invenasset && (
                                     f.invenasset.target === 'supply' ? (
                                       <>
@@ -1942,75 +1926,69 @@ export default function DailyBrief() {
                                 <option value="supply">{translation('invenasset_target_supply')}</option>
                               </select>
                             </div>}
-                            <div>
-                              <span>{isInvenassetSupply ? translation('invenasset_supply_note') : translation('write_description')}</span>
-                              <div className="finding-description-wrapper">
-                                <textarea
-                                  ref={findingTextareaRef}
-                                  disabled={(!manager && noAccessEdit(b)) || readOnly(b)}
-                                  id={`new_f_name_${b.id}`}
-                                  placeholder={translation('anything_the_next_lead_needs_to_know')}
-                                  value={findingText}
-                                  onChange={e => {
-                                    const newText = e.target.value;
+<div>
+  <span>{isInvenassetSupply ? translation('invenasset_supply_note') : translation('write_description')}</span>
+  <div className="finding-description-wrapper">
+    <textarea
+      ref={findingTextareaRef}
+      disabled={(!manager && noAccessEdit(b)) || readOnly(b)}
+      id={`new_f_name_${b.id}`}
+      placeholder={translation('anything_the_next_lead_needs_to_know')}
+      value={findingText}
+      onChange={e => {
+        const newText = e.target.value;
 
-                                    setFindingText(newText);
-                                    setFindingCursor(e.target.selectionStart);
+        setFindingText(newText);
+        setFindingCursor(e.target.selectionStart);
 
-                                    setMentionedUsers(
-                                      leads
-                                        .filter(u => !u.archived && newText.includes(`@${u.name}`))
-                                        .map(u => u.id)
-                                    );
-                                  }}
-                                  onClick={e => setFindingCursor(e.currentTarget.selectionStart)}
-                                  onKeyUp={e => setFindingCursor(e.currentTarget.selectionStart)}
-                                  onSelect={e => setFindingCursor(e.currentTarget.selectionStart)}
-                                  onFocus={() => setFindingFocused(true)}
-                                  onBlur={() => setFindingFocused(false)}
-                                />
+        setMentionedUsers(
+          leads
+            .filter(u => !u.archived && newText.includes(`@${u.name}`))
+            .map(u => u.id)
+        );
+      }}
+      onClick={e => setFindingCursor(e.currentTarget.selectionStart)}
+      onKeyUp={e => setFindingCursor(e.currentTarget.selectionStart)}
+      onSelect={e => setFindingCursor(e.currentTarget.selectionStart)}
+      onFocus={() => setFindingFocused(true)}
+      onBlur={() => setFindingFocused(false)}
+    />
 
-                                <MentionsHelper
-                                  users={leads.filter(u => !u.archived)}
-                                  isFocused={findingFocused}
-                                  value={findingText}
-                                  cursorPosition={findingCursor}
-                                  onSelect={(selectedUser, start, end) => {
-                                    const mention = `@${selectedUser.name} `;
+    <MentionsHelper
+      users={leads.filter(u => !u.archived)}
+      isFocused={findingFocused}
+      value={findingText}
+      cursorPosition={findingCursor}
+      onSelect={(selectedUser, start, end) => {
+        const mention = `@${selectedUser.name} `;
 
-                                    const newText =
-                                      findingText.slice(0, start) +
-                                      mention +
-                                      findingText.slice(end);
+        const newText =
+          findingText.slice(0, start) +
+          mention +
+          findingText.slice(end);
 
-                                    const newCursor = start + mention.length;
+        const newCursor = start + mention.length;
 
-                                    setFindingText(newText);
-                                    setFindingCursor(newCursor);
+        setFindingText(newText);
+        setFindingCursor(newCursor);
 
-                                    setMentionedUsers(prev =>
-                                      prev.includes(selectedUser.id)
-                                        ? prev
-                                        : [...prev, selectedUser.id]
-                                    );
+        setMentionedUsers(prev =>
+          prev.includes(selectedUser.id)
+            ? prev
+            : [...prev, selectedUser.id]
+        );
 
-                                    requestAnimationFrame(() => {
-                                      findingTextareaRef.current?.focus();
-                                      findingTextareaRef.current?.setSelectionRange(
-                                        newCursor,
-                                        newCursor
-                                      );
-                                    });
-                                  }}
-                                />
-                                <div className="flex gap-1 h-[55px]">
-                                  <ImageUploader send_url_to={(url) => {setFindingPhotos(prev => [...prev, url])}}></ImageUploader>
-                                  <Gallery imgsURLs={findingPhotos} setImgsURLs={setFindingPhotos}></Gallery>
-                                </div>
-
-                              </div>
-                            </div>
-                            {sendFindingToTracker && (
+        requestAnimationFrame(() => {
+          findingTextareaRef.current?.focus();
+          findingTextareaRef.current?.setSelectionRange(
+            newCursor,
+            newCursor
+          );
+        });
+      }}
+    />
+  </div>
+</div>                            {sendFindingToTracker && (
                               <>
                                 {!isInvenassetEquipment && !isInvenassetSupply && <div>
                                   <span>{translation('category')}</span>
@@ -2121,7 +2099,6 @@ export default function DailyBrief() {
                                             .map(it => ({ product_id: it.product_id, qty: Number(it.qty) }))
                                             .filter(it => it.product_id > 0 && it.qty > 0),
                                         } : undefined),
-                                        photo: findingPhotos ?? [],
                                       });
                                     }}
                                   >
