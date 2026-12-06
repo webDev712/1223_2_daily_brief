@@ -39,7 +39,6 @@ export default function StripeSection({
 }) {
     const [config, setConfig] = useState<StripeConfigState | null>(null);
     const [restrictedKey, setRestrictedKey] = useState("");
-    const [webhookSecret, setWebhookSecret] = useState("");
     const [savingKey, setSavingKey] = useState(false);
     const [testingScopes, setTestingScopes] = useState(false);
     const [provisioningWebhook, setProvisioningWebhook] = useState(false);
@@ -81,8 +80,8 @@ export default function StripeSection({
     }, []);
 
     const handleSaveStripeKeys = async () => {
-        if (!restrictedKey.trim() && !webhookSecret.trim()) {
-            toast.error("Enter a Restricted Key or Webhook Secret to save");
+        if (!restrictedKey.trim()) {
+            toast.error("Enter a Restricted Key (rk_live_... or rk_test_...)");
             return;
         }
         setSavingKey(true);
@@ -91,13 +90,13 @@ export default function StripeSection({
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
-                    restrictedKey: restrictedKey.trim() || undefined,
-                    webhookSecret: webhookSecret.trim() || undefined,
+                    restrictedKey: restrictedKey.trim(),
+                    webhookUrl,
                 }),
             });
             const payload = await res.json();
             if (!res.ok) {
-                toast.error(payload.error || "Failed to save Stripe keys");
+                toast.error(payload.error || "Failed to save Stripe key");
                 return;
             }
             setConfig(payload.config);
@@ -106,11 +105,20 @@ export default function StripeSection({
                 setScopeError(payload.scopeReport.error || null);
             }
             setRestrictedKey("");
-            setWebhookSecret("");
-            toast.success("Stripe keys encrypted & saved");
+            if (payload.webhookProvision?.ok) {
+                toast.success(
+                    payload.webhookProvision.action === "synced"
+                        ? "Key saved & Stripe webhook synced"
+                        : "Key saved & Stripe webhook auto-created"
+                );
+            } else if (payload.webhookProvision && !payload.webhookProvision.ok) {
+                toast.warning(`Key saved, webhook skipped: ${payload.webhookProvision.error}`);
+            } else {
+                toast.success("Stripe Restricted Key encrypted & saved");
+            }
             onOverviewInvalidate();
         } catch {
-            toast.error("Error saving Stripe keys");
+            toast.error("Error saving Stripe key");
         } finally {
             setSavingKey(false);
         }
@@ -287,42 +295,22 @@ export default function StripeSection({
                         </span>
                     </div>
 
-                    <div className="pa-field">
-                        <label className="pa-field-label">Webhook Signing Secret (whsec_...)</label>
-                        <input
-                            type="password"
-                            className="pa-input"
-                            placeholder={config?.maskedWebhookSecret || "whsec_..."}
-                            value={webhookSecret}
-                            onChange={(e) => setWebhookSecret(e.target.value)}
-                            autoComplete="new-password"
-                        />
-                        <span className="pa-field-hint">
-                            Current webhook secret: <strong>{config?.maskedWebhookSecret || "None"}</strong> ({config?.webhookSource || "none"})
-                            {config?.webhookEndpointId ? ` · Endpoint ${config.webhookEndpointId}` : ""}
-                        </span>
-                    </div>
-
                     <div className="pa-banner is-info">
                         <div style={{ minWidth: 0, flex: 1 }}>
-                            <p className="pa-banner-title">Stripe Webhook Endpoint URL</p>
+                            <p className="pa-banner-title">Automatic Webhook Provisioning</p>
                             <p className="pa-banner-desc" style={{ wordBreak: "break-all" }}>
                                 {webhookUrl}
                             </p>
                             <p className="pa-banner-desc">
-                                Required events: checkout.session.completed, invoice.paid, invoice.payment_failed, customer.subscription.updated, customer.subscription.deleted
+                                {config?.webhookConfigured ? (
+                                    <span style={{ color: "#027A48", fontWeight: 600 }}>
+                                        Active · {config.webhookEndpointId || "Webhook configured"} · Secret {config.maskedWebhookSecret}
+                                    </span>
+                                ) : (
+                                    "Created automatically via Restricted Key on save (with Webhook Endpoints Write permission)."
+                                )}
                             </p>
                         </div>
-                        <button
-                            type="button"
-                            className="pa-btn pa-btn-outline pa-btn-sm"
-                            onClick={() => {
-                                navigator.clipboard?.writeText(webhookUrl);
-                                toast.success("Webhook URL copied");
-                            }}
-                        >
-                            Copy URL
-                        </button>
                     </div>
 
                     <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
@@ -330,9 +318,9 @@ export default function StripeSection({
                             type="button"
                             className="pa-btn pa-btn-primary"
                             onClick={handleSaveStripeKeys}
-                            disabled={savingKey}
+                            disabled={savingKey || provisioningWebhook}
                         >
-                            {savingKey ? "Saving..." : "Save Encrypted Keys"}
+                            {savingKey ? "Saving & Creating Webhook..." : "Save & Auto-Create Webhook"}
                         </button>
                         <button
                             type="button"
@@ -342,26 +330,14 @@ export default function StripeSection({
                         >
                             {testingScopes ? "Checking Scopes..." : "Test Connection & Scopes"}
                         </button>
-                        <button
-                            type="button"
-                            className="pa-btn pa-btn-outline"
-                            onClick={() => handleProvisionWebhook(false)}
-                            disabled={provisioningWebhook || !config?.configured}
-                        >
-                            {provisioningWebhook
-                                ? "Syncing Webhook..."
-                                : config?.webhookConfigured
-                                ? "Sync Webhook via API"
-                                : "Auto-Create Webhook via API"}
-                        </button>
-                        {config?.webhookConfigured && (
+                        {config?.configured && (
                             <button
                                 type="button"
                                 className="pa-btn pa-btn-outline"
-                                onClick={() => handleProvisionWebhook(true)}
-                                disabled={provisioningWebhook || !config?.configured}
+                                onClick={() => handleProvisionWebhook(false)}
+                                disabled={provisioningWebhook}
                             >
-                                Rotate Webhook Secret
+                                {provisioningWebhook ? "Syncing Webhook..." : "Sync Webhook"}
                             </button>
                         )}
                     </div>

@@ -72,14 +72,42 @@ export async function POST(request: NextRequest) {
             authCheck.admin.email
         );
 
-        const scopeReport = saved.apiKey
+        let finalConfig = saved;
+        let webhookProvision:
+            | { ok: boolean; action?: string; error?: string }
+            | null = null;
+
+        if (saved.apiKey && !webhookSecret && !clearWebhookSecret) {
+            const targetUrl =
+                typeof body.webhookUrl === "string" && body.webhookUrl.trim()
+                    ? body.webhookUrl.trim()
+                    : `${request.nextUrl.origin}/api/stripe/webhook`;
+
+            if (targetUrl.startsWith("https://")) {
+                const prov = await provisionStripeWebhookEndpoint({
+                    webhookUrl: targetUrl,
+                    updatedBy: authCheck.admin.email,
+                });
+                webhookProvision = {
+                    ok: prov.ok,
+                    action: prov.action,
+                    error: prov.error,
+                };
+                if (prov.ok && prov.config) {
+                    finalConfig = prov.config;
+                }
+            }
+        }
+
+        const scopeReport = finalConfig.apiKey
             ? await testStripeConnectionAndScopes(undefined, authCheck.admin.email)
             : null;
 
         return NextResponse.json(
             {
-                config: serializeStripeConfig(saved),
+                config: serializeStripeConfig(finalConfig),
                 scopeReport,
+                webhookProvision,
             },
             { headers: { "Cache-Control": "no-store" } }
         );
