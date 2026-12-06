@@ -12,6 +12,9 @@ export interface Handoff {
   responded_at?: string | null;
 }
 
+export interface Duty
+{ user_id: string; name: string; shift_id: number; shift: string; started_at: string; driving: boolean; ended_at: string | null; handed_to: string | null }
+
 export interface SavedBrief {
   id: number;
   department_id: string;
@@ -21,7 +24,7 @@ export interface SavedBrief {
   is_department_journal: boolean;
   duty_count: number;
   shift_id: number | null;
-  duties: { user_id: string; name: string; shift_id: number; shift: string; started_at: string; driving: boolean; ended_at: string | null; handed_to: string | null }[];
+  duties: Duty[];
   handoffs: Handoff[];
   date: string;
   updated_at: string | null;

@@ -67,6 +67,10 @@ div:has( > #today){
     z-index: 10000;
 }
 
+div:has(> .header):has(> .dashboard.new) > .header{
+    display: none;
+}
+
 .react-datepicker-wrapper{
     display: flex !important;
     flex-direction: column !important;
