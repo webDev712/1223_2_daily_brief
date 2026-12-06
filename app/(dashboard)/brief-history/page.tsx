@@ -10,6 +10,7 @@ import { Department, Finding, SavedBrief, Task, User } from "@/lib/types";
 import { useLocale, useTranslations } from "next-intl";
 import { useDate } from "@/app/src/components/DateContext";
 import Link from "next/link";
+import Gallery from "@/app/src/components/Gallery";
 
 
 export default function BriefHistory() {
@@ -164,7 +165,7 @@ export default function BriefHistory() {
                           <div>
                             {t('created_by')}
                             <div className="flex gap-1">{user && <UserCircle user_name={user.name} size={20} />}
-                            {user ? user.name : 'user'}</div> ({t('department')} {brief.department_name}) {t('at')} {format(new Date(finding.created_at), 'dd-MM-yyyy hh:mm aa')}:
+                            {user ? user.name : 'user'}</div> ({t('department')} {brief.department_name}) {t('at')} {finding.created_at && format(new Date(finding.created_at), 'dd-MM-yyyy hh:mm aa')}:
                           </div>
                           <div><b>{finding.description}</b></div>
                         </div>
@@ -363,8 +364,15 @@ export default function BriefHistory() {
                           <div>{b.findings && b.findings?.length > 0 ? b.findings.map((finding: Finding) => (
                             <div key={`finding_show_${finding.id}`}>
                               <div className={finding.type}></div>
-                              <div>{finding.description}</div>
+                              <div>
+                                {finding.description}
+                              {finding.photo && finding.photo.length > 0 && <div>
+                                <Gallery imgsURLs={finding.photo} canDelete={false}></Gallery>
+                              </div>}
+                              </div>
+                              
                               <div>{finding.created_at ? briefTime.format(new Date(finding.created_at)) : ''}</div>
+
                             </div>
                           )) : (
                             <h1>{t("no_findings")}</h1>
