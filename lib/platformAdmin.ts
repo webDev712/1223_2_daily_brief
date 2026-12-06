@@ -2,7 +2,6 @@ import crypto from "crypto";
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import sql from "@/lib/db";
-import { sanitizeRichHtml } from "@/lib/platformHtml";
 
 const ENCRYPTION_ALGO = "aes-256-gcm";
 
@@ -95,10 +94,6 @@ export function isPrivateOrReservedHost(hostname: string): boolean {
     if (a === 192 && b === 168) return true;
     if (a === 100 && b >= 64 && b <= 127) return true;
     return false;
-}
-
-export function sanitizeEmailHtml(html: string): string {
-    return sanitizeRichHtml(html);
 }
 
 export function getPlatformAdminEmails(): string[] {

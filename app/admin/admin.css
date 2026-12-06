@@ -327,21 +327,6 @@
     gap: 10px;
 }
 
-.pa-kpi-icon {
-    width: 28px;
-    height: 28px;
-    border-radius: 8px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-}
-
-.pa-kpi-icon.is-brand { background: var(--pa-brand-soft); color: var(--pa-brand); }
-.pa-kpi-icon.is-success { background: var(--pa-success-bg); color: var(--pa-success-text); }
-.pa-kpi-icon.is-warning { background: var(--pa-warning-bg); color: var(--pa-warning-text); }
-.pa-kpi-icon.is-purple { background: var(--pa-purple-bg); color: var(--pa-purple); }
-
 .pa-kpi-label {
     font-size: 13px;
     font-weight: 500;
@@ -442,19 +427,6 @@
 .pa-badge.is-brand { background: var(--pa-brand-soft); color: var(--pa-brand); }
 .pa-badge.is-purple { background: var(--pa-purple-bg); color: var(--pa-purple); }
 .pa-badge.is-neutral { background: var(--pa-muted); color: var(--pa-text-secondary); }
-
-.pa-dot {
-    width: 6px;
-    height: 6px;
-    border-radius: 9999px;
-    display: inline-block;
-}
-
-.pa-dot.is-success { background: var(--pa-success); }
-.pa-dot.is-warning { background: var(--pa-warning); }
-.pa-dot.is-danger { background: var(--pa-danger); }
-.pa-dot.is-brand { background: var(--pa-brand); }
-.pa-dot.is-neutral { background: var(--pa-text-muted); }
 
 .pa-btn {
     height: 36px;

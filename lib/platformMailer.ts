@@ -8,10 +8,9 @@ import {
     isPrivateOrReservedHost,
     isSafeHttpUrl,
     maskSecret,
-    sanitizeEmailHtml,
     setPlatformSetting,
 } from "@/lib/platformAdmin";
-import { escapeHtmlText } from "@/lib/platformHtml";
+import { escapeHtmlText, isValidEmail, sanitizeRichHtml } from "@/lib/platformHtml";
 
 function stripHeaderCrLf(value: string): string {
     return value.replace(/[\r\n]+/g, " ").trim();
@@ -142,14 +141,14 @@ export async function saveMailerConfig(
     if (input.fromName !== undefined) next.from_name = stripHeaderCrLf(input.fromName) || "Daily Brief";
     if (input.fromEmail !== undefined) {
         const cleanFrom = stripHeaderCrLf(input.fromEmail).toLowerCase();
-        if (cleanFrom && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanFrom)) {
+        if (cleanFrom && !isValidEmail(cleanFrom)) {
             throw new Error("Invalid From Email format");
         }
         next.from_email = cleanFrom;
     }
     if (input.replyTo !== undefined) {
         const cleanReply = stripHeaderCrLf(input.replyTo).toLowerCase();
-        if (cleanReply && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanReply)) {
+        if (cleanReply && !isValidEmail(cleanReply)) {
             throw new Error("Invalid Reply-To email format");
         }
         next.reply_to = cleanReply;
@@ -269,13 +268,13 @@ export async function dispatchPlatformNotification(
         const rowsHtml = Object.entries(details)
             .map(
                 ([k, v]) =>
-                    `<tr><td style="padding:6px 10px;color:#667085;font-size:13px;border-bottom:1px solid #EAECF0;">${escapeHtml(k)}</td><td style="padding:6px 10px;color:#101828;font-size:13px;font-weight:600;border-bottom:1px solid #EAECF0;">${escapeHtml(String(v ?? "—"))}</td></tr>`
+                    `<tr><td style="padding:6px 10px;color:#667085;font-size:13px;border-bottom:1px solid #EAECF0;">${escapeHtmlText(k)}</td><td style="padding:6px 10px;color:#101828;font-size:13px;font-weight:600;border-bottom:1px solid #EAECF0;">${escapeHtmlText(String(v ?? "—"))}</td></tr>`
             )
             .join("");
 
         const html = `<div style="font-family:Arial,Helvetica,sans-serif;max-width:560px;margin:0 auto;padding:24px;background:#ffffff;border:1px solid #EAECF0;border-radius:12px;">
           <p style="margin:0 0 6px;font-size:11px;font-weight:700;letter-spacing:0.05em;text-transform:uppercase;color:#4361EE;">Daily Brief Platform Alert</p>
-          <h2 style="margin:0 0 16px;font-size:18px;color:#101828;">${escapeHtml(title)}</h2>
+          <h2 style="margin:0 0 16px;font-size:18px;color:#101828;">${escapeHtmlText(title)}</h2>
           <table width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;">${rowsHtml}</table>
         </div>`;
 
@@ -310,15 +309,11 @@ export function renderInviteTemplate(
     const safeLink = isSafeHttpUrl(vars.invite_link, process.env.NODE_ENV !== "production")
         ? vars.invite_link.trim()
         : "https://dailybrief-web.vercel.app/landing";
-    const safeEmail = isHtml ? escapeHtml(vars.recipient_email) : vars.recipient_email;
-    const safeCompany = isHtml ? escapeHtml(vars.company_name) : vars.company_name;
-    const base = isHtml ? sanitizeEmailHtml(template) : template;
+    const safeEmail = isHtml ? escapeHtmlText(vars.recipient_email) : vars.recipient_email;
+    const safeCompany = isHtml ? escapeHtmlText(vars.company_name) : vars.company_name;
+    const base = isHtml ? sanitizeRichHtml(template) : template;
     return base
-        .replace(/\{\{\s*invite_link\s*\}\}/gi, isHtml ? escapeHtml(safeLink) : safeLink)
+        .replace(/\{\{\s*invite_link\s*\}\}/gi, isHtml ? escapeHtmlText(safeLink) : safeLink)
         .replace(/\{\{\s*recipient_email\s*\}\}/gi, safeEmail)
         .replace(/\{\{\s*company_name\s*\}\}/gi, safeCompany);
-}
-
-function escapeHtml(value: string): string {
-    return escapeHtmlText(value);
 }

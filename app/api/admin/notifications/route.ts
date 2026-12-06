@@ -5,7 +5,7 @@ import {
     requirePlatformAdmin,
     setPlatformSetting,
 } from "@/lib/platformAdmin";
-import { escapeHtmlText } from "@/lib/platformHtml";
+import { escapeHtmlText, isValidEmail } from "@/lib/platformHtml";
 import {
     DEFAULT_NOTIFICATION_SETTINGS,
     getResolvedMailerConfig,
@@ -75,7 +75,7 @@ export async function PUT(request: NextRequest) {
                 new Set(
                     rawRecipients
                         .map((r) => String(r).trim().toLowerCase())
-                        .filter((r) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(r))
+                        .filter((r) => isValidEmail(r))
                 )
             );
 
@@ -161,7 +161,7 @@ export async function POST(request: NextRequest) {
         let testTo: string[];
         if (typeof body.to === "string" && body.to.trim()) {
             const candidate = body.to.trim().toLowerCase();
-            if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(candidate)) {
+            if (!isValidEmail(candidate)) {
                 return NextResponse.json({ error: "Invalid recipient email address" }, { status: 400 });
             }
             testTo = [candidate];

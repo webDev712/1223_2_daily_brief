@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import sql from '@/lib/db';
+import { isValidEmail } from '@/lib/platformHtml';
 import { buildStripeIdempotencyKey, getStripeClient } from '@/lib/platformStripe';
 
 export async function POST(request: NextRequest) {
@@ -20,7 +21,7 @@ export async function POST(request: NextRequest) {
         }
 
         const normalizedEmail = String(email).trim().toLowerCase();
-        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+        if (!isValidEmail(normalizedEmail)) {
             return NextResponse.json(
                 { error: 'Valid email is required' },
                 { status: 400 }

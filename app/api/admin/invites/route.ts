@@ -4,9 +4,9 @@ import {
     getPlatformSetting,
     isSafeHttpUrl,
     requirePlatformAdmin,
-    sanitizeEmailHtml,
     setPlatformSetting,
 } from "@/lib/platformAdmin";
+import { isValidEmail, sanitizeRichHtml } from "@/lib/platformHtml";
 import {
     DEFAULT_INVITE_TEMPLATE,
     getResolvedMailerConfig,
@@ -62,7 +62,7 @@ export async function PUT(request: NextRequest) {
             );
         }
         const rawBodyHtml = String(body.body_html || "").trim() || DEFAULT_INVITE_TEMPLATE.body_html;
-        const body_html = sanitizeEmailHtml(rawBodyHtml);
+        const body_html = sanitizeRichHtml(rawBodyHtml);
 
         const nextTemplate: InviteTemplateSettings = {
             subject,
@@ -93,8 +93,8 @@ export async function POST(request: NextRequest) {
             .filter(Boolean);
 
         const uniqueEmails = Array.from(new Set<string>(parsedTokens));
-        const validEmails = uniqueEmails.filter((e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e));
-        const invalidEmails = uniqueEmails.filter((e) => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e));
+        const validEmails = uniqueEmails.filter((e) => isValidEmail(e));
+        const invalidEmails = uniqueEmails.filter((e) => !isValidEmail(e));
 
         if (!validEmails.length) {
             return NextResponse.json(

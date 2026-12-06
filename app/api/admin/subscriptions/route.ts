@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import sql from "@/lib/db";
 import { requirePlatformAdmin } from "@/lib/platformAdmin";
+import { isValidUuid } from "@/lib/platformHtml";
 import { buildStripeIdempotencyKey, getStripeClient } from "@/lib/platformStripe";
 import { dispatchPlatformNotification } from "@/lib/platformMailer";
 
@@ -20,7 +21,7 @@ export async function POST(request: NextRequest) {
                 { status: 400 }
             );
         }
-        if (billingId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(billingId)) {
+        if (billingId && !isValidUuid(billingId)) {
             return NextResponse.json({ error: "Invalid billingId" }, { status: 400 });
         }
 

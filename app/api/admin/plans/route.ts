@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import sql from "@/lib/db";
 import { requirePlatformAdmin } from "@/lib/platformAdmin";
+import { isValidUuid } from "@/lib/platformHtml";
 import { buildStripeIdempotencyKey, getStripeClient } from "@/lib/platformStripe";
 
 async function findOrCreateStripePrice(
@@ -165,7 +166,7 @@ export async function PATCH(request: NextRequest) {
     try {
         const body = await request.json();
         const id = String(body.id || "").trim();
-        if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
+        if (!isValidUuid(id)) {
             return NextResponse.json({ error: "Invalid plan id" }, { status: 400 });
         }
 
