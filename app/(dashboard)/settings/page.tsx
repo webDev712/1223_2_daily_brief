@@ -55,7 +55,15 @@ export default function Settings() {
   const [invenassetBusy, setInvenassetBusy] = useState(false);
   const [invenassetError, setInvenassetError] = useState(false);
   const [allowSave, setAllowSave] = useState(false);
-  const [billings, setBillings] = useState<Billing[]>();
+  const [subscriptionInfo, setSubscriptionInfo] = useState<{
+    billingExempt: boolean;
+    status: string;
+    cancelAtPeriodEnd: boolean;
+    dateTo: string | null;
+    planName: string | null;
+    isOwner: boolean;
+  } | null>(null);
+  const [billingBusy, setBillingBusy] = useState(false);
   const [departments, setDepartments] = useState<Department[]>([]);
   const [showDeleteDepartment, setShowDeleteDepartment] = useState(false);
   const [showDeleteShift, setShowDeleteShift] = useState(false);
@@ -174,7 +182,7 @@ export default function Settings() {
       console.log(shifts_data)
       setShifts(sortShifts(shifts_data));
 
-      setBillings(billings_data)
+      setSubscriptionInfo(billings_res.ok ? billings_data : null)
       setUsers(users_data)
       setCompany(company_data[0]);
       setCompanyName(company_data[0].name)
@@ -184,6 +192,34 @@ export default function Settings() {
     }
     load()
   }, [reload])
+  const handleSubscriptionAction = async (action: 'cancel' | 'resume') => {
+    if (billingBusy) return;
+    setBillingBusy(true);
+    try {
+      const res = await fetch('/api/billing', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast.error(data.error || 'Failed to update subscription');
+        return;
+      }
+      if (data.url) {
+        window.location.href = data.url;
+        return;
+      }
+      setSubscriptionInfo(data);
+      toast.success(action === 'cancel' ? 'Subscription will end after current period' : 'Subscription resumed');
+      window.location.reload();
+    } catch {
+      toast.error('Failed to update subscription');
+    } finally {
+      setBillingBusy(false);
+    }
+  };
+
   const saveUser = () => {
     setLoading(true)
     fetch('/api/user', {method: 'PATCH', headers: {"Content-Type": "application/json"}, body: JSON.stringify({...user, department: user?.department_id ?? null, archived: false})}).then(res => {
@@ -586,8 +622,74 @@ const [shiftTo, setShiftTo] = useState('16:00');
                         </div>
                       </div>
                     </div>
-                    <div>
-                      {/* Billings */}
+                    <div className='company-data'>
+                      <div>
+                        <div>Subscription</div>
+                        {subscriptionInfo && !subscriptionInfo.billingExempt && subscriptionInfo.isOwner && (
+                          subscriptionInfo.status === 'active' || subscriptionInfo.status === 'trialing' ? (
+                            subscriptionInfo.cancelAtPeriodEnd ? (
+                              <button
+                                type='button'
+                                className='button-d-bl-sm'
+                                disabled={billingBusy}
+                                onClick={() => handleSubscriptionAction('resume')}
+                              >
+                                {billingBusy ? '...' : 'Resume Subscription'}
+                              </button>
+                            ) : (
+                              <button
+                                type='button'
+                                className='button-w-r-sm'
+                                disabled={billingBusy}
+                                onClick={() => handleSubscriptionAction('cancel')}
+                              >
+                                {billingBusy ? '...' : 'Cancel Subscription'}
+                              </button>
+                            )
+                          ) : (
+                            <button
+                              type='button'
+                              className='button-d-bl-sm'
+                              disabled={billingBusy}
+                              onClick={() => handleSubscriptionAction('resume')}
+                            >
+                              {billingBusy ? '...' : 'Resume Subscription'}
+                            </button>
+                          )
+                        )}
+                      </div>
+                      <div>
+                        <label>
+                          <span>Plan</span>
+                          <input type="text" className='d' value={subscriptionInfo?.planName || company.plan_name || '—'} onChange={() => {}} disabled />
+                        </label>
+                        <label>
+                          <span>Status</span>
+                          <input
+                            type="text"
+                            className='d'
+                            value={
+                              !subscriptionInfo
+                                ? '—'
+                                : subscriptionInfo.billingExempt
+                                ? 'Exempt'
+                                : subscriptionInfo.cancelAtPeriodEnd && (subscriptionInfo.status === 'active' || subscriptionInfo.status === 'trialing')
+                                ? `Cancels on ${subscriptionInfo.dateTo || 'period end'}`
+                                : subscriptionInfo.status === 'active'
+                                ? 'Active'
+                                : subscriptionInfo.status === 'trialing'
+                                ? 'Trial'
+                                : subscriptionInfo.status === 'canceled'
+                                ? 'Canceled'
+                                : subscriptionInfo.status === 'past_due'
+                                ? 'Past due'
+                                : 'No subscription'
+                            }
+                            onChange={() => {}}
+                            disabled
+                          />
+                        </label>
+                      </div>
                     </div>
                   </div>
                 )}

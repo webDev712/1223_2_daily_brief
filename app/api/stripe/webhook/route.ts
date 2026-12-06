@@ -99,6 +99,7 @@ export async function POST(request: NextRequest) {
         switch (event.type) {
             case 'checkout.session.completed': {
                 const session = event.data.object as Stripe.Checkout.Session;
+                const renewCompanyId = session.metadata?.renew_company_id?.trim();
                 const companyName = session.metadata?.company_name?.trim();
                 const adminEmail = session.metadata?.admin_email?.trim().toLowerCase();
                 const adminName = session.metadata?.admin_name?.trim();
@@ -111,11 +112,6 @@ export async function POST(request: NextRequest) {
                     typeof session.subscription === 'string'
                         ? session.subscription
                         : session.subscription?.id ?? null;
-
-                if (!companyName || !adminEmail || !adminName || !planId) {
-                    console.error('Missing checkout metadata');
-                    break;
-                }
 
                 if (
                     session.payment_status &&
@@ -132,6 +128,72 @@ export async function POST(request: NextRequest) {
                     [session.id]
                 );
                 if (txBillingCheck.rows.length > 0) {
+                    break;
+                }
+
+                if (renewCompanyId && planId) {
+                    const compRes = await client.query(
+                        `UPDATE company
+                         SET plan_id = $1,
+                             stripe_customer_id = COALESCE($2, stripe_customer_id)
+                         WHERE id = $3
+                         RETURNING id, name;`,
+                        [planId, stripeCustomerId, renewCompanyId]
+                    );
+                    if (compRes.rows.length > 0) {
+                        const planRes = await client.query(
+                            `SELECT name, price, stripe_price_id, COALESCE(billing_interval, 'month') AS billing_interval FROM plan WHERE id = $1 LIMIT 1;`,
+                            [planId]
+                        );
+                        const priceId = planRes.rows[0]?.stripe_price_id || null;
+                        const billingInterval = planRes.rows[0]?.billing_interval === 'year' ? 'year' : 'month';
+                        const amountCents =
+                            session.amount_total !== null && session.amount_total !== undefined
+                                ? session.amount_total
+                                : planRes.rows[0]?.price
+                                ? Math.round(Number(planRes.rows[0].price) * 100)
+                                : null;
+
+                        await client.query(
+                            `INSERT INTO billing (
+                                company_id, plan_id, date_from, date_to,
+                                stripe_subscription_id, stripe_price_id, stripe_checkout_session_id,
+                                status, cancel_at_period_end, amount_cents, currency, last_stripe_event_created
+                            )
+                            VALUES (
+                                $1, $2, CURRENT_DATE,
+                                CASE WHEN $8 = 'year' THEN CURRENT_DATE + INTERVAL '1 year' ELSE CURRENT_DATE + INTERVAL '1 month' END,
+                                $3, $4, $5, 'active', false, $6, $7, $9
+                            )
+                            ON CONFLICT (stripe_checkout_session_id) DO NOTHING;`,
+                            [
+                                renewCompanyId,
+                                planId,
+                                stripeSubscriptionId,
+                                priceId,
+                                session.id,
+                                amountCents,
+                                session.currency || 'usd',
+                                billingInterval,
+                                eventCreated,
+                            ]
+                        );
+
+                        notifications.push({
+                            eventType: 'subscription_paid',
+                            title: `Subscription renewed: ${compRes.rows[0].name}`,
+                            details: {
+                                Company: compRes.rows[0].name,
+                                Plan: planRes.rows[0]?.name || planId,
+                                Subscription: stripeSubscriptionId || '—',
+                            },
+                        });
+                    }
+                    break;
+                }
+
+                if (!companyName || !adminEmail || !adminName || !planId) {
+                    console.error('Missing checkout metadata');
                     break;
                 }
 
