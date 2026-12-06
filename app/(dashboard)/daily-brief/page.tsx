@@ -31,6 +31,7 @@ import InvenassetSupplyPicker, {
 import formatTime12Hour from '@/lib/time';
 import { sortShifts } from '../settings/page';
 
+type BriefUpdateResult = false | { findingAssignment?: { userId: string; text: string } };
 
 export default function DailyBrief() {
   const [user, setUser] = useState<User | null>(null);
@@ -50,7 +51,7 @@ export default function DailyBrief() {
   const noAccessReport = (b: SavedBrief, r: Report) => noAccessEditShort(b) || !user || !!r.transfer_at
     || (!manager && !(user.permissions.update_brief && (user.department_id === b.department_id || r.holder_id === user.id)));
   const [submitErrors, setSubmitErrors] = useState<{pending: Report[]; overdue: Report[]}>({pending: [], overdue: []});
-  const requestQueue = useRef(Promise.resolve(true));
+  const requestQueue = useRef<Promise<unknown>>(Promise.resolve(true));
   const [savingReports, setSavingReports] = useState<number[]>([]);
   const [showSubmit, setShowSubmit] = useState<{briefId: number; reportId: number; action: 'undo' | 'remove_transfer'} | null>(null)
   const [reportTransfer, setReportTransfer] = useState<{briefId: number; report: Report} | null>(null);
@@ -83,13 +84,13 @@ export default function DailyBrief() {
   const [mentionedUsers, setMentionedUsers] = useState<string[]>([])
   const findingTextareaRef = useRef<HTMLTextAreaElement>(null)
 
-  const changeBrief = (b: SavedBrief, action: string, values: Record<string, unknown> = {}) => {
+  const changeBrief = (b: SavedBrief, action: string, values: Record<string, unknown> = {}): Promise<BriefUpdateResult> => {
     const reportId = ['complete', 'undo', 'transfer', 'remove_transfer'].includes(action) ? Number(values.report_id) : null;
     if (reportId !== null) {
       if (savingReports.includes(reportId)) return Promise.resolve(false);
       setSavingReports(previous => [...previous, reportId]);
     }
-    const request = requestQueue.current.then(async () => {
+    const request = requestQueue.current.then<BriefUpdateResult>(async () => {
       savingRef.current = true;
       try {
         const res = await fetch("/api/update_todays_brief", {
@@ -120,7 +121,7 @@ export default function DailyBrief() {
           setSubmitErrors({pending: [], overdue: []});
           setShowSubmit({briefId: b.id, reportId: Number(values.report_id), action: action === 'transfer' ? 'remove_transfer' : 'undo'});
         }
-        return true;
+        return data;
       } catch {
         toast.error(translation('save_failed'));
         return false;
@@ -175,9 +176,21 @@ export default function DailyBrief() {
     if (savingFinding) return;
     setSavingFinding(true);
     findingDraftId.current ??= safeUUID();
-    const ok = await changeBrief(b, 'finding', {finding: {id: findingDraftId.current, ...finding}});
+    const result = await changeBrief(b, 'finding', {
+      finding: {id: findingDraftId.current, ...finding},
+      mentioned_user_ids: mentionedUsers,
+    });
     setSavingFinding(false);
-    if (ok) {
+    if (result) {
+      const assignment = result.findingAssignment;
+      if (assignment) {
+        void sendMessageGlobal({
+          text: assignment.text,
+          from_user: user!.id,
+          to_user: assignment.userId,
+          timestamp: new Date(),
+        }, user!, leads.find(a => a.id === assignment.userId));
+      }
       const notificationText = translation('mentionedNotification', {
         action: finding.description.slice(0, 20),
         date: b.date,
@@ -185,7 +198,7 @@ export default function DailyBrief() {
       }) + ` /daily-brief?date=${format(parse(b.date, "yyyy-MM-dd", new Date()), 'dd-MM-yyyy')}&department_id=${b.department_id}`;
 
       mentionedUsers
-        .filter(user_id => user_id !== user?.id)
+        .filter(user_id => user_id !== user?.id && user_id !== assignment?.userId)
         .forEach(user_id => {
           sendMessageGlobal({
             text: notificationText,
@@ -483,7 +496,7 @@ export default function DailyBrief() {
 
   const renderReportActions = (r: Report, b: SavedBrief) => (
     <div className="report-actions">
-      <button type="button" className="button-w-bl" disabled={noAccessEdit(b)} onClick={() => addReportFinding(r, b)}>
+      <button type="button" className="button-w-bl" title={translation('report_finding_tooltip')} disabled={noAccessEdit(b)} onClick={() => addReportFinding(r, b)}>
         {translation('report_finding')}
       </button>
       {!r.transfer_at && canRescheduleReport(r, b) && (
@@ -1006,7 +1019,7 @@ export default function DailyBrief() {
                                       </div>
                                     </div>
                                     <div>
-                                      <span>{translation('assignee')}{invenassetOptions.assignees.find(a => String(a.id) === invenassetAssignee)?.matched ? ` · ✓ ${translation('invenasset_matched_user')}` : ''}</span>
+                                      <span>{translation('finding_responsible')}{invenassetOptions.assignees.find(a => String(a.id) === invenassetAssignee)?.matched ? ` · ✓ ${translation('invenasset_matched_user')}` : ''}</span>
                                       <select disabled={(!manager && noAccessEdit(findingBrief)) || readOnly(findingBrief)} value={invenassetAssignee} onChange={e => setInvenassetAssignee(e.target.value)}>
                                         <option value="">{translation('dont_assign')}</option>
                                         {invenassetOptions.assignees.map(a => <option key={a.id} value={a.id}>{a.matched ? `✓ ${a.name}` : a.name}</option>)}
@@ -1015,7 +1028,7 @@ export default function DailyBrief() {
                                   </>}
                                 </>}
                                 {!isInvenassetEquipment && !isInvenassetSupply && <div>
-                                  <span>{translation('assignee')}</span>
+                                  <span>{translation('finding_responsible')}</span>
                                   <select disabled={(!manager && noAccessEdit(findingBrief)) || readOnly(findingBrief)} id={`new_f_assignee_${findingBrief.id}`} defaultValue={user?.id}>
                                     <option value="">{translation('dont_assign')}</option>
                                     <optgroup label={translation('department_employees')}>
@@ -1109,9 +1122,9 @@ export default function DailyBrief() {
 
                       return h * 60;
                   };
-                  if (a.check_before && b.check_before)
-                    return toMinutes(a.check_before) - toMinutes(b.check_before);
-                  else return 0
+                  if (!a.check_before) return b.check_before ? 1 : 0;
+                  if (!b.check_before) return -1;
+                  return toMinutes(a.check_before) - toMinutes(b.check_before);
               });
                 return (
                   <div className='brief' id={`b-${b.id}`} key={`b-${b.id}`}>
@@ -1553,7 +1566,7 @@ export default function DailyBrief() {
                         </div>
                         {reports_sorted.filter((r: Report) => !r.holder_id && (filters.user_id === '') && (filters.day_time === '' || filters.day_time.toLowerCase() === r.day_time.toLowerCase())).map(
                           (r: Report, i: number) => (
-                            <div {...getReportDeadlineProps(r, b.date, i === 0 ? 'report reports-to-assign' : 'report')} key={r.id}>
+                            <div key={r.id} {...getReportDeadlineProps(r, b.date, i === 0 ? 'report reports-to-assign' : 'report')}>
                               <div></div>
                               {renderReportTitle(r, b)}
                               <div>
@@ -1572,7 +1585,7 @@ export default function DailyBrief() {
                         )}
                         {reports_sorted.filter((r: Report) => r.holder_id === user.id && (filters.user_id === '' || filters.user_id === r.holder_id) && (filters.day_time === '' || filters.day_time.toLowerCase() === r.day_time.toLowerCase())).map(
                           (r: Report, i: number) => (
-                            <div {...getReportDeadlineProps(r, b.date, i === 0 ? 'report border-top reports-you-took' : 'report')} key={r.id}>
+                            <div key={r.id} {...getReportDeadlineProps(r, b.date, i === 0 ? 'report border-top reports-you-took' : 'report')}>
                               <input className={savingReports.includes(r.id) || noAccessReport(b, r) ? 'd' : ''} disabled={savingReports.includes(r.id) || noAccessReport(b, r)} type='checkbox' checked={r.checked} onChange={() => {
                                 if (!r.checked && r.external_source === 'invenasset' && (r.external_payload?.steps?.length ?? 0) > 1) {
                                   openInvenassetStepModal(b, r);
@@ -1795,7 +1808,7 @@ export default function DailyBrief() {
                         )}
                         {reports_sorted.filter((r: Report) => r.holder_id && r.holder_id !== user.id && (filters.user_id === '' || filters.user_id === r.holder_id) && (filters.day_time === '' || filters.day_time.toLowerCase() === r.day_time.toLowerCase())).map(
                           (r: Report, i: number) => (
-                            <div {...getReportDeadlineProps(r, b.date, i === 0 ? 'report border-top reports-other-users-took' : 'report')} key={r.id}>
+                            <div key={r.id} {...getReportDeadlineProps(r, b.date, i === 0 ? 'report border-top reports-other-users-took' : 'report')}>
                               <div></div>
                               {renderReportTitle(r, b)}
                               <div>
@@ -2035,7 +2048,7 @@ export default function DailyBrief() {
                                       </div>
                                     </div>
                                     <div>
-                                      <span>{translation('assignee')}{invenassetOptions.assignees.find(a => String(a.id) === invenassetAssignee)?.matched ? ` · ✓ ${translation('invenasset_matched_user')}` : ''}</span>
+                                      <span>{translation('finding_responsible')}{invenassetOptions.assignees.find(a => String(a.id) === invenassetAssignee)?.matched ? ` · ✓ ${translation('invenasset_matched_user')}` : ''}</span>
                                       <select disabled={(!manager && noAccessEdit(b)) || readOnly(b)} value={invenassetAssignee} onChange={e => setInvenassetAssignee(e.target.value)}>
                                         <option value="">{translation('dont_assign')}</option>
                                         {invenassetOptions.assignees.map(a => <option key={a.id} value={a.id}>{a.matched ? `✓ ${a.name}` : a.name}</option>)}
@@ -2044,7 +2057,7 @@ export default function DailyBrief() {
                                   </>}
                                 </>}
                                 {!isInvenassetEquipment && !isInvenassetSupply && <div>
-                                  <span>{translation('assignee')}</span>
+                                  <span>{translation('finding_responsible')}</span>
                                   <select disabled={(!manager && noAccessEdit(b)) || readOnly(b)} id={`new_f_assignee_${b.id}`} defaultValue={user.id}>
                                     <option value="">{translation('dont_assign')}</option>
                                     <optgroup label={translation('department_employees')}>
@@ -2132,7 +2145,10 @@ export default function DailyBrief() {
                                   roll_to_next_brief: !t.roll_to_next_brief
                                 });
                               }}></div>
-                              <div key={`${t.id}-task-text`}>{t.text}</div>
+                              <div key={`${t.id}-task-text`}>
+                                {t.text}
+                                {t.author_name && <small className='d-block text-muted'>{translation('task_created_by', {name: t.author_name})}</small>}
+                              </div>
                               <div key={`${t.id}-task-type`}>{t.task_type}</div>
                             </label>)) : (<h3>{!showAddTask ? translation('no_tasks_yet') : ""}</h3>)
                           }

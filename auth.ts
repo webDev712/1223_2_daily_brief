@@ -3,6 +3,7 @@ import Google from "next-auth/providers/google";
 import Credentials from "next-auth/providers/credentials";
 import sql from "@/lib/db";
 import { DBPermissions } from "./lib/types";
+import { isPlatformAdminEmail } from "./lib/platformAdmin";
 
 interface AuthUser {
     id: string;
@@ -33,15 +34,37 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
                         AND w.archived = false
                     LIMIT 1;
                 `;
-                return users[0] ?? null;
+                if (users[0]) {
+                    return {
+                        ...users[0],
+                        is_platform_admin: isPlatformAdminEmail(users[0].email),
+                    };
+                }
+                if (isPlatformAdminEmail(input)) {
+                    const normalized = input.toLowerCase();
+                    return {
+                        id: `platform-admin:${normalized}`,
+                        email: normalized,
+                        name: normalized.split("@")[0],
+                        company_id: "",
+                        permissions: {} as DBPermissions,
+                        is_platform_admin: true,
+                    };
+                }
+                return null;
             },
         })] : []),
     ],
 
     callbacks: {
-        async signIn({ user, account }) {
+        async signIn({ user, account, profile }) {
             if (account?.provider === "credentials") return true;
             if (!user.email) return false;
+
+            const googleEmailVerified =
+                account?.provider !== "google" ||
+                (profile as { email_verified?: boolean } | undefined)?.email_verified !== false;
+            const platformAdmin = googleEmailVerified && isPlatformAdminEmail(user.email);
 
             try {
                 const users = await sql`
@@ -58,7 +81,14 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
                 `;
 
                 if (users.length === 0) {
-                    return false;
+                    if (!platformAdmin) {
+                        return false;
+                    }
+                    user.id = `platform-admin:${user.email.trim().toLowerCase()}`;
+                    user.company_id = "";
+                    user.permissions = {} as DBPermissions;
+                    user.is_platform_admin = true;
+                    return true;
                 }
 
                 const dbUser = users[0] as AuthUser;
@@ -66,6 +96,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
                 user.id = dbUser.id as string;
                 user.company_id = dbUser.company_id as string;
                 user.permissions = dbUser.permissions as DBPermissions;
+                user.is_platform_admin = platformAdmin;
 
                 return true;
             } catch (e) {
@@ -79,6 +110,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
                 token.id = user.id;
                 token.company_id = user.company_id;
                 token.permissions = user.permissions;
+                token.is_platform_admin = Boolean(user.is_platform_admin ?? isPlatformAdminEmail(user.email));
             }
 
             return token;
@@ -88,6 +120,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
             session.user.id = token.id as string;
             session.user.company_id = token.company_id as string;
             session.user.permissions = token.permissions as DBPermissions;
+            session.user.is_platform_admin = Boolean(token.is_platform_admin ?? isPlatformAdminEmail(session.user.email));
 
             return session;
         },

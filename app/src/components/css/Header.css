@@ -82,8 +82,48 @@ div:has( > #today){
 }
 
 #notifications{
-    background-image: url('../../../../public/notification.svg');
     margin-left: auto;
+    position: relative;
+}
+
+#notifications summary{
+    list-style: none;
+    width: 40px;
+    height: 40px;
+    border: 2px solid #EAECF0;
+    border-radius: 10px;
+    background: white url('../../../../public/notification.svg') center / 20px no-repeat;
+    cursor: pointer;
+}
+
+#notifications summary::-webkit-details-marker{
+    display: none;
+}
+
+#notifications .push-settings{
+    position: absolute;
+    right: 0;
+    top: calc(100% + 8px);
+    width: 250px;
+    max-width: calc(100vw - 2rem);
+    padding: 12px;
+    border: 1px solid #EAECF0;
+    border-radius: 10px;
+    background: white;
+    box-shadow: 0 4px 16px #1018281a;
+}
+
+#notifications label{
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 14px;
+}
+
+#notifications small{
+    display: block;
+    margin-top: 6px;
+    color: #667085;
 }
 
 #settings{

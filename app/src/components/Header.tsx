@@ -14,6 +14,7 @@ import { Company } from "@/lib/types";
 import LanguageSwitcher from "./LanguageSwitch";
 import { enUS, es } from "date-fns/locale";
 import { useLocale, useTranslations } from "next-intl";
+import PushNotifications from "./PushNotifications";
 
 const DateButton = forwardRef<
   HTMLDivElement,
@@ -127,13 +128,24 @@ export default function Header({user_name, user_role, user_id}: HeaderProps) {
           <h1>{header_text}</h1>
           <p>{header_description}</p>
         </div>
-        <div id="notifications"></div>
+        <PushNotifications key={user_id} />
         <div id='user_name'>
           <div>
             <div>{user_name}</div>
             <div>{user_id === company?.main_admin_id ? translation('company_owner') : user_role}</div>
           </div>
-          <UserCircle onClick={() => {signOut()}} user_name={user_name} size={40} />
+          <UserCircle onClick={async () => {
+            try {
+              const registration = await navigator.serviceWorker?.getRegistration("/push-worker.js");
+              if (registration?.active?.scriptURL === new URL("/push-worker.js", location.origin).href) {
+                const subscription = await registration.pushManager.getSubscription();
+                await subscription?.unsubscribe();
+              }
+            } catch {
+              console.error("Could not unsubscribe from push notifications");
+            }
+            await signOut();
+          }} user_name={user_name} size={40} />
         </div>
     </div>
   );

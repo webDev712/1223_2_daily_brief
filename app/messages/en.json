@@ -47,6 +47,7 @@
     "done": "done",
     "check_before": "Check before",
     "assignee": "Assignee",
+    "finding_responsible": "Responsible",
     "take": "Take",
     "withdraw": "Withdraw",
     "call-out": "Transfer",
@@ -99,6 +100,7 @@
     "from": "From",
     "to": "To",
     "task_name": "Task Name",
+    "task_created_by": "Created by {name}",
     "task_description": "Task description...",
     "action": "Action",
     "report_follow_up": "Report follow-up",
@@ -106,7 +108,7 @@
     "shop_vehicle": "Shop / vehicle",
     "admin": "Admin",
     "other": "Other",
-    "handoff": "Handoff",
+    "handoff": "Handoff All Reports",
     "recipient": "Recipient",
     "reason": "Reason",
     "notes": "Notes",
@@ -164,6 +166,7 @@
     "cancel_submit": "Cancel and undo last Report",
     "cancel_submit_notice": "Cancel will mark the last Report as pending again, keep its entered result and leave the brief open.",
     "report_finding": "Finding",
+    "report_finding_tooltip": "Add a finding related to this report",
     "transfer_report": "Reschedule",
     "remove_report_transfer": "Undo reschedule",
     "report_transferred_to": "Rescheduled to {date}",
@@ -217,6 +220,21 @@
     "production_dashboard": "Production Dashboard",
     "action_tracker": "Action Tracker",
     "settings": "Settings"
+  },
+  "Push": {
+    "settings": "Notification settings",
+    "onDevice": "Push notifications on this device",
+    "loading": "Checking notification settings…",
+    "unsupported": "Push notifications are unavailable in this browser.",
+    "ios": "Add Daily Brief to your Home Screen to enable push notifications.",
+    "blocked": "Allow notifications in your browser settings to enable push.",
+    "unavailable": "Push notifications are currently unavailable.",
+    "failed": "Couldn’t change push notifications. Try again.",
+    "events": {
+      "responsible": "You were assigned as Responsible in Action Tracker.",
+      "mention": "You were mentioned in a Finding.",
+      "handoff": "You received a Handoff request."
+    }
   },
   "Header": {
     "today": "Today",
@@ -275,7 +293,7 @@
     "duty_transferred": "Handed off to {name}",
     "duty_awaiting": "Awaiting {name}",
     "no_shift": "No shift selected",
-    "driving": "Driving",
+    "driving": "Covering",
     "floor": "Floor",
     "started_at": "Started At {time}",
     "findings": "findings",
@@ -350,7 +368,7 @@
     "unknown_date": "Unknown date",
     "date_short": "MMM d",
     "date_long": "MMMM d, yyyy",
-    "work_driving": "🚐 Driving",
+    "work_driving": "🚐 Covering",
     "work_floor": "🏢 Floor",
     "none": "None",
     "findings_label": "Findings:",
@@ -409,7 +427,7 @@
     "col_report": "REPORT",
     "col_source": "SOURCE",
     "col_period": "PERIOD",
-    "col_day_time": "DAY TIME",
+    "col_day_time": "TIME OF DAY",
     "col_metric": "METRIC",
     "col_default_holder": "PRIMARY HOLDER",
     "col_delete": "DELETE",
@@ -518,6 +536,8 @@
       "editSubmit": "Submit Role Changes"
     },
     "employee": {
+      "showArchived": "Show archived ({count})",
+      "hideArchived": "Hide archived ({count})",
       "briefs": "Briefs",
       "findings": "Findings",
       "tasks": "Tasks"
@@ -593,7 +613,7 @@
       "withSeverity": "With \"{severity}\" severity"
     },
     "status": {
-      "unset": "Unset",
+      "unset": "Needs Action",
       "inProgress": "In progress",
       "resolved": "Resolved"
     },
@@ -681,7 +701,8 @@
       "defaultUser": "User",
       "notification": "INFO: Added new action by this User to the Issue / Observation, you've added ({issue}...): {action}",
       "mentionedNotification": "INFO: You were mentioned in an action: \"{action}...\" Open Action Tracker to see it.",
-      "youAreActionOwner": "INFO: You was selected as an Issue / Observation owner \"{action}...\" Open Action Tracker to see it."
+      "youAreActionOwner": "INFO: You was selected as an Issue / Observation owner \"{action}...\" Open Action Tracker to see it.",
+      "responsibleAssigned": "INFO: You were assigned as Responsible for \"{action}...\" Open Action Tracker to see it."
       },
     "confirm": {
       "deleteTitle": "Confirm Deleting this Issue / Observation?",

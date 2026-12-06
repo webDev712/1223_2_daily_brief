@@ -55,7 +55,10 @@ export default function Landing () {
 
         if (data.url) {
             window.location.href = data.url;
+            return;
         }
+        setLoading(false);
+        toast.error(data.error || 'Failed to start Stripe checkout');
         console.log('6')
     };
     const [plans, setPlans] = useState<any[]>([]);
@@ -156,7 +159,7 @@ export default function Landing () {
                     {plans.map(plan => (
                         <button key={plan.id} onClick={() => setSelectedPlan(plan.id)} className={selectedPlan === plan.id ? 'selected plan' : 'plan'}>
                             <h3>{plan.name}</h3>
-                            <div>Up to {plan.max_users} users</div>
+                            <div>Up to {plan.max_users} users{Number(plan.trial_days) > 0 ? ` · ${plan.trial_days}-day free trial` : ''}</div>
                             <p>${plan.price} / month</p>
                         </button>
                         ))}
@@ -206,6 +209,7 @@ export default function Landing () {
                         <div className='a' onClick={() => {scrollToElement('features')}}>Features</div>
                         <div className='a' onClick={() => {scrollToElement('plans')}}>Plans</div>
                         <Link href={'/privacy-page'}>Privacy Policy</Link>
+                        <Link href={'/terms-of-use'}>Terms of Use</Link>
                     </div>
                 </div>
                 <div>
