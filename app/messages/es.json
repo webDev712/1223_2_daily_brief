@@ -375,7 +375,11 @@
     "tasks_label": "Tareas:",
     "no_findings": "No hay hallazgos en este informe",
     "no_tasks": "No hay tareas en este informe",
-    "view_brief": "Ver este informe diario ➯"
+    "view_brief": "Ver este informe diario ➯",
+    "created_by": "Creado por",
+    "department": "Departamento",
+    "at": "a las",
+    "list_of_findings": "Lista de hallazgos"
   },
   "Reports": {
     "any_shift": "Cualquier turno",

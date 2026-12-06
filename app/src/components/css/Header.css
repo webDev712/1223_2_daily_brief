@@ -196,6 +196,7 @@ div:has( > #today){
     font-weight: 600;
     color: #101828;
     margin: 0;
+    text-wrap-mode: nowrap;
 }
 
 .header p{
