@@ -37,7 +37,8 @@
     "resend": "^6.18.1",
     "sonner": "^2.0.7",
     "stripe": "^22.6.2",
-    "swiper": "^14.4.0"
+    "swiper": "^14.4.0",
+    "web-push": "3.6.7"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",
@@ -46,6 +47,7 @@
     "@types/react": "^19",
     "@types/react-date-range": "^1.4.10",
     "@types/react-dom": "^19",
+    "@types/web-push": "3.6.4",
     "eslint": "^9",
     "eslint-config-next": "16.2.9",
     "tailwindcss": "^4",

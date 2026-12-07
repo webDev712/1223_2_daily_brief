@@ -4,6 +4,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { beforeCheckTime, companyDate } from "@/lib/date";
 import { getBriefs, managesBriefs } from "@/lib/briefs";
 import { getActionLogCategories } from "@/lib/config";
+import { schedulePush, type PushNotice } from "@/lib/push";
 import { formatInvenassetMaintenanceText, formatInvenassetSupplySummary, invenassetCompanyConnection, invenassetWebhookUrl, requestInvenasset, submitInvenassetSupplyRequest } from "@/lib/invenasset";
 import { InvenassetMaintenanceStep } from "@/lib/types";
 
@@ -15,6 +16,8 @@ export async function POST(request: Request) {
     const client = await pool.connect();
     let inTransaction = false;
     try {
+        let findingAssignment: { userId: string; text: string } | undefined;
+        const findingPushNotices: PushNotice[] = [];
         let preparedInvenassetUndo: { deleted?: boolean; nextPayload: Record<string, any> } | null = null;
         let preparedInvenassetComplete: { deleted?: boolean; finalText: string; nextPayload: Record<string, any> } | null = null;
         if (action === "complete" || action === "undo") {
@@ -321,9 +324,9 @@ export async function POST(request: Request) {
             } else if (action === "add_task") {
                 const t = body.task;
                 await client.query(`
-                    INSERT INTO saved_task (id, text, task_type, checked, roll_to_next_brief, saved_brief_id, company_id)
-                    VALUES ($1, $2, $3, false, $4, $5, $6) ON CONFLICT (id) DO NOTHING
-                `, [t.id, t.text, t.task_type, t.roll_to_next_brief === true, id, user.company_id]);
+                    INSERT INTO saved_task (id, text, task_type, checked, roll_to_next_brief, saved_brief_id, company_id, user_id)
+                    VALUES ($1, $2, $3, false, $4, $5, $6, $7) ON CONFLICT (id) DO NOTHING
+                `, [t.id, t.text, t.task_type, t.roll_to_next_brief === true, id, user.company_id, user.id]);
             } else if (action === "task") {
                 const t = body.task;
                 const changed = await client.query(`
@@ -472,6 +475,16 @@ export async function POST(request: Request) {
                     WHERE id = $2 AND NOT COALESCE(findings, '[]') @> $3::jsonb
                     RETURNING id
                 `, [JSON.stringify([finding]), id, JSON.stringify([{ id: finding.id }])]);
+                const briefDateParam = b.date ? `&date=${b.date.split("-").reverse().join("-")}` : "";
+                const briefUrl = `/daily-brief?brief_id=${id}&finding_id=${encodeURIComponent(finding.id)}${briefDateParam}&department_id=${b.department_id}`;
+                if (updatedBrief.rows.length && Array.isArray(body.mentioned_user_ids)) {
+                    for (const userId of body.mentioned_user_ids) {
+                        if (typeof userId === "string" && userId !== user.id
+                            && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(userId)) {
+                            findingPushNotices.push({ userId, kind: "mention", url: briefUrl });
+                        }
+                    }
+                }
                 if (sendToTracker && updatedBrief.rows.length > 0) {
                     const severityMap: Record<string, string> = { info: "Low", moderate: "Med", high: "High" };
                     const dutyShift = (await client.query(
@@ -501,17 +514,11 @@ export async function POST(request: Request) {
                         finding.id
                     ]);
                     if (assignedToUserId && assignedToUserId !== user.id) {
-                        const briefDateParam = b.date ? `&date=${b.date.split("-").reverse().join("-")}` : "";
-                        const briefUrl = `/daily-brief?brief_id=${id}&finding_id=${finding.id}${briefDateParam}&department_id=${b.department_id}`;
-                        await client.query(`
-                            INSERT INTO chat (from_user, to_user, text, read, timestamp, company_id)
-                            VALUES ($1, $2, $3, false, clock_timestamp(), $4)
-                        `, [
-                            user.id,
-                            assignedToUserId,
-                            `INFO: ${user.name} assigned an Action Tracker issue to you (${category}, ${severityMap[f.type]}): ${description} ${briefUrl}`,
-                            user.company_id
-                        ]);
+                        findingAssignment = {
+                            userId: assignedToUserId,
+                            text: `INFO: ${user.name} assigned an Action Tracker issue to you (${category}, ${severityMap[f.type]}): ${description} ${briefUrl}`,
+                        };
+                        findingPushNotices.push({ userId: assignedToUserId, kind: "responsible", url: "/action-tracker" });
                     }
                 }
             } else if (action === "submit") {
@@ -545,8 +552,9 @@ export async function POST(request: Request) {
         `, [id]);
         await client.query("COMMIT");
         inTransaction = false;
+        if (findingPushNotices.length) schedulePush(user.company_id, findingPushNotices);
         const briefs = await getBriefs(user, { id });
-        return NextResponse.json({ success: true, brief: briefs[0] });
+        return NextResponse.json({ success: true, brief: briefs[0], findingAssignment });
     } catch (error: any) {
         if (inTransaction) await client.query("ROLLBACK").catch(() => {});
         console.error(error);

@@ -55,7 +55,10 @@ export default function Landing () {
 
         if (data.url) {
             window.location.href = data.url;
+            return;
         }
+        setLoading(false);
+        toast.error(data.error || 'Failed to start Stripe checkout');
         console.log('6')
     };
     const [plans, setPlans] = useState<any[]>([]);
@@ -65,6 +68,14 @@ export default function Landing () {
     const [email, setEmail] = useState('');
     const [name, setName] = useState('');
     const [loading, setLoading] = useState(false);
+    const [checkoutResult, setCheckoutResult] = useState<{
+        status: 'loading' | 'ready' | 'error';
+        companyCreated?: boolean;
+        companyName?: string;
+        ownerEmail?: string;
+        planName?: string;
+        message?: string;
+    } | null>(null);
     useEffect(() => {
         fetch('/api/plan')
             .then(res => res.json())
@@ -77,11 +88,88 @@ export default function Landing () {
     
     useEffect(() => {
       const params = new URLSearchParams(window.location.search);
+      const checkoutState = params.get('checkout');
+      const sessionId = params.get('session_id');
       const message = params.get('message');
-    
+
+      if (checkoutState === 'canceled') {
+        window.history.replaceState({}, '', '/landing');
+        const timer = setTimeout(() => {
+          toast.info('Payment was canceled.');
+        }, 0);
+        return () => clearTimeout(timer);
+      }
+
+      if (checkoutState === 'success' && sessionId) {
+        let cancelled = false;
+        setCheckoutResult({ status: 'loading' });
+
+        const verifySession = async () => {
+          for (let attempt = 0; attempt < 5; attempt++) {
+            if (cancelled) return;
+            try {
+              const res = await fetch(
+                `/api/stripe/checkout-status?session_id=${encodeURIComponent(sessionId)}`
+              );
+              const data = await res.json();
+              if (!res.ok) {
+                if (!cancelled) {
+                  setCheckoutResult({
+                    status: 'error',
+                    message: data.error || 'Could not verify payment status.',
+                  });
+                  window.history.replaceState({}, '', '/landing');
+                }
+                return;
+              }
+              if (data.paid && (data.companyCreated || attempt === 4)) {
+                if (!cancelled) {
+                  setCheckoutResult({
+                    status: 'ready',
+                    companyCreated: Boolean(data.companyCreated),
+                    companyName: data.companyName || '',
+                    ownerEmail: data.ownerEmail || '',
+                    planName: data.planName || '',
+                  });
+                  window.history.replaceState({}, '', '/landing');
+                }
+                return;
+              }
+              if (!data.paid && attempt === 4) {
+                if (!cancelled) {
+                  setCheckoutResult({
+                    status: 'error',
+                    message: 'Payment has not been completed yet.',
+                  });
+                  window.history.replaceState({}, '', '/landing');
+                }
+                return;
+              }
+            } catch {
+              if (attempt === 4 && !cancelled) {
+                setCheckoutResult({
+                  status: 'error',
+                  message: 'Could not verify payment status.',
+                });
+                window.history.replaceState({}, '', '/landing');
+                return;
+              }
+            }
+            await new Promise((resolve) => setTimeout(resolve, 1500));
+          }
+        };
+
+        verifySession();
+        return () => {
+          cancelled = true;
+        };
+      }
+
       if (message) {
-        toast.success(message);
-    
+        setCheckoutResult({
+          status: 'ready',
+          message,
+        });
         window.history.replaceState({}, '', '/landing');
       }
     }, []);
@@ -156,7 +244,7 @@ export default function Landing () {
                     {plans.map(plan => (
                         <button key={plan.id} onClick={() => setSelectedPlan(plan.id)} className={selectedPlan === plan.id ? 'selected plan' : 'plan'}>
                             <h3>{plan.name}</h3>
-                            <div>Up to {plan.max_users} users</div>
+                            <div>Up to {plan.max_users} users{Number(plan.trial_days) > 0 ? ` · ${plan.trial_days}-day free trial` : ''}</div>
                             <p>${plan.price} / month</p>
                         </button>
                         ))}
@@ -206,6 +294,7 @@ export default function Landing () {
                         <div className='a' onClick={() => {scrollToElement('features')}}>Features</div>
                         <div className='a' onClick={() => {scrollToElement('plans')}}>Plans</div>
                         <Link href={'/privacy-page'}>Privacy Policy</Link>
+                        <Link href={'/terms-of-use'}>Terms of Use</Link>
                     </div>
                 </div>
                 <div>
@@ -238,6 +327,80 @@ export default function Landing () {
                             Get Access for ${plans.find((el: Plan) => el.id === selectedPlan).price}
                         </button>
                         </div>
+                        </div>
+                    </div>
+                </div>
+            )}
+            {checkoutResult && (
+                <div className="confirm" onClick={() => checkoutResult.status !== 'loading' && setCheckoutResult(null)}>
+                    <div className="checkout-success-modal" onClick={(e) => e.stopPropagation()}>
+                        <h1>
+                            {checkoutResult.status === 'loading'
+                                ? 'Finalizing Setup...'
+                                : checkoutResult.status === 'error'
+                                ? 'Payment Verification'
+                                : 'Payment Successful!'}
+                        </h1>
+                        <div className="checkout-success-body">
+                            {checkoutResult.status === 'loading' ? (
+                                <p>Payment received. Creating your company workspace...</p>
+                            ) : checkoutResult.status === 'error' ? (
+                                <p>{checkoutResult.message || 'Payment has not been completed yet.'}</p>
+                            ) : (
+                                <>
+                                    <div className="checkout-success-badge">
+                                        {checkoutResult.companyCreated
+                                            ? 'Payment confirmed & company created successfully'
+                                            : checkoutResult.message || 'Payment confirmed! Your workspace is being finalized'}
+                                    </div>
+                                    {(checkoutResult.companyName || checkoutResult.planName) && (
+                                        <div className="checkout-info-card">
+                                            {checkoutResult.companyName && (
+                                                <div className="checkout-info-row">
+                                                    <span>Company</span>
+                                                    <strong>{checkoutResult.companyName}</strong>
+                                                </div>
+                                            )}
+                                            {checkoutResult.planName && (
+                                                <div className="checkout-info-row">
+                                                    <span>Plan</span>
+                                                    <strong>{checkoutResult.planName}</strong>
+                                                </div>
+                                            )}
+                                        </div>
+                                    )}
+                                    <div className="checkout-owner-box">
+                                        <div className="checkout-owner-title">
+                                            Sign in to access your company workspace
+                                        </div>
+                                        {checkoutResult.ownerEmail ? (
+                                            <>
+                                                <div className="checkout-owner-desc">
+                                                    Owner access is registered for this Google account:
+                                                </div>
+                                                <div className="checkout-owner-email">
+                                                    {checkoutResult.ownerEmail}
+                                                </div>
+                                            </>
+                                        ) : (
+                                            <div className="checkout-owner-desc">
+                                                Click Sign In below using the owner email you entered at checkout.
+                                            </div>
+                                        )}
+                                    </div>
+                                </>
+                            )}
+                        </div>
+                        <div>
+                            <div
+                                className="button-w-bl"
+                                onClick={() => checkoutResult.status !== 'loading' && setCheckoutResult(null)}
+                            >
+                                Close
+                            </div>
+                            {checkoutResult.status === 'ready' && (
+                                <LoginButton loginHint={checkoutResult.ownerEmail || undefined} />
+                            )}
                         </div>
                     </div>
                 </div>

@@ -114,8 +114,12 @@ export async function getBriefs(user: User, filters: {
                         ))
                 ) r
             ), '[]'::json) AS reports,
-            COALESCE((SELECT json_agg(st ORDER BY st.id) FROM saved_task st
-                WHERE st.saved_brief_id = b.id AND st.company_id = b.company_id), '[]'::json) AS tasks
+            COALESCE((SELECT json_agg(task ORDER BY task.id) FROM (
+                SELECT st.*, author.name AS author_name
+                FROM saved_task st
+                LEFT JOIN website_user author ON author.id = st.user_id AND author.company_id = st.company_id
+                WHERE st.saved_brief_id = b.id AND st.company_id = b.company_id
+            ) task), '[]'::json) AS tasks
         FROM saved_brief b
         LEFT JOIN department d ON d.id = b.department_id AND d.company_id = b.company_id
         JOIN company c ON c.id = b.company_id
@@ -187,7 +191,7 @@ export const departmentReportCandidates = `
         SELECT * FROM transfers
     `;
 export const departmentCarryoverTasks = `
-    SELECT t.id, t.text, t.task_type
+    SELECT t.id, t.text, t.task_type, t.user_id
     FROM saved_task t JOIN saved_brief b ON b.id = t.saved_brief_id AND b.company_id = t.company_id
     WHERE b.company_id = $2 AND b.department_id = $3 AND b.date = (
         SELECT max(date) FROM saved_brief WHERE company_id = $2 AND department_id = $3 AND date < $4
@@ -214,8 +218,8 @@ export async function ensureDepartmentBrief(client: any, company_id: string, dep
     `, [company_id, department_id, date]);
     const id = created.rows[0].id;
     await client.query(`
-        INSERT INTO saved_task (text, checked, task_type, saved_brief_id, roll_to_next_brief, company_id)
-        SELECT t.text, false, t.task_type, $1, true, $2
+        INSERT INTO saved_task (text, checked, task_type, saved_brief_id, roll_to_next_brief, company_id, user_id)
+        SELECT t.text, false, t.task_type, $1, true, $2, t.user_id
         FROM (${departmentCarryoverTasks}) t
     `, [id, company_id, department_id, date]);
     await syncDepartmentReports(client, company_id, null, id);
