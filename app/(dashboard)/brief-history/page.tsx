@@ -133,7 +133,7 @@ export default function BriefHistory() {
                     <option value="">{t("all_departments")}</option>
                     {departments.map((d: Department) => (<option key={d.id} value={d.id}>{d.name}</option>))}
                   </select>
-                  <select value={selectedLead} onChange={(e) => setSelectedLead(e.target.value)}>
+                  <select className="rr-private" value={selectedLead} onChange={(e) => setSelectedLead(e.target.value)}>
                     <option value="">{t("all_leads")}</option>
                     {leads.map((l: User) => (<option key={l.id} value={l.id}>{l.name}</option>))}
                   </select>
@@ -164,7 +164,7 @@ export default function BriefHistory() {
                           <div>
                             {t('created_by')}
                             <div className="flex gap-1">{user && <UserCircle user_name={user.name} size={20} />}
-                            {user ? user.name : 'user'}</div> ({t('department')} {brief.department_name}) {t('at')} {format(new Date(finding.created_at), 'dd-MM-yyyy hh:mm aa')}:
+                            <span className="rr-mask">{user ? user.name : 'user'}</span></div> ({t('department')} {brief.department_name}) {t('at')} {format(new Date(finding.created_at), 'dd-MM-yyyy hh:mm aa')}:
                           </div>
                           <div><b>{finding.description}</b></div>
                         </div>
@@ -213,7 +213,7 @@ export default function BriefHistory() {
                     <option value="">{t("all_departments")}</option>
                     {departments.map((d: Department) => (<option key={d.id} value={d.id}>{d.name}</option>))}
                   </select>
-                  <select value={selectedLead} name="leads" id="leads" onChange={(e) => setSelectedLead(e.target.value)}>
+                  <select className="rr-private" value={selectedLead} name="leads" id="leads" onChange={(e) => setSelectedLead(e.target.value)}>
                     <option value="">{t("all_leads")}</option>
                     {leads.map((l: User) => (<option key={l.id} value={l.id}>{l.name}</option>))}
                   </select>
@@ -280,7 +280,7 @@ export default function BriefHistory() {
                               b.duties.map(d => (
                                 <div key={d.user_id} className="duty-employee-item">
                                   <UserCircle user_name={d.name} size={25} />
-                                  <div>{d.name}{d.handed_to ? ` → ${d.handed_to}` : ''}</div>
+                                  <div className="rr-mask">{d.name}{d.handed_to ? ` → ${d.handed_to}` : ''}</div>
                                 </div>
                               ))
                             ) : b.is_department_journal ? '-' : (
@@ -288,13 +288,13 @@ export default function BriefHistory() {
                                 {b.lead_id !== b.original_lead_id && (
                                   <div>
                                     <UserCircle user_name={leads.find((el: User) => el.id === b.original_lead_id)?.['name'] || 's'} size={25} />
-                                    <div>{leads.find((el: User) => el.id === b.original_lead_id)?.['name'] || 's'}</div>
+                                    <div className="rr-mask">{leads.find((el: User) => el.id === b.original_lead_id)?.['name'] || 's'}</div>
                                   </div>
                                 )}
                                 {b.lead_id !== b.original_lead_id && (<div>{'🢃'}</div>)}
                                 <div>
                                   <UserCircle user_name={leads.find((el: User) => el.id === b.lead_id)?.['name'] || b.lead_name || 's'} size={25} />
-                                  <div>{leads.find((el: User) => el.id === b.lead_id)?.['name'] || b.lead_name || 's'}</div>
+                                  <div className="rr-mask">{leads.find((el: User) => el.id === b.lead_id)?.['name'] || b.lead_name || 's'}</div>
                                 </div>
                               </>
                             )}

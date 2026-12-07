@@ -40,7 +40,7 @@ const NAV_ITEMS: Array<{
     {
         id: "webvisor",
         label: "Webvisor",
-        subtitle: "Low-load rrweb session recordings stored on remote InvenAsset MySQL DB",
+        subtitle: "Session recordings & collector settings",
         iconDefault: "/admin/visor_0.svg",
         iconActive: "/admin/visor_1.svg",
     },

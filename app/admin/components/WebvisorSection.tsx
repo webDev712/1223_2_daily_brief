@@ -5,25 +5,15 @@ import { toast } from "sonner";
 import { isSafeNavigationHref } from "@/lib/platformHtml";
 
 interface RemoteSessionRow {
-    id: number;
     session_id: string;
-    company_id: string;
-    company_name: string;
-    user_id: string;
-    user_name: string;
+    workspace: number;
     uniqid: string;
     url: string;
     started_at: number;
     duration: number;
-    events_count: number;
     mobile: number;
     platform: string;
     browser: string;
-    country: string;
-    country_code: string;
-    region: string;
-    city: string;
-    flag: string;
     archive: number;
     visits: number;
 }
@@ -113,12 +103,8 @@ export default function WebvisorSection() {
     const [collectorUrl, setCollectorUrl] = useState("");
     const [adminSecret, setAdminSecret] = useState("");
     const [maskedAdminSecret, setMaskedAdminSecret] = useState("");
-    const [sampleRate, setSampleRate] = useState(100);
-    const [flushMs, setFlushMs] = useState(10000);
-    const [retentionDays, setRetentionDays] = useState(14);
     const [savingSettings, setSavingSettings] = useState(false);
     const [testingRemote, setTestingRemote] = useState(false);
-    const [cleaningUp, setCleaningUp] = useState(false);
     const [pingInfo, setPingInfo] = useState<string | null>(null);
 
     const [sessions, setSessions] = useState<RemoteSessionRow[]>([]);
@@ -126,10 +112,9 @@ export default function WebvisorSection() {
     const [stats, setStats] = useState<WebvisorStats | null>(null);
     const [page, setPage] = useState(1);
     const [search, setSearch] = useState("");
-    const [filterCid, setFilterCid] = useState("");
-    const [filterUid, setFilterUid] = useState("");
     const [filterVid, setFilterVid] = useState("");
     const [loadingSessions, setLoadingSessions] = useState(false);
+    const [deletingSession, setDeletingSession] = useState("");
     const [remoteError, setRemoteError] = useState<string | null>(null);
 
     const [playingSession, setPlayingSession] = useState<RemoteSessionRow | null>(null);
@@ -146,9 +131,6 @@ export default function WebvisorSection() {
             setEnabled(Boolean(d.enabled));
             setCollectorUrl(d.collectorUrl || "");
             setMaskedAdminSecret(d.maskedAdminSecret || "");
-            setSampleRate(Number(d.sampleRate ?? 100));
-            setFlushMs(Number(d.flushMs ?? 10000));
-            setRetentionDays(Number(d.retentionDays ?? 14));
         } catch {
             toast.error("Failed to load Webvisor config");
         }
@@ -164,8 +146,6 @@ export default function WebvisorSection() {
                 inpage: "20",
             });
             if (search.trim()) qs.set("search", search.trim());
-            if (filterCid) qs.set("cid", filterCid);
-            if (filterUid) qs.set("uid", filterUid);
             if (filterVid) qs.set("vid", filterVid);
 
             const res = await fetch(`/api/admin/webvisor?${qs.toString()}`);
@@ -184,7 +164,7 @@ export default function WebvisorSection() {
         } finally {
             setLoadingSessions(false);
         }
-    }, [search, filterCid, filterUid, filterVid]);
+    }, [search, filterVid]);
 
     useEffect(() => {
         loadSettings().then(() => {
@@ -202,9 +182,6 @@ export default function WebvisorSection() {
                     enabled,
                     collectorUrl,
                     adminSecret: adminSecret.trim() || undefined,
-                    sampleRate,
-                    flushMs,
-                    retentionDays,
                 }),
             });
             const payload = await res.json();
@@ -259,30 +236,8 @@ export default function WebvisorSection() {
         crypto.getRandomValues(bytes);
         const token = "wv_" + Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
         setAdminSecret(token);
-        navigator.clipboard?.writeText(`'admin_api_secret' => '${token}',`).catch(() => {});
-        toast.success("Secret generated and PHP config line copied");
-    };
-
-    const handleCleanup = async () => {
-        setCleaningUp(true);
-        try {
-            const res = await fetch("/api/admin/webvisor", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ action: "cleanup", days: retentionDays }),
-            });
-            const payload = await res.json();
-            if (!res.ok) {
-                toast.error(payload.error || "Cleanup failed");
-                return;
-            }
-            toast.success(`Purged ${payload.deletedBatches || 0} expired batches`);
-            loadSessions(page);
-        } catch {
-            toast.error("Error running remote cleanup");
-        } finally {
-            setCleaningUp(false);
-        }
+        navigator.clipboard?.writeText(token).catch(() => {});
+        toast.success("Secret key generated and copied");
     };
 
     const closePlayer = () => {
@@ -294,6 +249,26 @@ export default function WebvisorSection() {
         }
         setPlayingSession(null);
         setPlayerError(null);
+    };
+
+    const deleteSession = async (session: RemoteSessionRow) => {
+        if (!window.confirm("Permanently delete this recording?")) return;
+        setDeletingSession(session.session_id);
+        try {
+            const query = new URLSearchParams({ session_id: session.session_id });
+            const res = await fetch(`/api/admin/webvisor?${query}`, { method: "DELETE" });
+            const data = await res.json();
+            if (!res.ok || data.ok !== true) {
+                toast.error(data.error || "Could not delete recording");
+                return;
+            }
+            toast.success("Recording deleted");
+            await loadSessions(sessions.length === 1 && page > 1 ? page - 1 : page);
+        } catch {
+            toast.error("Could not delete recording");
+        } finally {
+            setDeletingSession("");
+        }
     };
 
     const openPlayer = async (session: RemoteSessionRow) => {
@@ -376,12 +351,12 @@ export default function WebvisorSection() {
                         className={`pa-seg-btn ${subTab === "setup" ? "is-active" : ""}`}
                         onClick={() => setSubTab("setup")}
                     >
-                        Remote DB & Collector Setup
+                        Settings
                     </button>
                 </div>
 
                 <span className={`pa-badge ${enabled ? "is-success" : "is-neutral"}`}>
-                    {enabled ? `Recording Active (${sampleRate}%)` : "Recording Disabled"}
+                    {enabled ? "Recording Active" : "Recording Disabled"}
                 </span>
             </div>
 
@@ -396,9 +371,6 @@ export default function WebvisorSection() {
                             <div className="pa-kpi-value-row">
                                 <span className="pa-kpi-value">{stats?.totalSessions ?? 0}</span>
                             </div>
-                            <div className="pa-kpi-foot">
-                                <span>Remote MySQL storage</span>
-                            </div>
                         </div>
 
                         <div className="pa-kpi-card">
@@ -408,9 +380,6 @@ export default function WebvisorSection() {
                             </div>
                             <div className="pa-kpi-value-row">
                                 <span className="pa-kpi-value">{stats?.companiesCount ?? 0}</span>
-                            </div>
-                            <div className="pa-kpi-foot">
-                                <span>Active workspaces + public visits</span>
                             </div>
                         </div>
 
@@ -422,22 +391,16 @@ export default function WebvisorSection() {
                             <div className="pa-kpi-value-row">
                                 <span className="pa-kpi-value">{formatDuration(stats?.avgDuration ?? 0)}</span>
                             </div>
-                            <div className="pa-kpi-foot">
-                                <span>Sampling: 80ms mouse / 10s batch</span>
-                            </div>
                         </div>
 
                         <div className="pa-kpi-card">
                             <div className="pa-kpi-top">
                                 <img src="/document.svg" alt="" width={34} height={34} />
-                                <span className="pa-kpi-label">Remote DB Size</span>
+                                <span className="pa-kpi-label">Storage Size</span>
                             </div>
                             <div className="pa-kpi-value-row">
                                 <span className="pa-kpi-value">{stats?.storageMb ?? 0}</span>
                                 <span className="pa-kpi-unit">MB</span>
-                            </div>
-                            <div className="pa-kpi-foot">
-                                <span>Gzipped + rrweb packed</span>
                             </div>
                         </div>
                     </div>
@@ -445,7 +408,7 @@ export default function WebvisorSection() {
                     {remoteError && (
                         <div className="pa-banner is-warning">
                             <div>
-                                <p className="pa-banner-title">Remote InvenAsset collector not connected</p>
+                                <p className="pa-banner-title">Collector not connected</p>
                                 <p className="pa-banner-desc">{remoteError}</p>
                             </div>
                             <button
@@ -453,7 +416,7 @@ export default function WebvisorSection() {
                                 className="pa-btn pa-btn-primary pa-btn-sm"
                                 onClick={() => setSubTab("setup")}
                             >
-                                Configure Remote DB
+                                Configure
                             </button>
                         </div>
                     )}
@@ -463,19 +426,15 @@ export default function WebvisorSection() {
                             <div>
                                 <h2 className="pa-card-title">Session Recordings</h2>
                                 <p className="pa-card-sub">
-                                    Total matching: {total} · Zero Vercel DB writes
+                                    Total matching: {total}
                                 </p>
                             </div>
                             <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-                                {(filterCid || filterUid || filterVid) && (
+                                {filterVid && (
                                     <button
                                         type="button"
                                         className="pa-btn pa-btn-soft pa-btn-sm"
-                                        onClick={() => {
-                                            setFilterCid("");
-                                            setFilterUid("");
-                                            setFilterVid("");
-                                        }}
+                                        onClick={() => setFilterVid("")}
                                     >
                                         Clear filter
                                     </button>
@@ -484,7 +443,7 @@ export default function WebvisorSection() {
                                     type="text"
                                     className="pa-input"
                                     style={{ width: 220, height: 34 }}
-                                    placeholder="Search user, company, URL..."
+                                    placeholder="Search by URL..."
                                     value={search}
                                     onChange={(e) => setSearch(e.target.value)}
                                 />
@@ -504,13 +463,13 @@ export default function WebvisorSection() {
                                 <thead>
                                     <tr>
                                         <th>Play</th>
-                                        <th>User / Company</th>
+                                        <th>Visitor</th>
                                         <th>Page</th>
                                         <th>Device</th>
                                         <th>Started</th>
                                         <th>Duration</th>
                                         <th>Visits</th>
-                                        <th>Location</th>
+                                        <th>Delete</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -527,48 +486,16 @@ export default function WebvisorSection() {
                                                     <button
                                                         type="button"
                                                         className="pa-icon-btn"
-                                                        title={s.archive === 1 ? "Archived (batches deleted)" : "Play session"}
-                                                        style={{ opacity: s.archive === 1 ? 0.4 : 1 }}
+                                                        title={!s.session_id.startsWith("masked-") ? "Recorded before privacy masking" : s.archive === 1 ? "Archived (batches deleted)" : "Play session"}
+                                                        disabled={s.archive === 1 || !s.session_id.startsWith("masked-")}
+                                                        style={{ opacity: s.archive === 1 || !s.session_id.startsWith("masked-") ? 0.4 : 1 }}
                                                         onClick={() => openPlayer(s)}
                                                     >
                                                         <img src="/admin/play.svg" alt="Play" width={15} height={15} />
                                                     </button>
                                                 </td>
                                                 <td>
-                                                    <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-                                                        <button
-                                                            type="button"
-                                                            style={{
-                                                                background: "none",
-                                                                border: "none",
-                                                                padding: 0,
-                                                                textAlign: "left",
-                                                                fontWeight: 600,
-                                                                color: "#101828",
-                                                                cursor: s.user_id ? "pointer" : "default",
-                                                            }}
-                                                            onClick={() => s.user_id && setFilterUid(s.user_id)}
-                                                        >
-                                                            {s.user_name || "Guest visitor"}
-                                                        </button>
-                                                        {s.company_id && (
-                                                            <button
-                                                                type="button"
-                                                                style={{
-                                                                    background: "none",
-                                                                    border: "none",
-                                                                    padding: 0,
-                                                                    textAlign: "left",
-                                                                    fontSize: 12,
-                                                                    color: "#4361EE",
-                                                                    cursor: "pointer",
-                                                                }}
-                                                                onClick={() => setFilterCid(s.company_id)}
-                                                            >
-                                                                {s.company_name || s.company_id}
-                                                            </button>
-                                                        )}
-                                                    </div>
+                                                    {s.workspace ? "Workspace visitor" : "Guest visitor"}
                                                 </td>
                                                 <td style={{ fontSize: 12, maxWidth: 220, wordBreak: "break-all" }}>
                                                     {isSafeNavigationHref(s.url) ? (
@@ -599,8 +526,19 @@ export default function WebvisorSection() {
                                                         {s.visits || 1}
                                                     </button>
                                                 </td>
-                                                <td style={{ fontSize: 12, color: "#667085" }}>
-                                                    {[s.flag, s.country, s.city].filter(Boolean).join(" ") || "—"}
+                                                <td>
+                                                    <button
+                                                        type="button"
+                                                        className="pa-icon-btn"
+                                                        title="Delete recording"
+                                                        aria-label="Delete recording"
+                                                        disabled={Boolean(deletingSession)}
+                                                        onClick={() => deleteSession(s)}
+                                                    >
+                                                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" aria-hidden="true">
+                                                            <path d="M3 6h18M9 6V4h6v2m4 0-1 14H6L5 6m5 4v6m4-6v6" />
+                                                        </svg>
+                                                    </button>
                                                 </td>
                                             </tr>
                                         ))
@@ -637,170 +575,84 @@ export default function WebvisorSection() {
                     </div>
                 </>
             ) : (
-                <div className="pa-split-60-40">
-                    <div className="pa-card" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-                        <div>
-                            <h2 className="pa-card-title">Remote InvenAsset Webvisor Settings</h2>
-                            <p className="pa-card-sub">
-                                Browser batches go directly to your InvenAsset PHP receiver and isolated MySQL database.
-                            </p>
-                        </div>
+                <div className="pa-card" style={{ display: "flex", flexDirection: "column", gap: 14, maxWidth: 640 }}>
+                    <h2 className="pa-card-title">Webvisor Settings</h2>
 
-                        <label className="pa-switch-row" style={{ cursor: "pointer" }}>
-                            <div>
-                                <div style={{ fontSize: 13, fontWeight: 600 }}>Enable Session Recording</div>
-                                <div style={{ fontSize: 12, color: "#667085" }}>
-                                    Records public & company pages automatically (never records /admin)
-                                </div>
-                            </div>
-                            <input
-                                type="checkbox"
-                                checked={enabled}
-                                onChange={(e) => setEnabled(e.target.checked)}
-                            />
-                        </label>
+                    <label className="pa-switch-row" style={{ cursor: "pointer" }}>
+                        <div style={{ fontSize: 13, fontWeight: 600 }}>Enable Session Recording</div>
+                        <input
+                            type="checkbox"
+                            checked={enabled}
+                            onChange={(e) => setEnabled(e.target.checked)}
+                        />
+                    </label>
 
-                        <div className="pa-field">
-                            <label className="pa-field-label">Remote Collector URL (on InvenAsset server)</label>
-                            <input
-                                type="url"
-                                className="pa-input"
-                                placeholder="https://invenasset.com/api/db_webvisor.php"
-                                value={collectorUrl}
-                                onChange={(e) => setCollectorUrl(e.target.value)}
-                            />
-                        </div>
-
-                        <div className="pa-field">
-                            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-                                <label className="pa-field-label" style={{ margin: 0 }}>
-                                    Webvisor Secret Key (only 1 key needed)
-                                </label>
-                                <button
-                                    type="button"
-                                    className="pa-btn pa-btn-outline pa-btn-sm"
-                                    onClick={handleGenerateSecret}
-                                >
-                                    Generate & Copy PHP Line
-                                </button>
-                            </div>
-                            <input
-                                type="password"
-                                className="pa-input"
-                                placeholder={maskedAdminSecret || "wv_..."}
-                                value={adminSecret}
-                                onChange={(e) => setAdminSecret(e.target.value)}
-                                autoComplete="new-password"
-                            />
-                            <span className="pa-field-hint">
-                                {adminSecret.trim()
-                                    ? `Paste into db_webvisor.php: 'admin_api_secret' => '${adminSecret.trim()}',`
-                                    : maskedAdminSecret
-                                    ? `Saved key: ${maskedAdminSecret}`
-                                    : "Click Generate, paste that line into db_webvisor.php, then click Save"}
-                            </span>
-                        </div>
-
-                        <div className="pa-grid-3">
-                            <div className="pa-field">
-                                <label className="pa-field-label">Sample Rate (%)</label>
-                                <input
-                                    type="number"
-                                    min={1}
-                                    max={100}
-                                    className="pa-input"
-                                    value={sampleRate}
-                                    onChange={(e) => setSampleRate(Number(e.target.value))}
-                                />
-                            </div>
-                            <div className="pa-field">
-                                <label className="pa-field-label">Batch Interval (ms)</label>
-                                <input
-                                    type="number"
-                                    min={5000}
-                                    max={60000}
-                                    step={1000}
-                                    className="pa-input"
-                                    value={flushMs}
-                                    onChange={(e) => setFlushMs(Number(e.target.value))}
-                                />
-                            </div>
-                            <div className="pa-field">
-                                <label className="pa-field-label">Retention (days)</label>
-                                <input
-                                    type="number"
-                                    min={1}
-                                    max={365}
-                                    className="pa-input"
-                                    value={retentionDays}
-                                    onChange={(e) => setRetentionDays(Number(e.target.value))}
-                                />
-                            </div>
-                        </div>
-
-                        {pingInfo && (
-                            <div className="pa-banner is-info">
-                                <p className="pa-banner-desc" style={{ margin: 0, color: "#101828" }}>
-                                    {pingInfo}
-                                </p>
-                            </div>
-                        )}
-
-                        <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-                            <button
-                                type="button"
-                                className="pa-btn pa-btn-primary"
-                                onClick={handleSaveSettings}
-                                disabled={savingSettings}
-                            >
-                                {savingSettings ? "Saving..." : "Save Webvisor Settings"}
-                            </button>
-                            <button
-                                type="button"
-                                className="pa-btn pa-btn-outline"
-                                onClick={handleTestRemote}
-                                disabled={testingRemote}
-                            >
-                                {testingRemote ? "Testing..." : "Test Remote Connection"}
-                            </button>
-                            <button
-                                type="button"
-                                className="pa-btn pa-btn-danger-soft"
-                                onClick={handleCleanup}
-                                disabled={cleaningUp}
-                            >
-                                {cleaningUp ? "Cleaning..." : "Purge Expired Batches"}
-                            </button>
-                        </div>
+                    <div className="pa-field">
+                        <label className="pa-field-label">Collector URL</label>
+                        <input
+                            type="url"
+                            className="pa-input"
+                            placeholder="https://example.com/collector.php"
+                            value={collectorUrl}
+                            onChange={(e) => setCollectorUrl(e.target.value)}
+                        />
                     </div>
 
-                    <div className="pa-card" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-                        <h2 className="pa-card-title">InvenAsset Receiver Files</h2>
-                        <p className="pa-card-sub">
-                            Upload these 2 files from your repository onto your InvenAsset server:
-                        </p>
-                        <div className="pa-scope-item">
-                            <div>
-                                <div style={{ fontSize: 13, fontWeight: 600 }}>sys/remote_webvisor/schema.sql</div>
-                                <div style={{ fontSize: 11, color: "#667085" }}>Creates tables inside your c0dailybrief_rr DB</div>
-                            </div>
-                            <span className="pa-badge is-brand">MySQL</span>
+                    <div className="pa-field">
+                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+                            <label className="pa-field-label" style={{ margin: 0 }}>
+                                Secret Key
+                            </label>
+                            <button
+                                type="button"
+                                className="pa-btn pa-btn-outline pa-btn-sm"
+                                onClick={handleGenerateSecret}
+                            >
+                                Generate
+                            </button>
                         </div>
-                        <div className="pa-scope-item">
-                            <div>
-                                <div style={{ fontSize: 13, fontWeight: 600 }}>sys/remote_webvisor/db_webvisor.php</div>
-                                <div style={{ fontSize: 11, color: "#667085" }}>Gzip ingest + CORS + admin read API + retention</div>
-                            </div>
-                            <span className="pa-badge is-success">PHP</span>
-                        </div>
+                        <input
+                            type="password"
+                            className="pa-input"
+                            placeholder={maskedAdminSecret || "wv_..."}
+                            value={adminSecret}
+                            onChange={(e) => setAdminSecret(e.target.value)}
+                            autoComplete="new-password"
+                        />
+                        {(adminSecret.trim() || maskedAdminSecret) && (
+                            <span className="pa-field-hint">
+                                {adminSecret.trim()
+                                    ? `New key: ${adminSecret.trim()}`
+                                    : `Saved: ${maskedAdminSecret}`}
+                            </span>
+                        )}
+                    </div>
+
+                    {pingInfo && (
                         <div className="pa-banner is-info">
-                            <div>
-                                <p className="pa-banner-title">Why load stays minimal</p>
-                                <p className="pa-banner-desc">
-                                    Uses rrweb.pack compression, 80ms mouse sampling, slimDOM snapshot pruning, 10s batch flush with sendBeacon, and gzip LONGBLOB storage on InvenAsset — keeping Vercel and Neon PostgreSQL untouched.
-                                </p>
-                            </div>
+                            <p className="pa-banner-desc" style={{ margin: 0, color: "#101828" }}>
+                                {pingInfo}
+                            </p>
                         </div>
+                    )}
+
+                    <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+                        <button
+                            type="button"
+                            className="pa-btn pa-btn-primary"
+                            onClick={handleSaveSettings}
+                            disabled={savingSettings}
+                        >
+                            {savingSettings ? "Saving..." : "Save"}
+                        </button>
+                        <button
+                            type="button"
+                            className="pa-btn pa-btn-outline"
+                            onClick={handleTestRemote}
+                            disabled={testingRemote}
+                        >
+                            {testingRemote ? "Testing..." : "Test Connection"}
+                        </button>
                     </div>
                 </div>
             )}
@@ -815,10 +667,10 @@ export default function WebvisorSection() {
                         <div className="pa-modal-head">
                             <div>
                                 <h3 className="pa-card-title">
-                                    Session Replay · {playingSession.user_name || "Guest"}
+                                    Session Replay
                                 </h3>
                                 <p className="pa-card-sub">
-                                    {playingSession.company_name || "Public"} · {playingSession.url} · {formatDuration(playingSession.duration)}
+                                    {playingSession.url} · {formatDuration(playingSession.duration)}
                                 </p>
                             </div>
                             <button

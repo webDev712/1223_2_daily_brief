@@ -25,14 +25,9 @@ export default function DashboardClient({
   const pathname = usePathname();
 
   useEffect(() => {
-    if (typeof window !== "undefined" && user) {
-      (window as any).__DB_VISOR_CTX__ = {
-        userId: user.id || "",
-        userName: user.name || "",
-        companyId: user.company_id || "",
-      };
-    }
-  }, [user]);
+    window.__DB_VISOR_CTX__ = { companyId: user.company_id };
+    return () => { delete window.__DB_VISOR_CTX__; };
+  }, [user.company_id]);
 
   const isOwner = Boolean(user?.id && user?.main_admin_id && user.id === user.main_admin_id);
   const blocked =

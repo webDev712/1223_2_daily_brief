@@ -424,6 +424,7 @@ export default function DailyBrief() {
   const [departments, setDepartments] = useState<Department[]>([])
   const [company, setCompany] = useState<Company>();
   const translation = useTranslations('DailyBrief');
+  const privateName = (name: React.ReactNode) => <span className="rr-mask">{name}</span>;
   const getReportDeadlineProps = (r: Report, briefDate: string, baseClass: string) => {
     if (r.transfer_at) return { className: baseClass };
     const delayMinutes = getDeadlineDelayMinutes(
@@ -1020,7 +1021,7 @@ export default function DailyBrief() {
                                     </div>
                                     <div>
                                       <span>{translation('finding_responsible')}{invenassetOptions.assignees.find(a => String(a.id) === invenassetAssignee)?.matched ? ` · ✓ ${translation('invenasset_matched_user')}` : ''}</span>
-                                      <select disabled={(!manager && noAccessEdit(findingBrief)) || readOnly(findingBrief)} value={invenassetAssignee} onChange={e => setInvenassetAssignee(e.target.value)}>
+                                      <select className="rr-private" disabled={(!manager && noAccessEdit(findingBrief)) || readOnly(findingBrief)} value={invenassetAssignee} onChange={e => setInvenassetAssignee(e.target.value)}>
                                         <option value="">{translation('dont_assign')}</option>
                                         {invenassetOptions.assignees.map(a => <option key={a.id} value={a.id}>{a.matched ? `✓ ${a.name}` : a.name}</option>)}
                                       </select>
@@ -1029,7 +1030,7 @@ export default function DailyBrief() {
                                 </>}
                                 {!isInvenassetEquipment && !isInvenassetSupply && <div>
                                   <span>{translation('finding_responsible')}</span>
-                                  <select disabled={(!manager && noAccessEdit(findingBrief)) || readOnly(findingBrief)} id={`new_f_assignee_${findingBrief.id}`} defaultValue={user?.id}>
+                                  <select className="rr-private" disabled={(!manager && noAccessEdit(findingBrief)) || readOnly(findingBrief)} id={`new_f_assignee_${findingBrief.id}`} defaultValue={user?.id}>
                                     <option value="">{translation('dont_assign')}</option>
                                     <optgroup label={translation('department_employees')}>
                                       {leads.filter(u => !u.archived && u.department_id === findingBrief.department_id).map(u => (
@@ -1210,7 +1211,7 @@ export default function DailyBrief() {
                             <div>
                               <h1>{translation('call_out_report')} "{reportToCallout?.name}"?</h1>
                               <p>{translation('assign_another')}</p>
-                              <select className='input' style={{width: '50%', margin: '0 auto'}} id='new_holder_id'>
+                              <select className='input rr-private' style={{width: '50%', margin: '0 auto'}} id='new_holder_id'>
                                 <option value="NULL">{translation('dont_assign')}</option>
                                 {[true, false].map(local => (
                                   <optgroup key={String(local)} label={translation(local ? 'department_employees' : 'other_employees')}>
@@ -1317,8 +1318,8 @@ export default function DailyBrief() {
                               if (d.name.split(" ")[1]) AB_name += d.name.split(" ")[1][0];
                             }catch{}
                             return <div style={{display: 'flex', gap: 10, height: 25, marginBottom: i < duties.length - 1 ? 10 : 0}} key={d.user_id}>
-                              <div className='user' style={{ backgroundColor: getColorsFromName(d.name).medium }}><div>{AB_name}</div></div>
-                              <div>{d.name} - {b.department_name}</div>
+                              <div className='user' style={{ backgroundColor: getColorsFromName(d.name).medium }}><div className="rr-mask">{AB_name}</div></div>
+                              <div>{privateName(d.name)} - {b.department_name}</div>
                             </div>;
                           })}
                         </div>
@@ -1328,8 +1329,8 @@ export default function DailyBrief() {
                             const reports = b.reports.filter(r => r.holder_id === d.user_id);
                             const pending = b.handoffs.find(h => h.from_user_id === d.user_id);
                             return <div key={d.user_id} style={{height: 25, marginBottom: i < duties.length - 1 ? 10 : 0, whiteSpace: 'nowrap'}}>
-                              {d.ended_at ? translation('duty_transferred', {name: d.handed_to ?? ''})
-                                : pending ? translation('duty_awaiting', {name: pending.to_name})
+                              {d.ended_at ? translation.rich('duty_transferred', {name: d.handed_to ?? '', privateName})
+                                : pending ? translation.rich('duty_awaiting', {name: pending.to_name, privateName})
                                 : !reports.length ? translation('duty_pending')
                                 : reports.every(r => r.checked || r.transfer_at) ? translation('duty_completed') : translation('duty_in_progress')}
                             </div>;
@@ -1401,7 +1402,7 @@ export default function DailyBrief() {
                                   </div>
                                   <div>
                                     <span>{translation('driver')}</span>
-                                    <select value={driver_id} disabled className="d">
+                                    <select value={driver_id} disabled className="d rr-private">
                                       {driver_id && !drivers.some(d => d.user_id === driver_id) && <option value={driver_id} hidden>{driver_name}</option>}
                                       {drivers.map(d => <option key={d.user_id} value={d.user_id}>{d.name}</option>)}
                                     </select>
@@ -1438,7 +1439,7 @@ export default function DailyBrief() {
                                 </div>
                                 <div>
                                   <span>{translation('driver')}</span>
-                                  <select id={`${b.id}_driver`} defaultValue={drivers.some(d => d.user_id === user.id) ? user.id : drivers.length === 1 ? drivers[0].user_id : ''}>
+                                  <select className="rr-private" id={`${b.id}_driver`} defaultValue={drivers.some(d => d.user_id === user.id) ? user.id : drivers.length === 1 ? drivers[0].user_id : ''}>
                                     <option value="" disabled>{translation('select_driver')}</option>
                                     {drivers.map(d => <option key={d.user_id} value={d.user_id}>{d.name}</option>)}
                                   </select>
@@ -1489,8 +1490,8 @@ export default function DailyBrief() {
                         const closedHandoffBanner = !readOnly(b) && b.closed_handoff && !duties.some(d => d.user_id === user.id && !d.ended_at) ? (
                           <div style={{margin: '0 20px 16px', padding: '12px 16px', borderRadius: 8, backgroundColor: '#FEF3C7', border: '1px solid #F59E0B', color: '#92400E', fontSize: 14, fontWeight: 500}}>
                             {b.closed_handoff.transferred_by
-                              ? translation('shift_closed_by_manager', {by: b.closed_handoff.transferred_by, to: b.closed_handoff.to_name})
-                              : translation('shift_closed_handoff', {to: b.closed_handoff.to_name})}
+                              ? translation.rich('shift_closed_by_manager', {by: b.closed_handoff.transferred_by, to: b.closed_handoff.to_name, privateName})
+                              : translation.rich('shift_closed_handoff', {to: b.closed_handoff.to_name, privateName})}
                           </div>
                         ) : null;
                         if (myHandoffs.length > 0) {
@@ -1505,7 +1506,7 @@ export default function DailyBrief() {
                                   return (
                                     <div key={h.id} style={{display: 'flex', flexDirection: 'column', gap: 10}}>
                                       <div style={{fontSize: 14, fontWeight: 500, color: '#101828'}}>
-                                        {translation('handoff_review', {name: h.from_name, done: senderDone, taken: senderReports.length})}
+                                        {translation.rich('handoff_review', {name: h.from_name, done: senderDone, taken: senderReports.length, privateName})}
                                       </div>
                                       {h.reason && <div style={{fontSize: 13, color: '#667085'}}><strong>{translation('reason')}: </strong>{h.reason}</div>}
                                       {h.notes && <div style={{fontSize: 13, color: '#667085', whiteSpace: 'pre-wrap'}}><strong>{translation('notes')}: </strong>{h.notes}</div>}
@@ -1543,7 +1544,7 @@ export default function DailyBrief() {
                     <div className='reports'>
                       <div className='flex'>{translation('reports_of_department')} "{b.department_name}": <span>{b.reports.filter((r: Report) => (r.checked || r.transfer_at) && (filters.user_id === '' || filters.user_id === r.holder_id)).length} of {b.reports.filter((r: Report) => filters.user_id === '' || filters.user_id === r.holder_id).length} {translation('reviewed')} ({translation('yours')} {b.reports.filter((r: Report) => r.holder_id === user.id && (r.checked || r.transfer_at)).length} / {b.reports.filter((r: Report) => r.holder_id === user.id).length})</span>
                       <div className='flex ms-auto gap-2 fs-8'>
-                        <select className='input' value={filters.user_id} onChange={(e) => {setFilters(prev => {return {...prev, user_id: e.target.value}})}}>
+                        <select className='input rr-private' value={filters.user_id} onChange={(e) => {setFilters(prev => {return {...prev, user_id: e.target.value}})}}>
                           <option value="">All Employees</option>
                           {leads.sort((a: User, b: User) => a.name.localeCompare(b.name)).filter((a: User) => a.department_id === b.department_id || b.reports.find((report_local: Report) => report_local.holder_id === a.id)).map((user: User) => {
                             if (user.archived !== true)
@@ -1575,7 +1576,7 @@ export default function DailyBrief() {
                                 {r.check_before && (<div style={{ fontSize: 10, fontWeight: 600, lineHeight: 1.2 }}>{translation('check_before')}: {r.check_before}</div>)}
                               </div>
                               <div>{renderReportSource(r)}</div>
-                              <div>{translation('assignee')}: <div className=''>{leads.find((lead: User) => lead.id === r.holder_id)?.name ?? '-'}</div></div>
+                              <div>{translation('assignee')}: <div className='rr-mask'>{leads.find((lead: User) => lead.id === r.holder_id)?.name ?? '-'}</div></div>
                               <div style={{color: '#000000', fontSize: 14, fontFamily: 'inherit'}}>{getReportMetricLabel(r)}</div>
                               {renderReportActions(r, b)}
                               {renderReportStatus(r, b)}
@@ -1610,7 +1611,7 @@ export default function DailyBrief() {
                                 {r.check_before && (<div style={{ fontSize: 10, fontWeight: 600, lineHeight: 1.2 }}>{translation('check_before')}: {r.check_before}</div>)}
                               </div>
                               <div>{renderReportSource(r)}</div>
-                              <div>{translation('assignee')}: <div className='green' style={{display: 'flex', gap: '5px'}}><UserCircle user_name={leads.find((lead: User) => lead.id === r.holder_id)?.name || 'A'} size={15}></UserCircle><span>{leads.find((lead: User) => lead.id === r.holder_id)?.name} (You)</span></div></div>
+                              <div>{translation('assignee')}: <div className='green' style={{display: 'flex', gap: '5px'}}><UserCircle user_name={leads.find((lead: User) => lead.id === r.holder_id)?.name || 'A'} size={15}></UserCircle><span>{privateName(leads.find((lead: User) => lead.id === r.holder_id)?.name)} (You)</span></div></div>
                               <div style={{ display: 'flex', flexDirection: 'column', color: '#000000', fontSize: 14, fontFamily: 'inherit' }}>
                                 <div className="flex" style={{ gap: 5, marginBottom: 5 }}>
                                   {r.external_source === 'invenasset' || r.metric ? (<div style={{ margin: 'auto 0' }}>{getReportMetricLabel(r)}</div>) : 'No Metric'}
@@ -1817,7 +1818,7 @@ export default function DailyBrief() {
                                 {r.check_before && (<div style={{ fontSize: 10, fontWeight: 600, lineHeight: 1.2 }}>{translation('check_before')}: {r.check_before}</div>)}
                               </div>
                               <div>{renderReportSource(r)}</div>
-                              <div>{translation('assignee')}: <div className='' style={{display: 'flex', gap: '5px'}}><UserCircle user_name={leads.find((lead: User) => lead.id === r.holder_id)?.name || 'A'} size={15}></UserCircle><span>{leads.find((lead: User) => lead.id === r.holder_id)?.name}</span></div></div>
+                              <div>{translation('assignee')}: <div className='' style={{display: 'flex', gap: '5px'}}><UserCircle user_name={leads.find((lead: User) => lead.id === r.holder_id)?.name || 'A'} size={15}></UserCircle><span>{privateName(leads.find((lead: User) => lead.id === r.holder_id)?.name)}</span></div></div>
                               <div style={{ display: 'flex', flexDirection: 'column', color: '#000000', fontSize: 14, fontFamily: 'inherit' }}><div>{getReportMetricLabel(r)}</div>{r.checked && r.metric === 'Image' && r.text && isBlobLink(r.text) === true && 
                                   (<div style={{ position: 'relative' }}>
                                     {r.text && (
@@ -1910,7 +1911,7 @@ export default function DailyBrief() {
                                   )}
                                 </div>
                               </div>
-                              <div>{[userLabel, f.created_at && briefTime.format(new Date(f.created_at))].filter(Boolean).join(', ')}</div>
+                              <div>{userLabel && privateName(userLabel)}{userLabel && f.created_at && ', '}{f.created_at && briefTime.format(new Date(f.created_at))}</div>
                             </div>
                           );
                         }) : (<h3>{!showAddFinding ? translation('no_findings_yet') : ''}</h3>)}
@@ -2049,7 +2050,7 @@ export default function DailyBrief() {
                                     </div>
                                     <div>
                                       <span>{translation('finding_responsible')}{invenassetOptions.assignees.find(a => String(a.id) === invenassetAssignee)?.matched ? ` · ✓ ${translation('invenasset_matched_user')}` : ''}</span>
-                                      <select disabled={(!manager && noAccessEdit(b)) || readOnly(b)} value={invenassetAssignee} onChange={e => setInvenassetAssignee(e.target.value)}>
+                                      <select className="rr-private" disabled={(!manager && noAccessEdit(b)) || readOnly(b)} value={invenassetAssignee} onChange={e => setInvenassetAssignee(e.target.value)}>
                                         <option value="">{translation('dont_assign')}</option>
                                         {invenassetOptions.assignees.map(a => <option key={a.id} value={a.id}>{a.matched ? `✓ ${a.name}` : a.name}</option>)}
                                       </select>
@@ -2058,7 +2059,7 @@ export default function DailyBrief() {
                                 </>}
                                 {!isInvenassetEquipment && !isInvenassetSupply && <div>
                                   <span>{translation('finding_responsible')}</span>
-                                  <select disabled={(!manager && noAccessEdit(b)) || readOnly(b)} id={`new_f_assignee_${b.id}`} defaultValue={user.id}>
+                                  <select className="rr-private" disabled={(!manager && noAccessEdit(b)) || readOnly(b)} id={`new_f_assignee_${b.id}`} defaultValue={user.id}>
                                     <option value="">{translation('dont_assign')}</option>
                                     <optgroup label={translation('department_employees')}>
                                       {leads.filter(u => !u.archived && u.department_id === b.department_id).map(u => (
@@ -2256,7 +2257,7 @@ export default function DailyBrief() {
                                   <span>{translation('transfer_from')}</span>
                                   <select
                                     id={`handoff_from_${b.id}`}
-                                    className={noAccessHandoff(b) ? 'd' : ''}
+                                    className={noAccessHandoff(b) ? 'd rr-private' : 'rr-private'}
                                     disabled={noAccessHandoff(b)}
                                     value={currentFromId}
                                     onChange={(e) => setHandoffFrom(prev => ({...prev, [b.id]: e.target.value}))}
@@ -2290,7 +2291,7 @@ export default function DailyBrief() {
                                       <span>{translation('recipient')}</span>
                                       <select
                                         id={`handoff_to_${b.id}`}
-                                        className={noAccessHandoff(b) ? 'd' : ''}
+                                        className={noAccessHandoff(b) ? 'd rr-private' : 'rr-private'}
                                         disabled={noAccessHandoff(b)}
                                         value={currentToId}
                                         onChange={(e) => setHandoffTo(prev => ({...prev, [b.id]: e.target.value}))}

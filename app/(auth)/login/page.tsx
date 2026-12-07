@@ -104,7 +104,7 @@ useEffect(() => {
               </label>
               <label>
                 <span>Name</span>
-                <input type="text" value={name} onChange={(e) => setName(e.target.value)} />
+                <input className="rr-private" type="text" value={name} onChange={(e) => setName(e.target.value)} />
               </label>
             </div>
             <div className="flex">

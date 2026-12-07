@@ -109,7 +109,7 @@ export async function saveWebvisorSettings(
 }
 
 export async function callRemoteWebvisor(
-    action: "ping" | "list" | "events" | "cleanup",
+    action: "ping" | "list" | "events" | "cleanup" | "delete",
     params: Record<string, string | number | undefined> = {},
     overrides?: { collectorUrl?: string; adminSecret?: string }
 ): Promise<{ ok: boolean; status: number; data: any }> {
@@ -153,7 +153,7 @@ export async function callRemoteWebvisor(
     }
 
     const res = await fetch(url.toString(), {
-        method: "GET",
+        method: action === "delete" ? "DELETE" : "GET",
         headers: {
             "X-Webvisor-Secret": secret,
         },

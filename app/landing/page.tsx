@@ -317,7 +317,7 @@ export default function Landing () {
                         </label>
                         <label>
                         <span>Name</span>
-                        <input type="text" value={name} onChange={(e) => setName(e.target.value)} />
+                        <input className="rr-private" type="text" value={name} onChange={(e) => setName(e.target.value)} />
                         </label>
                     </div>
                     <div>
@@ -378,7 +378,7 @@ export default function Landing () {
                                                 <div className="checkout-owner-desc">
                                                     Owner access is registered for this Google account:
                                                 </div>
-                                                <div className="checkout-owner-email">
+                                                <div className="checkout-owner-email rr-mask">
                                                     {checkoutResult.ownerEmail}
                                                 </div>
                                             </>
