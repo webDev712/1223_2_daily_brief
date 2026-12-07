@@ -8,15 +8,19 @@ interface WebvisorConfig {
     collectorUrl: string;
     sampleRate: number;
     flushMs: number;
+    countryCode?: string | null;
+    visitor?: {
+        userId: string;
+        userName: string;
+        companyId: string;
+        companyName: string;
+    };
 }
 
 declare global {
     interface Window {
         rrweb?: any;
         __DB_VISOR_ACTIVE__?: boolean;
-        __DB_VISOR_CTX__?: {
-            companyId?: string;
-        };
     }
 }
 
@@ -115,7 +119,8 @@ export default function WebvisorTracker() {
 
                 window.__DB_VISOR_ACTIVE__ = true;
 
-                const sessionId = `masked-${getOrCreateStorageId(sessionStorage, "db_wv_sid")}`;
+                const sessionKey = cfg.visitor ? `db_wv_sid_${cfg.visitor.userId}` : "db_wv_sid";
+                const sessionId = `masked-${getOrCreateStorageId(sessionStorage, sessionKey)}`;
                 const uniqid = getOrCreateStorageId(localStorage, "db_wv_vid");
                 const device = {
                     platform: detectOS(),
@@ -134,7 +139,8 @@ export default function WebvisorTracker() {
                         sessionId,
                         uniqid,
                         url: `${location.origin}${pathRef.current}`,
-                        companyId: window.__DB_VISOR_CTX__?.companyId || "",
+                        ...cfg.visitor,
+                        countryCode: cfg.countryCode,
                         device,
                         events: batch,
                     });

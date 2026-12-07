@@ -6,7 +6,13 @@ import { isSafeNavigationHref } from "@/lib/platformHtml";
 
 interface RemoteSessionRow {
     session_id: string;
-    workspace: number;
+    user_id: string;
+    user_name: string;
+    company_id: string;
+    company_name: string;
+    country: string;
+    country_code: string;
+    flag: string;
     uniqid: string;
     url: string;
     started_at: number;
@@ -40,28 +46,18 @@ function formatDuration(sec: number): string {
     return `${m}m ${String(rem).padStart(2, "0")}s`;
 }
 
-function maskPrivateNodes(events: any[]): any[] {
-    return events.map((event) => {
-        if (event?.type === 2 && event?.data?.node) {
-            const walk = (node: any) => {
-                if (!node) return;
-                const classAttr = String(node.attributes?.class || "");
-                if (classAttr.includes("rr-private") || classAttr.includes("rr-mask")) {
-                    const tag = String(node.tagName || "").toLowerCase();
-                    if (tag === "input" || tag === "textarea") {
-                        node.attributes.value = "";
-                    } else if (tag === "span" || tag === "div" || tag === "p") {
-                        node.childNodes = [{ type: 3, textContent: "•••" }];
-                    }
-                }
-                if (Array.isArray(node.childNodes)) {
-                    node.childNodes.forEach(walk);
-                }
-            };
-            walk(event.data.node);
-        }
-        return event;
-    });
+const countryNames = new Intl.DisplayNames("en", { type: "region" });
+
+function formatLocation({ flag, country, country_code }: RemoteSessionRow): string {
+    if (/^[A-Z]{2}$/.test(country_code)) {
+        const regionalIndicator = 0x1f1e6 - "A".charCodeAt(0);
+        flag ||= String.fromCodePoint(
+            regionalIndicator + country_code.charCodeAt(0),
+            regionalIndicator + country_code.charCodeAt(1)
+        );
+        country ||= countryNames.of(country_code) || country_code;
+    }
+    return [flag, country].filter(Boolean).join(" ") || "—";
 }
 
 function loadPlayerAssets(): Promise<void> {
@@ -112,6 +108,8 @@ export default function WebvisorSection() {
     const [stats, setStats] = useState<WebvisorStats | null>(null);
     const [page, setPage] = useState(1);
     const [search, setSearch] = useState("");
+    const [filterCid, setFilterCid] = useState("");
+    const [filterUid, setFilterUid] = useState("");
     const [filterVid, setFilterVid] = useState("");
     const [loadingSessions, setLoadingSessions] = useState(false);
     const [deletingSession, setDeletingSession] = useState("");
@@ -146,6 +144,8 @@ export default function WebvisorSection() {
                 inpage: "20",
             });
             if (search.trim()) qs.set("search", search.trim());
+            if (filterCid) qs.set("cid", filterCid);
+            if (filterUid) qs.set("uid", filterUid);
             if (filterVid) qs.set("vid", filterVid);
 
             const res = await fetch(`/api/admin/webvisor?${qs.toString()}`);
@@ -164,7 +164,7 @@ export default function WebvisorSection() {
         } finally {
             setLoadingSessions(false);
         }
-    }, [search, filterVid]);
+    }, [search, filterCid, filterUid, filterVid]);
 
     useEffect(() => {
         loadSettings().then(() => {
@@ -303,8 +303,6 @@ export default function WebvisorSection() {
                       )
                     : rawEvents;
 
-            const safeEvents = maskPrivateNodes(unpacked);
-
             requestAnimationFrame(() => {
                 if (!playerTargetRef.current || !window.rrwebPlayer) return;
                 playerTargetRef.current.innerHTML = "";
@@ -313,7 +311,7 @@ export default function WebvisorSection() {
                 playerInstanceRef.current = new window.rrwebPlayer({
                     target: playerTargetRef.current,
                     props: {
-                        events: safeEvents,
+                        events: unpacked,
                         autoPlay: true,
                         speedOption: [1, 2, 4],
                         skipInactive: true,
@@ -430,11 +428,15 @@ export default function WebvisorSection() {
                                 </p>
                             </div>
                             <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-                                {filterVid && (
+                                {(filterCid || filterUid || filterVid) && (
                                     <button
                                         type="button"
                                         className="pa-btn pa-btn-soft pa-btn-sm"
-                                        onClick={() => setFilterVid("")}
+                                        onClick={() => {
+                                            setFilterCid("");
+                                            setFilterUid("");
+                                            setFilterVid("");
+                                        }}
                                     >
                                         Clear filter
                                     </button>
@@ -443,7 +445,7 @@ export default function WebvisorSection() {
                                     type="text"
                                     className="pa-input"
                                     style={{ width: 220, height: 34 }}
-                                    placeholder="Search by URL..."
+                                    placeholder="Search user, company, URL..."
                                     value={search}
                                     onChange={(e) => setSearch(e.target.value)}
                                 />
@@ -463,19 +465,20 @@ export default function WebvisorSection() {
                                 <thead>
                                     <tr>
                                         <th>Play</th>
-                                        <th>Visitor</th>
+                                        <th>User / Company</th>
                                         <th>Page</th>
                                         <th>Device</th>
                                         <th>Started</th>
                                         <th>Duration</th>
                                         <th>Visits</th>
+                                        <th>Location</th>
                                         <th>Delete</th>
                                     </tr>
                                 </thead>
                                 <tbody>
                                     {sessions.length === 0 ? (
                                         <tr>
-                                            <td colSpan={8} style={{ textAlign: "center", color: "#667085", padding: 28 }}>
+                                            <td colSpan={9} style={{ textAlign: "center", color: "#667085", padding: 28 }}>
                                                 {loadingSessions ? "Loading remote sessions..." : "No recorded sessions found."}
                                             </td>
                                         </tr>
@@ -495,7 +498,40 @@ export default function WebvisorSection() {
                                                     </button>
                                                 </td>
                                                 <td>
-                                                    {s.workspace ? "Workspace visitor" : "Guest visitor"}
+                                                    <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+                                                        <button
+                                                            type="button"
+                                                            style={{
+                                                                background: "none",
+                                                                border: "none",
+                                                                padding: 0,
+                                                                textAlign: "left",
+                                                                fontWeight: 600,
+                                                                color: "#101828",
+                                                                cursor: s.user_id ? "pointer" : "default",
+                                                            }}
+                                                            onClick={() => s.user_id && setFilterUid(s.user_id)}
+                                                        >
+                                                            {s.user_name || (s.user_id || s.company_id ? "—" : "Guest visitor")}
+                                                        </button>
+                                                        {s.company_id && (
+                                                            <button
+                                                                type="button"
+                                                                style={{
+                                                                    background: "none",
+                                                                    border: "none",
+                                                                    padding: 0,
+                                                                    textAlign: "left",
+                                                                    fontSize: 12,
+                                                                    color: "#4361EE",
+                                                                    cursor: "pointer",
+                                                                }}
+                                                                onClick={() => setFilterCid(s.company_id)}
+                                                            >
+                                                                {s.company_name || s.company_id}
+                                                            </button>
+                                                        )}
+                                                    </div>
                                                 </td>
                                                 <td style={{ fontSize: 12, maxWidth: 220, wordBreak: "break-all" }}>
                                                     {isSafeNavigationHref(s.url) ? (
@@ -525,6 +561,9 @@ export default function WebvisorSection() {
                                                     >
                                                         {s.visits || 1}
                                                     </button>
+                                                </td>
+                                                <td style={{ fontSize: 12, color: "#667085" }}>
+                                                    {formatLocation(s)}
                                                 </td>
                                                 <td>
                                                     <button
