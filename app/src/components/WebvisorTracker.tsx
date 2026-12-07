@@ -15,10 +15,7 @@ declare global {
         rrweb?: any;
         __DB_VISOR_ACTIVE__?: boolean;
         __DB_VISOR_CTX__?: {
-            userId?: string;
-            userName?: string;
             companyId?: string;
-            companyName?: string;
         };
     }
 }
@@ -74,15 +71,19 @@ function loadRRWebScript(): Promise<any> {
     });
 }
 
+function skipWebvisorPath(pathname: string) {
+    return pathname.startsWith("/admin") || pathname === "/dev" || pathname === "/demo";
+}
+
 export default function WebvisorTracker() {
     const pathname = usePathname();
     const pathRef = useRef(pathname || "/");
     pathRef.current = pathname || "/";
 
-    const isAdminRoute = Boolean(pathname && pathname.startsWith("/admin"));
+    const skipRecording = skipWebvisorPath(pathRef.current);
 
     useEffect(() => {
-        if (isAdminRoute) {
+        if (skipRecording) {
             window.__DB_VISOR_ACTIVE__ = false;
             return;
         }
@@ -91,27 +92,16 @@ export default function WebvisorTracker() {
         let cancelled = false;
         let stopRecord: (() => void) | undefined;
         let timerId: ReturnType<typeof setInterval> | null = null;
-        let flushFn: ((useBeacon?: boolean) => void) | null = null;
+        let flushFn: (() => void) | null = null;
         let onVisChange: (() => void) | null = null;
         let onPageHide: (() => void) | null = null;
 
         const boot = async () => {
             try {
-                let cfg: WebvisorConfig | null = null;
-                const cachedRaw = sessionStorage.getItem("db_wv_cfg");
-                if (cachedRaw) {
-                    const parsed = JSON.parse(cachedRaw);
-                    if (parsed && typeof parsed.ts === "number" && Date.now() - parsed.ts < 60000) {
-                        cfg = parsed.data as WebvisorConfig;
-                    }
-                }
-                if (!cfg) {
-                    const res = await fetch("/api/webvisor/config");
-                    if (!res.ok) return;
-                    cfg = (await res.json()) as WebvisorConfig;
-                    sessionStorage.setItem("db_wv_cfg", JSON.stringify({ ts: Date.now(), data: cfg }));
-                }
-                if (cancelled || !cfg?.enabled || !cfg.collectorUrl) return;
+                const res = await fetch("/api/webvisor/config", { cache: "no-store" });
+                if (!res.ok) return;
+                const cfg = (await res.json()) as WebvisorConfig;
+                if (cancelled || skipWebvisorPath(location.pathname) || !cfg.enabled || !cfg.collectorUrl) return;
 
                 let sampled = sessionStorage.getItem("db_wv_sampled");
                 if (!sampled) {
@@ -121,11 +111,11 @@ export default function WebvisorTracker() {
                 if (sampled !== "1") return;
 
                 const rrweb = await loadRRWebScript();
-                if (cancelled || !rrweb?.record) return;
+                if (cancelled || skipWebvisorPath(location.pathname) || !rrweb?.record) return;
 
                 window.__DB_VISOR_ACTIVE__ = true;
 
-                const sessionId = getOrCreateStorageId(sessionStorage, "db_wv_sid");
+                const sessionId = `masked-${getOrCreateStorageId(sessionStorage, "db_wv_sid")}`;
                 const uniqid = getOrCreateStorageId(localStorage, "db_wv_vid");
                 const device = {
                     platform: detectOS(),
@@ -133,69 +123,67 @@ export default function WebvisorTracker() {
                     browser: detectBrowser(),
                 };
 
-                let queue: unknown[] = [];
+                const queue: unknown[] = [];
+                let sending = false;
 
-                const flush = (useBeacon = false) => {
-                    if (!queue.length) return;
+                const flush = (onExit = false) => {
+                    if (cancelled || sending || !queue.length || skipWebvisorPath(pathRef.current) || skipWebvisorPath(location.pathname)) return;
                     const batch = queue.splice(0, 250);
-                    const ctx = window.__DB_VISOR_CTX__ || {};
                     const payload = JSON.stringify({
                         action: "collect",
                         sessionId,
                         uniqid,
                         url: `${location.origin}${pathRef.current}`,
-                        companyId: ctx.companyId || "",
-                        companyName: ctx.companyName || "",
-                        userId: ctx.userId || "",
-                        userName: ctx.userName || "",
+                        companyId: window.__DB_VISOR_CTX__?.companyId || "",
                         device,
                         events: batch,
                     });
 
-                    if (useBeacon && typeof navigator.sendBeacon === "function" && payload.length < 60000) {
-                        const ok = navigator.sendBeacon(
-                            cfg!.collectorUrl,
-                            new Blob([payload], { type: "text/plain;charset=UTF-8" })
-                        );
-                        if (ok) {
-                            if (queue.length) flush(useBeacon);
-                            return;
-                        }
-                    }
-
-                    fetch(cfg!.collectorUrl, {
+                    sending = true;
+                    fetch(cfg.collectorUrl, {
                         method: "POST",
                         headers: {
-                            "Content-Type": "application/json",
+                            "Content-Type": "text/plain;charset=UTF-8",
                         },
                         body: payload,
-                        keepalive: payload.length < 60000,
-                    }).catch(() => {});
-                    if (queue.length) flush(useBeacon);
+                        keepalive: onExit && new TextEncoder().encode(payload).byteLength < 60000,
+                        signal: AbortSignal.timeout(15000),
+                    }).then((response) => {
+                        sending = false;
+                        if (!response.ok) stop();
+                        else if (!document.hidden) flush();
+                    }, () => {
+                        sending = false;
+                        if (cancelled || skipWebvisorPath(pathRef.current) || skipWebvisorPath(location.pathname)) return;
+                        queue.length = 0;
+                        rrweb.record.takeFullSnapshot();
+                    });
                 };
 
-                flushFn = flush;
+                flushFn = () => flush(true);
 
                 stopRecord = rrweb.record({
-                    maskAllInputs: false,
-                    maskInputOptions: { password: true, tel: true },
-                    maskInputFn(text: string, element?: HTMLElement) {
-                        const trimmed = text.trim();
-                        const attr =
-                            ((element?.getAttribute("name") || "") +
-                                " " +
-                                (element?.getAttribute("id") || "")).toLowerCase();
-                        if (
-                            /(secret|token|api.?key|password|whsec|rk_|sk_)/.test(attr) ||
-                            /^(rk_|sk_|whsec_|re_|eyJ)[A-Za-z0-9._-]+/.test(trimmed)
-                        ) {
-                            return "*".repeat(Math.min(16, Math.max(6, trimmed.length)));
-                        }
-                        return text;
+                    maskInputOptions: { email: true, password: true, tel: true },
+                    maskInputFn(text: string) {
+                        return text ? "***" : "";
                     },
                     blockClass: "rr-private",
+                    blockSelector: 'iframe, input[type="file"], input[type="hidden"], img[src*="/api/blob_image"], a[href^="/api/download?"], a[href*="scroll_to_id="], .user-circle, #fb-board-widget-root, .bw-modal, .bw-lightbox, .bw-annot-overlay',
                     maskTextClass: "rr-mask",
-                    packFn: rrweb.pack,
+                    maskTextFn(text: string) {
+                        return text.trim() ? "***" : text;
+                    },
+                    packFn(event: { type: number; data: { href?: string; source?: number } }) {
+                        if (event.type === 4) event.data.href = location.origin + pathRef.current;
+                        if (event.type === 2 || (event.type === 3 && (event.data.source === 0 || event.data.source === 5))) {
+                            event.data = JSON.parse(JSON.stringify(event.data, (key, value) => {
+                                if (typeof value !== "string") return value;
+                                if (key === "id" && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value)) return undefined;
+                                return value.replace(/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/gi, "***");
+                            }));
+                        }
+                        return typeof rrweb.pack === "function" ? rrweb.pack(event) : event;
+                    },
                     sampling: {
                         mousemove: 80,
                         mouseInteraction: true,
@@ -216,16 +204,17 @@ export default function WebvisorTracker() {
                         headMetaVerification: true,
                     },
                     emit(event: unknown) {
+                        if (skipWebvisorPath(pathRef.current) || skipWebvisorPath(location.pathname)) return;
                         queue.push(event);
                         if (queue.length >= 50) {
-                            flush(false);
+                            flush();
                         }
                     },
                 });
 
                 timerId = setInterval(() => {
                     if (!document.hidden && queue.length) {
-                        flush(false);
+                        flush();
                     }
                 }, cfg.flushMs || 10000);
 
@@ -241,17 +230,22 @@ export default function WebvisorTracker() {
 
         const timer = setTimeout(boot, 600);
 
-        return () => {
+        const stop = () => {
+            if (cancelled) return;
             cancelled = true;
             window.__DB_VISOR_ACTIVE__ = false;
             clearTimeout(timer);
             if (timerId) clearInterval(timerId);
             if (onVisChange) document.removeEventListener("visibilitychange", onVisChange);
             if (onPageHide) window.removeEventListener("pagehide", onPageHide);
-            if (flushFn) flushFn(true);
             if (stopRecord) stopRecord();
         };
-    }, [isAdminRoute]);
+
+        return () => {
+            if (flushFn) flushFn();
+            stop();
+        };
+    }, [skipRecording]);
 
     return null;
 }

@@ -25,6 +25,7 @@ export default function Dashboard() {
     dateRef.current = date;
   }, [date])
   const t = useTranslations('Dashboard');
+  const privateName = (name: React.ReactNode) => <span className="rr-mask">{name}</span>;
   function getGreeting() {
     const hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: timezone, hour: '2-digit', hourCycle: 'h23' }).format(now));
 
@@ -271,7 +272,7 @@ export default function Dashboard() {
         <div>
           <h1 className="flex">
             <div>
-              {getGreeting()}, {user.name.split(' ')[0]} {['👋', '💼', '📋', '📝', '📌', '📊', '📈', '⚙️', '🗂️'][parseInt(format(new Date(), 'dd')) % 8]}
+              {getGreeting()}, {privateName(user.name.split(' ')[0])} {['👋', '💼', '📋', '📝', '📌', '📊', '📈', '⚙️', '🗂️'][parseInt(format(new Date(), 'dd')) % 8]}
             </div>
             <div className="flex">
               <h1>{t('display_for')}</h1>
@@ -382,9 +383,9 @@ export default function Dashboard() {
                       const dutyReports = b.reports?.filter(r => r.holder_id === d.user_id) ?? [];
                       const dutyPendingHandoff = b.handoffs?.find(h => h.from_user_id === d.user_id);
                       const dutyStatus = d.ended_at
-                        ? t("duty_transferred", { name: d.handed_to ?? "" })
+                        ? t.rich("duty_transferred", { name: d.handed_to ?? "", privateName })
                         : dutyPendingHandoff
-                        ? t("duty_awaiting", { name: dutyPendingHandoff.to_name })
+                        ? t.rich("duty_awaiting", { name: dutyPendingHandoff.to_name, privateName })
                         : !dutyReports.length
                         ? t("duty_pending")
                         : dutyReports.every(r => r.checked)
@@ -395,7 +396,7 @@ export default function Dashboard() {
                       return (
                         <div className="duty-row" key={`${d.user_id}_${duty_i}`}>
                           <div className="shift">
-                            {[d.shift || t("no_shift"), d.name].filter(Boolean).join(", ")}
+                            {d.shift || t("no_shift")}{d.name && <>, {privateName(d.name)}</>}
                           </div>
                           <div className="duty-status">
                             {dutyStatus}
@@ -485,7 +486,7 @@ export default function Dashboard() {
                   const driverName = route.driver_name || leads.find((e: User) => e.id === route.driver_id)?.name || currentLeadName(b) || b.department_name;
                   return (
                   <div className="covered" key={`${b.department_id}_${b.id}_route_${route_i}`}>
-                    <div><UserCircle user_name={driverName} size={20}></UserCircle> {driverName}</div>
+                    <div><UserCircle user_name={driverName} size={20}></UserCircle> {privateName(driverName)}</div>
                     <div>{route.covering_for || "-"}</div>
                     <div>{b.department_name}</div>
                     <div>{route.windows || "-"}</div>
@@ -528,12 +529,12 @@ export default function Dashboard() {
                         <div>Handoff from</div>
                         <div className="flex" style={{gap: 5}}>
                           <UserCircle user_name={handoff.from_name} size={20} round={true}></UserCircle>
-                          <div>{handoff.from_name}</div>
+                          <div className="rr-mask">{handoff.from_name}</div>
                         </div>
                         <div className="flex">to</div>
                         <div className="flex" style={{gap: 5}}>
                           <UserCircle user_name={handoff.to_name} size={20} round={true}></UserCircle>
-                          <div>{handoff.to_name}</div>
+                          <div className="rr-mask">{handoff.to_name}</div>
                         </div>
                         <div className="flex">has not been answered for more than 30 minutes.</div>
                       </div>
@@ -566,7 +567,7 @@ export default function Dashboard() {
                           <UserCircle user_name={b.department_name} size={20}></UserCircle>
                           <div>{b.department_name}</div>
                         </div>
-                        <div>{[authorName, formatTime(finding.created_at)].filter(Boolean).join(", ")}</div>
+                        <div>{authorName && <>{privateName(authorName)}, </>}{formatTime(finding.created_at)}</div>
                       </div>
                     </div>
                   )
@@ -598,7 +599,7 @@ export default function Dashboard() {
                           <UserCircle user_name={b.department_name} size={20} />
                           <div>{b.department_name}</div>
                         </div>
-                        {leadName && <div>{leadName}</div>}
+                        {leadName && <div className="rr-mask">{leadName}</div>}
                       </div>
                     </div>
                   ));
@@ -621,7 +622,7 @@ export default function Dashboard() {
                           <UserCircle user_name={b.department_name} size={20}></UserCircle>
                           <div>{b.department_name}</div>
                         </div>
-                        <div>{[leadName, t("left_count", { count: reports_pending_length })].filter(Boolean).join(", ")}</div>
+                        <div>{leadName && <>{privateName(leadName)}, </>}{t("left_count", { count: reports_pending_length })}</div>
                       </div>
                     </div>
                 )
@@ -640,10 +641,10 @@ export default function Dashboard() {
                         <div>
                           <div>{t("handed_off_from")}</div>
                           <UserCircle user_name={handoff.from} size={20}></UserCircle>
-                          <div>{handoff.from}</div>
+                          <div className="rr-mask">{handoff.from}</div>
                           <div>{t("to")}</div>
                           <UserCircle user_name={handoff.to} size={20}></UserCircle>
-                          <div>{handoff.to}</div>
+                          <div className="rr-mask">{handoff.to}</div>
                         </div>
                       </div>
                       <div>
@@ -651,7 +652,7 @@ export default function Dashboard() {
                           <UserCircle user_name={b.department_name} size={20}></UserCircle>
                           <div>{b.department_name}</div>
                         </div>
-                        {leadName && <div>{leadName}</div>}
+                        {leadName && <div className="rr-mask">{leadName}</div>}
                       </div>
                     </div>
                 )
@@ -709,7 +710,7 @@ export default function Dashboard() {
                         <UserCircle user_name={b.department_name} size={20}></UserCircle>
                         <div>{b.department_name}</div>
                       </div>
-                      <div>{[authorName, formatTime(finding.created_at)].filter(Boolean).join(", ")}</div>
+                      <div>{authorName && <>{privateName(authorName)}, </>}{formatTime(finding.created_at)}</div>
                     </div>
                   </div>
                 )
@@ -734,7 +735,7 @@ export default function Dashboard() {
                         <UserCircle user_name={b.department_name} size={20}></UserCircle>
                         <div>{b.department_name}</div>
                       </div>
-                      {leadName && <div>{leadName}</div>}
+                      {leadName && <div className="rr-mask">{leadName}</div>}
                     </div>
                   </div>
 
@@ -760,7 +761,7 @@ export default function Dashboard() {
                         <UserCircle user_name={b.department_name} size={20}></UserCircle>
                         <div>{b.department_name}</div>
                       </div>
-                      <div>{[leadName, t("done_count", { count: reports_done_length })].filter(Boolean).join(", ")}</div>
+                      <div>{leadName && <>{privateName(leadName)}, </>}{t("done_count", { count: reports_done_length })}</div>
                     </div>
                   </div>
               )
@@ -779,10 +780,10 @@ export default function Dashboard() {
                       <div>
                         <div>{t("handed_off_from")}</div>
                         <UserCircle user_name={handoff.from} size={20}></UserCircle>
-                        <div>{handoff.from}</div>
+                        <div className="rr-mask">{handoff.from}</div>
                         <div>{t("to")}</div>
                         <UserCircle user_name={handoff.to} size={20}></UserCircle>
-                        <div>{handoff.to}</div>
+                        <div className="rr-mask">{handoff.to}</div>
                       </div>
                     </div>
                     <div>
@@ -790,7 +791,7 @@ export default function Dashboard() {
                         <UserCircle user_name={b.department_name} size={20}></UserCircle>
                         <div>{b.department_name}</div>
                       </div>
-                      {leadName && <div>{leadName}</div>}
+                      {leadName && <div className="rr-mask">{leadName}</div>}
                     </div>
                   </div>
               )

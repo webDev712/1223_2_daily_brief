@@ -531,10 +531,10 @@ const [shiftTo, setShiftTo] = useState('16:00');
                   <div>
                     <div className='schmall'>
                       <UserCircle user_name={user.name} size={40} />
-                      <div>{user.name}</div>
+                      <div className="rr-mask">{user.name}</div>
                     </div>
                     <div>{getRoles(user.role)}</div>
-                    <div>{user.email}</div>
+                    <div className="rr-mask">{user.email}</div>
                   </div>
                 </div>
                 <div>
@@ -545,7 +545,7 @@ const [shiftTo, setShiftTo] = useState('16:00');
                   <div>
                     <label>
                       <span>{t('profile.fullName')}</span>
-                      <input className={user.permissions.edit_app_settings ? '' : 'd'} disabled={!user.permissions.edit_app_settings} type="text" value={user.name} onChange={(e) => changeUser({...user, name: e.target.value})}/>
+                      <input className={user.permissions.edit_app_settings ? 'rr-private' : 'd rr-private'} disabled={!user.permissions.edit_app_settings} type="text" value={user.name} onChange={(e) => changeUser({...user, name: e.target.value})}/>
                     </label>
                     <label>
                       <span>{t('profile.role')}</span>
@@ -553,7 +553,7 @@ const [shiftTo, setShiftTo] = useState('16:00');
                     </label>
                     <label>
                       <span>{t('profile.email')}</span>
-                      <input className={user.permissions.edit_app_settings ? '' : 'd'} disabled={!user.permissions.edit_app_settings} type="text" value={user.email} onChange={(e) => changeUser({...user, email: e.target.value})} />
+                      <input className={user.permissions.edit_app_settings ? 'rr-private' : 'd rr-private'} disabled={!user.permissions.edit_app_settings} type="text" value={user.email} onChange={(e) => changeUser({...user, email: e.target.value})} />
                     </label>
                     <label>
                       <span>{t('profile.phone')}</span>
@@ -597,7 +597,7 @@ const [shiftTo, setShiftTo] = useState('16:00');
                         <h2>{t('company.mainAdminOf', { company: companyName ?? '' })}</h2>
                         <div className='flex'>
                           <UserCircle user_name={company.admin_name || t('company.defaultAdmin')} size={30}></UserCircle>
-                          <div>{company.admin_name}</div>
+                          <div className="rr-mask">{company.admin_name}</div>
                           <div className='button-d-bl-sm' onClick={() => {setShowAssignAnotherAdmin(true)}}>{t('company.assignAdmin')}</div>
                         </div>
                       </div>
@@ -802,7 +802,7 @@ const [shiftTo, setShiftTo] = useState('16:00');
                   return (
                     <label key={`assign_another_user_${user.id}`}>
                       <input type='radio' checked={user.id === selectedNewAdmin} onChange={(e) => setSelectedNewAdmin(user.id)} name='select-another-admin' />
-                      <div>{user.name} ({capitalize(user.user_role)})</div>
+                      <div><span className="rr-mask">{user.name}</span> ({capitalize(user.user_role)})</div>
                     </label>
                   )
                 })}

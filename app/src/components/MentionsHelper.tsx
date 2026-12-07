@@ -36,7 +36,7 @@ const MentionsHelper = ({ users, value, cursorPosition, onSelect, isFocused }: M
                     }} >
                     <UserCircle user_name={user.name} size={20}></UserCircle>
 
-                    <span>{user.name}</span>
+                    <span className="rr-mask">{user.name}</span>
                 </button>
             ))}
         </div>

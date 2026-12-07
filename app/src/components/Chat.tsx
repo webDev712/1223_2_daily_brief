@@ -464,12 +464,12 @@ const Chat = ({openChat, setOpenChat, class_name}: {
                                         {seeUserMessageAs.id !== me_user.id && (
                                             <div className='flex'>
                                                 <UserCircle user_name={seeUserMessageAs.name} size={25}></UserCircle>
-                                                <div>{seeUserMessageAs.name}</div>
+                                                <div className="rr-mask">{seeUserMessageAs.name}</div>
                                             </div>
                                         )}
                                         {seeUserMessageAs.id !== me_user.id ? (<div>{t('header.and')}</div>) : (<div>{t('header.with')}</div>)}
                                         <UserCircle user_name={users.find((user: UserForChat) => user.id === selectedUserId)?.name ?? ''} size={25}></UserCircle>
-                                        <div>{users.find((user: UserForChat) => user.id === selectedUserId)?.name}</div>
+                                        <div className="rr-mask">{users.find((user: UserForChat) => user.id === selectedUserId)?.name}</div>
                                     </div>
                                 )
                                 : (
@@ -478,7 +478,7 @@ const Chat = ({openChat, setOpenChat, class_name}: {
                                             <div className='flex'>
                                                 <div>{t('header.viewingAs')}</div>
                                                 <UserCircle user_name={seeUserMessageAs.name} size={25}></UserCircle>
-                                                <div>{seeUserMessageAs.name}</div>
+                                                <div className="rr-mask">{seeUserMessageAs.name}</div>
                                                 <div onClick={() => {setLoading(true); setSeeUserMessageAs(me_user); setLoadingFalseNextChatReload(true); setReloadChats(prev => prev + 1); }} className='exit button-w-bl'>{t('header.exit')}</div>
                                             </div>
                                         ) : (
@@ -510,7 +510,7 @@ const Chat = ({openChat, setOpenChat, class_name}: {
                                         {t('header.back')}
                                     </div>
                                     {loading === true ? (<div className='messages loader'><Loader></Loader></div>) : (
-                                        <div className='messages' ref={messagesRef} onScroll={() => {
+                                        <div className='messages rr-private' ref={messagesRef} onScroll={() => {
                                             const container = messagesRef.current;
                                             if (!container) return;
 
@@ -582,7 +582,7 @@ const Chat = ({openChat, setOpenChat, class_name}: {
                                     )}
                                     {seeUserMessageAs.id === me_user.id && (
                                         <div className='flex j-s-b'>
-                                            <input type="text" value={messageText} placeholder={t('messages.inputPlaceholder')} onChange={(e) => setMessageText(e.target.value)}
+                                            <input className="rr-private" type="text" value={messageText} placeholder={t('messages.inputPlaceholder')} onChange={(e) => setMessageText(e.target.value)}
                                             onKeyDown={(e) => {
                                                     if (e.key === 'Enter') {
                                                         sendMessage({
@@ -639,7 +639,7 @@ const Chat = ({openChat, setOpenChat, class_name}: {
                                 // ALL CHATS
                                 <div>
                                     <div>
-                                        <input type="text" name="" id="" value={filter} onChange={(e) => {setFilter(e.target.value)}} placeholder={t('list.filterPlaceholder')} className='filter'/>
+                                        <input type="text" name="" id="" value={filter} onChange={(e) => {setFilter(e.target.value)}} placeholder={t('list.filterPlaceholder')} className='filter rr-private'/>
                                     </div>
                                     {loading === true && (
                                         <div style={{width: '100vw', height: '100vh', position: 'fixed', left: 0, top: 0, zIndex: '10000000000000'}}>
@@ -663,10 +663,10 @@ const Chat = ({openChat, setOpenChat, class_name}: {
                                                                     onClick={() => {openChatById(user.id)}}
                                                                     >
                                                         <UserCircle user_name={user.name} size={25}></UserCircle>
-                                                        <div>{user.name}</div>
+                                                        <div className="rr-mask">{user.name}</div>
                                                     </div>
                                                     <div className='chats-list-hover-message' onClick={() => {openChatById(user.id)}}>
-                                                        <div>{isBlobLink(lastMessage?.text ?? '') || parseFileAttachment(lastMessage?.text ?? '') !== null ? (
+                                                        <div className="rr-private">{isBlobLink(lastMessage?.text ?? '') || parseFileAttachment(lastMessage?.text ?? '') !== null ? (
                                                             parseFileAttachment(lastMessage?.text ?? '') !== null ? parseFileAttachment(lastMessage?.text ?? '')?.file_name : t('messages.image')) : (parseBriefLink(lastMessage?.text ?? '')?.cleanText ?? lastMessage?.text ?? '')}</div>
                                                         <div>
                                                             {lastMessage
@@ -708,7 +708,7 @@ const Chat = ({openChat, setOpenChat, class_name}: {
                                                 } : user_local
                                             }))
                                         }}/>
-                                        <div>{user.name}</div>
+                                        <div className="rr-mask">{user.name}</div>
                                     </label>
                                 ))}
                                 <span onClick={() => {
@@ -722,7 +722,7 @@ const Chat = ({openChat, setOpenChat, class_name}: {
                                 className='b-t'>{t('group.clear')}</span>
                             </div>
                             <div>
-                                <textarea id="message-to-all" placeholder={t('group.placeholder')}></textarea>
+                                <textarea className="rr-private" id="message-to-all" placeholder={t('group.placeholder')}></textarea>
                             </div>
                             <div>
                                 <div className='button-w-bl' onClick={() => {setShowSendMessageToAll(false)}}>{t('group.cancel')}</div>
