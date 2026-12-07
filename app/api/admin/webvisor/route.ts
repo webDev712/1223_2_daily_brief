@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requirePlatformAdmin } from "@/lib/platformAdmin";
+import { getPlatformAdminEmails, requirePlatformAdmin } from "@/lib/platformAdmin";
+import sql from "@/lib/db";
 import {
     callRemoteWebvisor,
     getWebvisorSettings,
@@ -13,6 +14,17 @@ export async function GET(request: NextRequest) {
     const mode = request.nextUrl.searchParams.get("mode") || "settings";
 
     try {
+        let excludeUids: string | undefined;
+        if (mode === "list" || mode === "events") {
+            const emails = getPlatformAdminEmails();
+            if (emails.length) {
+                const admins: { id: string }[] = await sql`
+                    SELECT id FROM website_user WHERE lower(btrim(email)) = ANY(${emails}::text[])
+                `;
+                excludeUids = admins.map((admin) => admin.id).join(",");
+            }
+        }
+
         if (mode === "list") {
             const sp = request.nextUrl.searchParams;
             const res = await callRemoteWebvisor("list", {
@@ -22,6 +34,7 @@ export async function GET(request: NextRequest) {
                 uid: sp.get("uid") || undefined,
                 vid: sp.get("vid") || undefined,
                 search: sp.get("search") || undefined,
+                exclude_uids: excludeUids,
             });
             if (!res.ok) {
                 return NextResponse.json(res.data, { status: res.status });
@@ -34,7 +47,7 @@ export async function GET(request: NextRequest) {
             if (!/^[a-zA-Z0-9_-]{6,64}$/.test(sessionId)) {
                 return NextResponse.json({ error: "Invalid or missing session_id" }, { status: 400 });
             }
-            const res = await callRemoteWebvisor("events", { session_id: sessionId });
+            const res = await callRemoteWebvisor("events", { session_id: sessionId, exclude_uids: excludeUids });
             if (!res.ok) {
                 return NextResponse.json(res.data, { status: res.status });
             }
@@ -57,6 +70,27 @@ export async function GET(request: NextRequest) {
     } catch (error) {
         console.error("Admin webvisor GET error:", error);
         return NextResponse.json({ error: "Webvisor request failed" }, { status: 500 });
+    }
+}
+
+export async function DELETE(request: NextRequest) {
+    const authCheck = await requirePlatformAdmin();
+    if (!authCheck.ok) return authCheck.response;
+
+    const sessionId = request.nextUrl.searchParams.get("session_id") || "";
+    if (!/^[a-zA-Z0-9_-]{6,64}$/.test(sessionId)) {
+        return NextResponse.json({ error: "Invalid or missing session_id" }, { status: 400 });
+    }
+
+    try {
+        const res = await callRemoteWebvisor("delete", { session_id: sessionId });
+        if (!res.ok || res.data?.ok !== true) {
+            return NextResponse.json({ error: res.data?.error || "Could not delete session" }, { status: res.ok ? 502 : res.status });
+        }
+        return NextResponse.json({ ok: true });
+    } catch (error) {
+        console.error("Admin webvisor DELETE error:", error);
+        return NextResponse.json({ error: "Failed to contact remote collector" }, { status: 500 });
     }
 }
 

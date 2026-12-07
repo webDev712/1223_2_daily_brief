@@ -157,10 +157,10 @@ export default function Reports() {
                 {CHECK_BEFORE_HOURS.map(hour => <option key={hour} value={hour}>{hour}</option>)}
               </select>
             </label> : s.check_before && <div>{t('before_time', {time: s.check_before})}</div>)}
-          {part === 'holder' && (editing ? <select className='input' value={s.holder_id ?? ''} onChange={e => update({holder_id: e.target.value || null})}>
+          {part === 'holder' && (editing ? <select className='input rr-private' value={s.holder_id ?? ''} onChange={e => update({holder_id: e.target.value || null})}>
             <option value=''>{t('any_employee')}</option>
             {leads.filter(lead => lead.department_id === departmentId).map(lead => <option key={lead.id} value={lead.id}>{lead.name}</option>)}
-          </select> : allUsers.find(lead => lead.id === s.holder_id)?.name)}
+          </select> : <span className="rr-mask">{allUsers.find(lead => lead.id === s.holder_id)?.name}</span>)}
         </div>;
       })}
     </div>;
@@ -774,7 +774,7 @@ return (
                         )
                       }
                     />
-                    <div>{lead.name}</div>
+                    <div className="rr-mask">{lead.name}</div>
                   </label>
                 )}
               </div>

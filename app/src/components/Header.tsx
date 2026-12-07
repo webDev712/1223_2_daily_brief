@@ -131,7 +131,7 @@ export default function Header({user_name, user_role, user_id}: HeaderProps) {
         <PushNotifications key={user_id} />
         <div id='user_name'>
           <div>
-            <div>{user_name}</div>
+            <div className="rr-mask">{user_name}</div>
             <div>{user_id === company?.main_admin_id ? translation('company_owner') : user_role}</div>
           </div>
           <UserCircle onClick={async () => {

@@ -584,7 +584,7 @@ export default function ActionTracker () {
                             </label>
                             <label>
                                 <span>{t('filters.employee')}</span>
-                                <select value={filters.employee} onChange={(e) => {setFilters({...filters, employee: e.target.value})}}>
+                                <select className="rr-private" value={filters.employee} onChange={(e) => {setFilters({...filters, employee: e.target.value})}}>
                                     <option value=''>{t('filters.all')}</option>
                                     {filtersData?.employees.map((employee: IdName) => (
                                         <option value={employee.id} key={`employee_${employee.id}`}>{capitalize(employee.name)}</option>
@@ -652,7 +652,7 @@ export default function ActionTracker () {
                                     </div>
                                     <div>
                                         <div className="mobile">{t('table.employee')}</div>
-                                        <div>{row.u_name}{row.assigned_to_name && row.assigned_to_name !== row.u_name ? ` → ${row.assigned_to_name}` : ''}</div>
+                                        <div className="rr-mask">{row.u_name}{row.assigned_to_name && row.assigned_to_name !== row.u_name ? ` → ${row.assigned_to_name}` : ''}</div>
                                     </div>
                                     <div>
                                         <div className="mobile">{t('table.departmentImpacted')}</div>
@@ -739,7 +739,7 @@ export default function ActionTracker () {
                                     }}>
                                         <label>
                                             <div>{t('form.employee')}</div>
-                                            <select disabled={!!auditLogRowToAdd.finding_id} value={auditLogRowToAdd.user_id} onChange={(e) => {setAuditLogRowToAdd({...auditLogRowToAdd, user_id: e.target.value})}}>
+                                            <select className="rr-private" disabled={!!auditLogRowToAdd.finding_id} value={auditLogRowToAdd.user_id} onChange={(e) => {setAuditLogRowToAdd({...auditLogRowToAdd, user_id: e.target.value})}}>
                                                 {users.map((user: User) => (
                                                     <option value={user.id} key={`add_io_user_${user.id}`}>{user.name}</option>
                                                 ))}
@@ -748,7 +748,7 @@ export default function ActionTracker () {
                                         {!isInvenassetEquipment && !isInvenassetSupply && (
                                             <label>
                                                 <div>{t('form.assignee')}</div>
-                                                <select value={auditLogRowToAdd.assigned_to_user_id ?? ''} onChange={(e) => {setAuditLogRowToAdd({...auditLogRowToAdd, assigned_to_user_id: e.target.value || null})}}>
+                                                <select className="rr-private" value={auditLogRowToAdd.assigned_to_user_id ?? ''} onChange={(e) => {setAuditLogRowToAdd({...auditLogRowToAdd, assigned_to_user_id: e.target.value || null})}}>
                                                     <option value="">-</option>
                                                     {users.map((user: User) => (
                                                         <option value={user.id} key={`add_io_assignee_${user.id}`}>{user.name}</option>
@@ -759,7 +759,7 @@ export default function ActionTracker () {
                                         {isInvenassetEquipment && (
                                             <label>
                                                 <div>{t('form.assignee')}{invenassetOptions?.assignees.find(a => String(a.id) === invenassetAssignee)?.matched ? ` · ✓ ${tBrief('invenasset_matched_user')}` : ''}</div>
-                                                <select disabled={invenassetLoading || !!invenassetError || !invenassetOptions} value={invenassetAssignee} onChange={(e) => setInvenassetAssignee(e.target.value)}>
+                                                <select className="rr-private" disabled={invenassetLoading || !!invenassetError || !invenassetOptions} value={invenassetAssignee} onChange={(e) => setInvenassetAssignee(e.target.value)}>
                                                     <option value="">{tBrief('dont_assign')}</option>
                                                     {invenassetOptions?.assignees.map(a => (
                                                         <option value={a.id} key={`add_io_ia_assignee_${a.id}`}>{a.matched ? `✓ ${a.name}` : a.name}</option>

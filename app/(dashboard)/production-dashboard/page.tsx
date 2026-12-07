@@ -272,7 +272,7 @@ export default function ProductionDashboard() {
                         </div>
                         <label>
                             <span>{t('filters.employee')}</span>
-                            <select defaultValue={employee} onChange={(e) => setEmployee(e.target.value)}>
+                            <select className="rr-private" defaultValue={employee} onChange={(e) => setEmployee(e.target.value)}>
                                 <option value="">{t('filters.all')}</option>
                                 {employees.map((e) => (
                                     <option key={e.id} value={e.id}>{e.name}</option>
@@ -350,7 +350,7 @@ export default function ProductionDashboard() {
                                     </div>
                                     <div>
                                         <div className="mobile">{t('table.employee')}</div>
-                                        <div>{row.employee_name}</div>
+                                        <div className="rr-mask">{row.employee_name}</div>
                                     </div>
                                     <div style={{color: getColorsFromName(row.department).dark}}>
                                         <div className="mobile">{t('table.department')}</div>

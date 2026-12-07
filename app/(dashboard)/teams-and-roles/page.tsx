@@ -54,7 +54,7 @@ export default function TeamsAndRoles() {
       body: JSON.stringify({...user, department: user.department_id ?? null, archived: true}),
     }).then(res => {
       if (res.status === 200) {
-        toast.success(t('toasts.archivedUser', { name: user.name }))
+        toast.success(t('toasts.archivedUser', { name: user.name }), { className: "rr-mask" })
         setReload(prev => prev + 1);
         setShowConfirmDelete(false);
       }
@@ -103,7 +103,7 @@ export default function TeamsAndRoles() {
         body: JSON.stringify(userToEdit ? {...user, id: userToEdit.id, role_id: user.user_role} : user),
       });
       if (res.status === 200) {
-        toast.success(userToEdit ? t('toasts.userSaved') : t('toasts.addedUser', { name: user.name }))
+        toast.success(userToEdit ? t('toasts.userSaved') : t('toasts.addedUser', { name: user.name }), userToEdit ? undefined : { className: "rr-mask" })
         setReload(prev => prev + 1);
         setShowAddUser(false);
         setUserToEdit(null);
@@ -239,7 +239,7 @@ export default function TeamsAndRoles() {
       body: JSON.stringify({...user, department: user.department_id ?? null, archived: false}),
     }).then(res => {
       if (res.status === 200) {
-        toast.success(t('toasts.userHasAccess', { name: user.name }))
+        toast.success(t('toasts.userHasAccess', { name: user.name }), { className: "rr-mask" })
         setReload(prev => prev + 1);
         setShowConfirmGiveAccess(false);
       }
@@ -389,7 +389,7 @@ export default function TeamsAndRoles() {
                   <div>
                     <label>
                       <div>{t('addUser.name')}</div>
-                      <input style={{textTransform: 'none'}} type="text" id='name' required defaultValue={userToEdit?.name} />
+                      <input style={{textTransform: 'none'}} type="text" className="rr-private" id='name' required defaultValue={userToEdit?.name} />
                     </label>
                     <label>
                       <div>{t('addUser.email')}</div>
@@ -397,7 +397,7 @@ export default function TeamsAndRoles() {
                     </label>
                     <label>
                       <div>{t('addUser.phone')}</div>
-                      <input onChange={(e) => e.target.value = generatePhoneNumber(e.target.value)} type="phone" id='phone' pattern="^\+?[0-9\s\-()]{7,20}$" defaultValue={userToEdit?.phone} />
+                      <input onChange={(e) => e.target.value = generatePhoneNumber(e.target.value)} type="phone" className="rr-private" id='phone' pattern="^\+?[0-9\s\-()]{7,20}$" defaultValue={userToEdit?.phone} />
                     </label>
                     <label>
                       <div>{t('addUser.role')}</div>
@@ -407,7 +407,7 @@ export default function TeamsAndRoles() {
                     </label>
                     <label>
                       <div>{t('addUser.employeeId')}</div>
-                      <input type="text" id='letter' pattern="[A-Za-z]{1,2}" defaultValue={userToEdit ? userToEdit.lead_letter : randomEmployeeID()} />
+                      <input type="text" className="rr-private" id='letter' pattern="[A-Za-z]{1,2}" defaultValue={userToEdit ? userToEdit.lead_letter : randomEmployeeID()} />
                     </label>
                     <label>
                       <div>{t('addUser.department')}</div>
@@ -526,7 +526,7 @@ export default function TeamsAndRoles() {
                   <div>
                     <UserCircle user_name={user.name} size={40} />
                     <div>
-                      <div>{user.name}</div>
+                      <div className="rr-mask">{user.name}</div>
                       <div>
                         <select defaultValue={roles?.find((el: Role) => el.name === user.user_role)?.id} onChange={(e) => {updateUser({...user, role_id: e.target.value})}} disabled={me_user?.id === user.id && !isOwner} className={me_user?.id === user.id && !isOwner ? 'd' : ''}>
                           {roles?.map((role) => (
@@ -558,8 +558,8 @@ export default function TeamsAndRoles() {
                   {/* TODO: add possibility to change roles */}
                   {/* TODO: create admin role */}
                   <div>
-                    <div data-img="email">{user.email}</div>
-                    {user.phone?.trim() ? <div data-img="phone">{user.phone}</div> : null}
+                    <div data-img="email" className="rr-mask">{user.email}</div>
+                    {user.phone?.trim() ? <div data-img="phone" className="rr-mask">{user.phone}</div> : null}
                   </div>
                   {user.user_role !== 'manager' ? (
                     <div>
