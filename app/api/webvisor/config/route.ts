@@ -2,17 +2,29 @@ import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { isPlatformAdminEmail } from "@/lib/platformAdmin";
 import { getWebvisorSettings } from "@/lib/platformWebvisor";
+import sql from "@/lib/db";
 
-export async function GET() {
+export async function GET(request: Request) {
     try {
         const [session, cfg] = await Promise.all([auth(), getWebvisorSettings()]);
         const enabled = cfg.enabled && !isPlatformAdminEmail(session?.user?.email);
+        const [visitor] = enabled && session?.user?.id
+            ? await sql`
+                SELECT w.id AS "userId", w.name AS "userName",
+                       c.id AS "companyId", c.name AS "companyName"
+                FROM website_user w
+                JOIN company c ON c.id = w.company_id
+                WHERE w.id::text = ${session.user.id} AND w.archived = false
+              `
+            : [];
         return NextResponse.json(
             {
                 enabled,
                 collectorUrl: enabled ? cfg.collectorUrl : "",
                 sampleRate: cfg.sampleRate,
                 flushMs: cfg.flushMs,
+                visitor,
+                countryCode: enabled ? request.headers.get("x-vercel-ip-country") : null,
             },
             {
                 headers: {

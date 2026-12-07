@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
@@ -23,11 +23,6 @@ export default function DashboardClient({
 }) {
   const [openChat, setOpenChat] = useState(false);
   const pathname = usePathname();
-
-  useEffect(() => {
-    window.__DB_VISOR_CTX__ = { companyId: user.company_id };
-    return () => { delete window.__DB_VISOR_CTX__; };
-  }, [user.company_id]);
 
   const isOwner = Boolean(user?.id && user?.main_admin_id && user.id === user.main_admin_id);
   const blocked =

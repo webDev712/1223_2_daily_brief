@@ -27,19 +27,37 @@ export async function GET(request: NextRequest) {
 
         if (mode === "list") {
             const sp = request.nextUrl.searchParams;
+            const search = sp.get("search")?.trim();
+            const matchingCompanies: { id: string }[] = search
+                ? await sql`SELECT id FROM company WHERE strpos(lower(name), lower(${search})) > 0`
+                : [];
             const res = await callRemoteWebvisor("list", {
                 page: sp.get("page") || "1",
                 inpage: sp.get("inpage") || "20",
                 cid: sp.get("cid") || undefined,
                 uid: sp.get("uid") || undefined,
                 vid: sp.get("vid") || undefined,
-                search: sp.get("search") || undefined,
+                search,
+                search_company_ids: matchingCompanies.map((company) => company.id).join(","),
                 exclude_uids: excludeUids,
             });
             if (!res.ok) {
                 return NextResponse.json(res.data, { status: res.status });
             }
-            return NextResponse.json(res.data);
+            const sessions: { company_id: string; company_name: string }[] = res.data.sessions || [];
+            const companyIds = [...new Set(sessions
+                .filter((session) => session.company_id && !session.company_name)
+                .map((session) => session.company_id))];
+            if (companyIds.length) {
+                const companies: { id: string; name: string }[] = await sql`
+                    SELECT id, name FROM company WHERE id::text = ANY(${companyIds}::text[])
+                `;
+                const companyNames = new Map(companies.map((company) => [company.id, company.name]));
+                for (const session of sessions) {
+                    if (!session.company_name) session.company_name = companyNames.get(session.company_id) || "";
+                }
+            }
+            return NextResponse.json(res.data, { headers: { "Cache-Control": "no-store" } });
         }
 
         if (mode === "events") {
