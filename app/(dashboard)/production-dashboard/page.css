@@ -4,6 +4,24 @@
     gap: 20px;
 }
 
+.production-dashboard .employee-performance-trigger {
+    border: 0;
+    background: transparent;
+    padding: 0;
+    color: #245bb5;
+    text-align: left;
+    font: inherit;
+    cursor: pointer;
+    text-decoration: underline;
+    text-decoration-color: #c9d9ef;
+    text-underline-offset: 3px;
+}
+
+.production-dashboard .employee-performance-trigger:hover {
+    color: #174487;
+    text-decoration-color: currentColor;
+}
+
 .production-dashboard .table-wrapper{
     border-radius: 16px;
     border: 2px solid #F2F4F7;

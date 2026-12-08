@@ -33,6 +33,7 @@ import MentionsHelper from "@/app/src/components/MentionsHelper";
 import { useUser } from "@/app/src/components/UserProvider";
 import { sendMessageGlobal } from "@/app/src/components/Chat";
 import { useSearchParams } from "next/navigation";
+import EmployeePerformance from './EmployeePerformance';
 
 export default function ProductionDashboard() {
     const t = useTranslations('ProductionDashboard');
@@ -42,6 +43,7 @@ export default function ProductionDashboard() {
 
     const [loading, setLoading] = useState(true);
     const [tableData, setTableData] = useState([])
+    const [performanceRow, setPerformanceRow] = useState<ProductionRow | null>(null);
     const [departments, setDeparments] = useState([])
     const [employees, setEmployees] = useState<{id: number; name: string}[]>([])
 
@@ -185,6 +187,7 @@ export default function ProductionDashboard() {
 
     return (
         <div>
+            {performanceRow && <EmployeePerformance key={performanceRow.id} row={performanceRow} onClose={() => setPerformanceRow(null)} />}
             {loading ? (<Loader></Loader>) : 
                 (<div className="production-dashboard">
                     <div>
@@ -350,7 +353,7 @@ export default function ProductionDashboard() {
                                     </div>
                                     <div>
                                         <div className="mobile">{t('table.employee')}</div>
-                                        <div className="rr-mask">{row.employee_name}</div>
+                                        <button type="button" className="rr-mask employee-performance-trigger" onClick={() => setPerformanceRow(row)} aria-label={t('performance.open', { name: row.employee_name })}>{row.employee_name}</button>
                                     </div>
                                     <div style={{color: getColorsFromName(row.department).dark}}>
                                         <div className="mobile">{t('table.department')}</div>
