@@ -346,6 +346,58 @@
   font-size: 11px;
 }
 
+.errors-header{
+  display: flex;
+  width: 100%;
+  justify-content: space-between;
+  margin-top: 20px;
+  margin-bottom: 10px;
+}
+
+.errors-header > div:nth-child(2){
+  background-image: url('../../../../../public/arrow-right-dark.svg');
+  background-position: left 8px center;
+  padding-left: 30px;
+}
+
+.errors-list{
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.department-error{
+  border-radius: 10px;
+  padding: 10px 15px 10px 40px !important;
+  display: flex;
+  background-image: url('../../../../../public/circle_red.svg');
+  background-position: left 15px center;
+  background-size: 9px;
+  cursor: auto;
+  user-select: none;
+}
+
+.errors-list > div:hover{
+  transform: scale(1.02);
+}
+
+.department-error span{
+  color: #101828 !important;
+  width: 150px;
+  min-width: 150px;
+  display: block;
+}
+
+.department-compelete{
+  border-radius: 10px;
+  padding: 10px 15px 10px 40px !important;
+  display: flex;
+  background-position: left 15px center;
+  background-size: 16px;
+  cursor: auto;
+  user-select: none;
+  background-image: url('../../../../../public/done-transparent.svg');
+}
 
 @media (max-width: 480px) {
   .ac {

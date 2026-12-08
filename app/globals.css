@@ -141,6 +141,20 @@ body > .sidebar + div > div:last-child{
   border-radius: 14px;
 }
 
+.button-w{
+  color: #101828;
+  border-radius: 10px;
+  border: 1px solid #EAECF0;
+  padding: 5px 15px;
+  cursor: pointer;
+  user-select: none;
+  width: max-content;
+}
+
+.button-w:hover {
+  background: #f7f8fb;
+}
+
 .tg{
   background-image: url('../public/tg.svg');
   background-repeat: no-repeat;
@@ -376,6 +390,10 @@ div .progress-bar{
 .red-background{
   background-color: #FEF3F2 !important;
   padding-bottom: 30px !important;
+}
+
+.green-background{
+  background-color: #ECFDF3;
 }
 
 

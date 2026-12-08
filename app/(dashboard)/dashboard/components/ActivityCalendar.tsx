@@ -74,6 +74,22 @@ interface Props {
   fs_high: Finding[];
 }
 
+function findErrors (b: SavedBrief): string {
+  const errors = [];
+  const unassignedReports = b.reports.filter((report: Report) => !report.holder_id);
+  const unfinishedReports = b.reports.filter((report: Report) => !report.checked);
+  const findingsHigh = b.findings?.filter((finding: Finding) => finding.type === 'high') ?? null;
+  if (unassignedReports.length > 0)
+    errors.push(`${unassignedReports.length} item${unassignedReports.length !== 1 ? "s" : ""} had no one on the position`);
+  if (unfinishedReports.length > 0)
+    errors.push(`${unfinishedReports.length} item${unfinishedReports.length !== 1 ? "s" : ""} left unfinished`);
+  if (findingsHigh && findingsHigh?.length > 0)
+    errors.push(`${findingsHigh.length} finding${findingsHigh.length !== 1 ? "s" : ""} with high priority`)
+  
+  if (errors.length > 0) return errors.join(", ");
+  else return "";
+}
+
 export default function ActivityCalendar({
   month,
   onMonthChange,
@@ -154,9 +170,9 @@ export default function ActivityCalendar({
     }
     return { total, review };
   }, [cells, days, month, today]);
-  const { date, today: todayString, timezone, now } = useDate();
-  const formatTime = (value: string) => new Intl.DateTimeFormat('en-US', { timeZone: timezone, hour: '2-digit', minute: '2-digit', hour12: true }).format(new Date(value));
-
+  briefs = briefs.sort((a: SavedBrief, b: SavedBrief) => a.department_name.localeCompare(b.department_name));
+  const briefsWithErrors = briefs.filter((b: SavedBrief) => findErrors(b));
+  const briefsCompleted = briefs.filter((b: SavedBrief) => !briefsWithErrors.includes(b));
   return (
     <div className="ac-container">
       <section className="ac" aria-label={labels.title}>
@@ -283,38 +299,17 @@ export default function ActivityCalendar({
             <div>{fs_high.length} high priority</div>
           </div>
         </div>
-        <div className="attention-container">
-            {briefs.map((b: SavedBrief) => {
-              const leadName = currentLeadName(b);
-              const href = `/daily-brief?date=${format(parse(b.date, "yyyy-MM-dd", new Date()), "d-M-yyyy")}&department_id=${b.department_id}`;
-              return b.findings?.map((finding: Finding, finding_i: number) => {
-                const authorName = leads.find((u: User) => u.id === (finding as any).user_id)?.name || leadName;
-                if (finding.type === 'high') return (
-                  <div className="attention attention_finding" key={`${b.department_id}_${b.id}_attention_finding_${finding_i}`} style={{ cursor: "pointer" }} onClick={() => { window.location.href = href; }}>
-                    <div>
-                      <div>
-                        <p>High priority finding</p>
-                        <span className="high">High</span>
-                      </div>
-                      <div>
-                        {finding.description}
-                        {finding.photo && finding.photo.length > 0 && <div>
-                          <Gallery imgsURLs={finding.photo} canDelete={false}></Gallery>
-                        </div>}
-                      </div>
-                    </div>
-                    <div>
-                      <div>
-                        <UserCircle user_name={b.department_name} size={20}></UserCircle>
-                        <div>{b.department_name}</div>
-                      </div>
-                      <div>{[authorName, finding.created_at && formatTime(finding.created_at)].filter(Boolean).join(", ")}</div>
-                    </div>
-                  </div>
-                )
-              })
-            })}
-          
+        <div className="errors-cont">
+          <div className="errors-header">
+            <b>Departments that need a look</b>
+            <div className="button-w">All briefs of the day</div>
+          </div>
+          <div className="errors-list">
+            {briefsWithErrors.map((b: SavedBrief) => (<div className="department-error red-background red"><span><b>{b.department_name}</b></span> {findErrors(b)}</div>))}
+            <div className="department-compelete green green-background">
+              {briefsCompleted.length} department{briefsCompleted.length !== 1 ? "s" : ""} fully completed · {briefsCompleted.map((b: SavedBrief) => b.department_name).join(", ")}
+            </div>
+          </div>
         </div>
       </div>
     </div>

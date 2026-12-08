@@ -18,7 +18,7 @@ const DashboardFourBlock = ({updatedAt, briefs, filters, fs, fs_high, fs_moderat
     const shiftsFinished = briefs.reduce((acc: number, b: SavedBrief) => 
         acc + ((b.reports.filter((report: Report) => report.checked).length === b.reports.length) && b.reports.length > 0 ? 1 : 0)  * b.duties.length
     , 0);
-    const reports = briefs.flatMap((b: SavedBrief) => b.reports);
+    const reports = briefs.flatMap((b: SavedBrief) => b.reports.filter((report: Report) => !report.archived));
     const reportsFinished = briefs.flatMap((b: SavedBrief) => b.reports.filter((r: Report) => r.checked));
     const reportsUnassigned = briefs.flatMap((b: SavedBrief) => b.reports.filter((r: Report) => !r.holder_id));
     const depAttention = departments.filter((dep: Department) => {
