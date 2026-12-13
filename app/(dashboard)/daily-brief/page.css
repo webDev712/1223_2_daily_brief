@@ -2,6 +2,205 @@
     padding: 0 !important;
 }
 
+.daily-brief .time-off-trigger{
+    margin-left: auto;
+    padding: 6px 12px;
+    font-size: 14px;
+}
+
+.daily-brief .time-off-modal > div{
+    width: min(720px, calc(100% - 32px));
+    overflow-y: auto;
+}
+
+.daily-brief .time-off-heading,
+.daily-brief .time-off-period{
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+}
+
+.daily-brief .time-off-heading h1{
+    font-size: 20px;
+    margin: 0;
+}
+
+.daily-brief .time-off-modal fieldset,
+.daily-brief .time-off-reports,
+.daily-brief .time-off-periods{
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    min-width: 0;
+}
+
+.daily-brief .time-off-modal fieldset{
+    border: 0;
+    padding: 0;
+    margin: 0;
+}
+
+.daily-brief .time-off-modal label{
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+}
+
+.daily-brief .time-off-dates{
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+}
+
+.daily-brief .time-off-modal .time-off-report,
+.daily-brief .time-off-modal .time-off-all-assignment,
+.daily-brief .time-off-modal .time-off-day-assignment{
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(160px, 1fr);
+    align-items: center;
+    gap: 16px;
+}
+
+.daily-brief .time-off-modal .time-off-plan{
+    border-top: 1px solid #E8EAED;
+    padding-top: 16px;
+    margin-top: 16px;
+}
+
+.daily-brief .time-off-grouping{
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding: 4px;
+    background: #F1F3F8;
+    border-radius: 8px;
+    width: max-content;
+    max-width: 100%;
+}
+
+.daily-brief .time-off-grouping button{
+    padding: 6px 10px;
+    border-radius: 6px;
+    color: #667085;
+    font-size: 14px;
+    cursor: pointer;
+}
+
+.daily-brief .time-off-grouping button[aria-pressed="true"]{
+    background: white;
+    color: #4361EE;
+}
+
+.daily-brief .time-off-day{
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    border: 1px solid #E8EAED;
+    border-radius: 8px;
+    padding: 12px;
+}
+
+.daily-brief .time-off-day-heading{
+    font-weight: 600;
+}
+
+.daily-brief .time-off-day-toggle{
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.daily-brief .time-off-day-toggle::before{
+    content: '';
+    width: 10px;
+    height: 10px;
+    flex-shrink: 0;
+    background: url('/arrow_grey_bottom.svg') center / 10px no-repeat;
+    transform: rotate(-90deg);
+}
+
+.daily-brief .time-off-day-toggle[aria-expanded="true"]::before{
+    transform: rotate(0);
+}
+
+.daily-brief .time-off-day-reports:not([hidden]){
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.daily-brief .time-off-day-assignment select{
+    font-weight: 400;
+}
+
+.daily-brief .time-off-report small{
+    display: block;
+    color: #667085;
+    font-size: 12px;
+}
+
+.daily-brief .time-off-period{
+    border-bottom: 1px solid #E8EAED;
+    padding-bottom: 16px;
+    flex-wrap: wrap;
+}
+
+.daily-brief .time-off-modal .time-off-periods{
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+}
+
+.daily-brief .time-off-actions{
+    display: flex;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 12px;
+}
+
+.daily-brief .time-off-period .time-off-actions{
+    margin-top: 0;
+}
+
+.daily-brief .time-off-note,
+.daily-brief .time-off-assignment{
+    font-size: 13px;
+    color: #667085;
+}
+
+.daily-brief .time-off-note{
+    margin-top: 12px;
+}
+
+.daily-brief .time-off-warning{
+    color: #B45309;
+}
+
+.daily-brief .time-off-error{
+    color: #B42318;
+}
+
+@media (max-width: 600px){
+    .daily-brief > div:first-child:has(.time-off-trigger){
+        flex-wrap: wrap;
+    }
+
+    .daily-brief .time-off-modal .time-off-report,
+    .daily-brief .time-off-modal .time-off-all-assignment,
+    .daily-brief .time-off-modal .time-off-day-assignment{
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
 .daily-brief > div:first-child{
     border-bottom: 2px solid #E8EAED;
     background: white;
@@ -151,6 +350,53 @@
 
 .daily-brief .report > :nth-child(2){
     text-wrap-mode: wrap;
+}
+
+.daily-brief .report-name{
+    position: relative;
+}
+
+.daily-brief .report-description{
+    display: inline-block;
+    margin-left: 8px;
+    vertical-align: middle;
+}
+
+.daily-brief .report-description summary{
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    list-style: none;
+    background: url('/info_round.svg') center / 18px no-repeat;
+    color: #4361EE;
+    font-size: 18px;
+    cursor: pointer;
+}
+
+.daily-brief .report-description summary::-webkit-details-marker{
+    display: none;
+}
+
+.daily-brief .report-description > span{
+    display: block;
+    position: absolute;
+    left: 0;
+    top: 100%;
+    z-index: 20;
+    width: 320px;
+    max-width: calc(100vw - 60px);
+    padding: 12px;
+    border: 1px solid #C7D2FE;
+    border-radius: 8px;
+    background-color: #EEF1FD;
+    color: #101828;
+    font-size: 14px;
+    font-weight: 400;
+    line-height: 1.4;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
 }
 
 .daily-brief .report > :nth-child(3),
@@ -833,6 +1079,17 @@
     min-width: 80px;
     max-width: 80px;
     margin: auto 0 auto auto;
+}
+
+.daily-brief .tasks .task-edit{
+    width: 28px;
+    height: 28px;
+    flex-shrink: 0;
+    margin: auto 0;
+    border: 1px solid #E8EAED;
+    border-radius: 7px;
+    background: white url('/admin/edit.svg') center / 14px no-repeat;
+    cursor: pointer;
 }
 
 .daily-brief .tasks .task > div[data-img="do-not-roll-next-brief"],

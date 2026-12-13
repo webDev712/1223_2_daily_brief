@@ -34,6 +34,7 @@ import { useUser } from "@/app/src/components/UserProvider";
 import { sendMessageGlobal } from "@/app/src/components/Chat";
 import { useSearchParams } from "next/navigation";
 import EmployeePerformance from './EmployeePerformance';
+import Below90Report from './Below90Report';
 
 export default function ProductionDashboard() {
     const t = useTranslations('ProductionDashboard');
@@ -187,7 +188,8 @@ export default function ProductionDashboard() {
 
     return (
         <div>
-            {performanceRow && <EmployeePerformance key={performanceRow.id} row={performanceRow} onClose={() => setPerformanceRow(null)} />}
+            <Below90Report onSaved={() => setReload(value => value + 1)} />
+            {performanceRow && <EmployeePerformance key={performanceRow.id} row={performanceRow} onClose={() => setPerformanceRow(null)} onSaved={() => setReload(value => value + 1)} />}
             {loading ? (<Loader></Loader>) : 
                 (<div className="production-dashboard">
                     <div>

@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { pool } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import { beforeCheckTime, companyDate } from "@/lib/date";
-import { getBriefs, managesBriefs } from "@/lib/briefs";
+import { getBriefs, managesBriefs, syncTimeOffAssignments } from "@/lib/briefs";
 import { getActionLogCategories } from "@/lib/config";
 import { schedulePush, type PushNotice } from "@/lib/push";
 import { formatInvenassetMaintenanceText, formatInvenassetSupplySummary, invenassetCompanyConnection, invenassetWebhookUrl, requestInvenasset, submitInvenassetSupplyRequest } from "@/lib/invenasset";
@@ -208,10 +208,11 @@ export async function POST(request: Request) {
                     }
                 }
                 await client.query("UPDATE saved_report SET transfer_at = $1::date WHERE id = $2", [transferAt, r.id]);
+                if (action === "remove_transfer") await syncTimeOffAssignments(client, user.company_id, r.report_id, r.id);
             } else if (action === "take") {
                 if (!departmentEditor) throw Object.assign(new Error("Forbidden"), { status: 403 });
                 if (r.holder_id || r.checked) throw Object.assign(new Error("report_taken"), { status: 409 });
-                await client.query("UPDATE saved_report SET holder_id = $1, assignment_overridden = true WHERE id = $2", [user.id, r.id]);
+                await client.query("UPDATE saved_report SET holder_id = $1, assignment_overridden = true, is_time_off_cover = false WHERE id = $2", [user.id, r.id]);
             } else if (action === "reassign") {
                 if (!manager) throw Object.assign(new Error("Forbidden"), { status: 403 });
                 if (r.checked) throw Object.assign(new Error("report_completed"), { status: 409 });
@@ -225,7 +226,7 @@ export async function POST(request: Request) {
                     `, [holder_id, user.company_id]);
                     if (!target.rows.length) throw Object.assign(new Error("invalid_recipient"), { status: 400 });
                 }
-                await client.query("UPDATE saved_report SET holder_id = $1, assignment_overridden = true WHERE id = $2", [holder_id, r.id]);
+                await client.query("UPDATE saved_report SET holder_id = $1, assignment_overridden = true, is_time_off_cover = false WHERE id = $2", [holder_id, r.id]);
             } else {
                 if (!own && !manager) throw Object.assign(new Error("Forbidden"), { status: 403 });
                 if (action === "undo") {
@@ -249,11 +250,12 @@ export async function POST(request: Request) {
                         await client.query("UPDATE invenasset_connection SET maintenance_etag = NULL WHERE company_id = $1", [user.company_id]);
                     } else {
                         await client.query("UPDATE saved_report SET checked = false, timestamp = NULL, completed_by = NULL WHERE id = $1", [r.id]);
+                        if (r.report_id != null) await syncTimeOffAssignments(client, user.company_id, r.report_id, r.id);
                     }
                 } else {
                     if (r.checked) throw Object.assign(new Error("report_completed"), { status: 409 });
                     if (action === "withdraw") {
-                        await client.query("UPDATE saved_report SET holder_id = NULL, assignment_overridden = true WHERE id = $1", [r.id]);
+                        await client.query("UPDATE saved_report SET holder_id = NULL, assignment_overridden = true, is_time_off_cover = false WHERE id = $1", [r.id]);
                     } else {
                         const text = body.text;
                         if (typeof text !== "string") throw Object.assign(new Error("invalid_value"), { status: 400 });
@@ -331,10 +333,12 @@ export async function POST(request: Request) {
                 const t = body.task;
                 const changed = await client.query(`
                     UPDATE saved_task SET checked = COALESCE($1::boolean, checked),
-                        roll_to_next_brief = COALESCE($2::boolean, roll_to_next_brief)
+                        roll_to_next_brief = COALESCE($2::boolean, roll_to_next_brief),
+                        text = COALESCE($6::text, text), task_type = COALESCE($7::text, task_type)
                     WHERE id = $3
-                        AND saved_brief_id = $4 AND company_id = $5 RETURNING id
-                `, [t.checked ?? null, t.roll_to_next_brief ?? null, t.id, id, user.company_id]);
+                        AND saved_brief_id = $4 AND company_id = $5
+                        AND (($6::text IS NULL AND $7::text IS NULL) OR user_id = $8::uuid OR $9::boolean) RETURNING id
+                `, [t.checked ?? null, t.roll_to_next_brief ?? null, t.id, id, user.company_id, t.text ?? null, t.task_type ?? null, user.id, manager]);
                 if (!changed.rows.length) throw Object.assign(new Error("Not found"), { status: 404 });
             } else if (action === "add_cover" || action === "cover_driver" || action === "update_cover") {
                 const cover = body.cover ?? {};

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
-import { ensureDepartmentBrief, getBriefs, managesBriefs } from "@/lib/briefs";
+import { ensureDepartmentBrief, ensureTimeOffBriefs, getBriefs, managesBriefs } from "@/lib/briefs";
 import sql, { pool } from "@/lib/db";
 import { companyDate } from "@/lib/date";
 import { syncInvenassetMaintenanceTasks } from "@/lib/invenasset";
@@ -19,6 +19,7 @@ export async function GET(request: Request) {
         const includesToday = (!filters.from || filters.from <= today) && (!filters.to || filters.to >= today);
         if (includesToday) {
             await syncInvenassetMaintenanceTasks(user.company_id, today, user.timezone);
+            await ensureTimeOffBriefs(user);
         }
         let rows = await getBriefs(user, filters);
         if (includesToday) {
