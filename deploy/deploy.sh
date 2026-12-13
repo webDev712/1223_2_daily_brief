@@ -58,7 +58,8 @@ rollback() {
     set +e
     printf 'Release failed; restoring previous Daily Brief process\n' >&2
     if [[ -n "$previous" ]]; then
-      DAILYBRIEF_RELEASE_DIR="$previous" pm2 startOrRestart "$previous/ecosystem.config.cjs" --only dailybrief-beta --update-env
+      pm2 delete dailybrief-beta
+      DAILYBRIEF_RELEASE_DIR="$previous" pm2 start "$previous/ecosystem.config.cjs" --only dailybrief-beta
       pm2 save
     else
       pm2 delete dailybrief-beta
@@ -72,7 +73,10 @@ trap 'exit 130' INT
 trap 'exit 143' TERM HUP
 
 attempted=true
-DAILYBRIEF_RELEASE_DIR="$release" pm2 startOrRestart "$release/ecosystem.config.cjs" --only dailybrief-beta --update-env
+if pm2 describe dailybrief-beta > /dev/null 2>&1; then
+  pm2 delete dailybrief-beta
+fi
+DAILYBRIEF_RELEASE_DIR="$release" pm2 start "$release/ecosystem.config.cjs" --only dailybrief-beta
 healthy=false
 for attempt in $(seq 1 30); do
   if curl --fail --silent --show-error --connect-timeout 2 --max-time 3 \
@@ -83,6 +87,15 @@ for attempt in $(seq 1 30); do
   sleep 1
 done
 [[ "$healthy" == true ]] || { printf 'Daily Brief HTTP/database check failed\n' >&2; exit 1; }
+DAILYBRIEF_RELEASE_DIR="$release" node -e '
+const {execFileSync}=require("node:child_process");
+const apps=JSON.parse(execFileSync("pm2",["jlist"],{encoding:"utf8",timeout:10000}));
+const app=apps.find(item=>item.name==="dailybrief-beta");
+if(!app||app.pm2_env.status!=="online"||app.pm2_env.pm_cwd!==process.env.DAILYBRIEF_RELEASE_DIR||app.pm2_env.pm_exec_path!==process.env.DAILYBRIEF_RELEASE_DIR+"/server.js"){
+  throw new Error("PM2 did not activate the requested release");
+}
+console.log("PM2_VERSION_VERIFIED");
+'
 pm2 save
 ln -s "$release" "$deploy_root/current-$release_id"
 mv -Tf "$deploy_root/current-$release_id" "$deploy_root/current"
