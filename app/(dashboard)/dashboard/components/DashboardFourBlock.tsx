@@ -21,6 +21,7 @@ const DashboardFourBlock = ({updatedAt, briefs, filters, fs, fs_high, fs_moderat
     const reports = briefs.flatMap((b: SavedBrief) => b.reports.filter((report: Report) => !report.archived));
     const reportsFinished = briefs.flatMap((b: SavedBrief) => b.reports.filter((r: Report) => r.checked));
     const reportsUnassigned = briefs.flatMap((b: SavedBrief) => b.reports.filter((r: Report) => !r.holder_id));
+    
     const depAttention = departments.filter((dep: Department) => {
         const depBrief = briefs.find((b: SavedBrief) => b.department_id === dep.id);
         const alerts = depBrief?.findings?.filter((f: Finding) => f.type === 'high').length
@@ -43,7 +44,7 @@ const DashboardFourBlock = ({updatedAt, briefs, filters, fs, fs_high, fs_moderat
                 <div style={{color: "#98A2B3"}}>refreshes every 1 min</div>
             </div>
             <div className="four-block four-block-new mt-2">
-                <div img-id="flag-red">
+                <div img-id="flag">
                     <h1>Open Findings</h1>
                     <div className="flex gap-1 mb-2">
                         <div>{fs.length}</div>

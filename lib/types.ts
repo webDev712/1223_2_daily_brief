@@ -324,7 +324,7 @@ export interface Role {
 export interface ProductionRow {
   id: string,
   external_id: number,
-  date: Date,
+  date: string,
   employee_name: string,
   department: string,
   pieces: number,

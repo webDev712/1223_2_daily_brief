@@ -75,14 +75,14 @@ div:has(> .header):has(> .dashboard.new) > .header{
     display: flex !important;
     flex-direction: column !important;
     justify-content: center !important;
-    background: inherit;
+    background-color: inherit;
 }
 
 .react-datepicker-wrapper *{
     font-weight: 400 !important;
     font-size: 14px !important;
     color: #98A2B3 !important;
-    background: inherit;
+    background-color: inherit;
 }
 
 #notifications{

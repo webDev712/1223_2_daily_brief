@@ -1585,7 +1585,7 @@ export default function DailyBrief() {
                         )}
                         {reports_sorted.filter((r: Report) => r.holder_id === user.id && (filters.user_id === '' || filters.user_id === r.holder_id) && (filters.day_time === '' || filters.day_time.toLowerCase() === r.day_time.toLowerCase())).map(
                           (r: Report, i: number) => (
-                            <div {...getReportDeadlineProps(r, b.date, i === 0 ? 'report border-top reports-you-took' : 'report')} key={r.id}>
+                            <div {...getReportDeadlineProps(r, b.date, i === 0 ? 'report border-top reports-you-took' : 'report')} key={`${r.id}_${crypto.randomUUID()}`}>
                               <input className={savingReports.includes(r.id) || noAccessReport(b, r) ? 'd' : ''} disabled={savingReports.includes(r.id) || noAccessReport(b, r)} type='checkbox' checked={r.checked} onChange={() => {
                                 if (!r.checked && r.external_source === 'invenasset' && (r.external_payload?.steps?.length ?? 0) > 1) {
                                   openInvenassetStepModal(b, r);
@@ -1808,7 +1808,7 @@ export default function DailyBrief() {
                         )}
                         {reports_sorted.filter((r: Report) => r.holder_id && r.holder_id !== user.id && (filters.user_id === '' || filters.user_id === r.holder_id) && (filters.day_time === '' || filters.day_time.toLowerCase() === r.day_time.toLowerCase())).map(
                           (r: Report, i: number) => (
-                            <div {...getReportDeadlineProps(r, b.date, i === 0 ? 'report border-top reports-other-users-took' : 'report')} key={r.id}>
+                            <div {...getReportDeadlineProps(r, b.date, i === 0 ? 'report border-top reports-other-users-took' : 'report')} key={`${r.id}-${crypto.randomUUID()}`}>
                               <div></div>
                               {renderReportTitle(r, b)}
                               <div>

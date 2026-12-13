@@ -19,6 +19,7 @@ import { Finding, Report, SavedBrief, User } from "@/lib/types";
 import UserCircle from "@/app/src/components/UserCircle";
 import Gallery from "@/app/src/components/Gallery";
 import { useDate } from "@/app/src/components/DateContext";
+import capitalize from "@/lib/text";
 
 export type DayStatus = "ok" | "warn" | "error";
 
@@ -290,7 +291,7 @@ export default function ActivityCalendar({
           </div>
           <div>
             <h1>Work completed</h1>
-            <div>{Math.round(reportsFinished.length / reports.length * 100)}%</div>
+            <div>{Math.round(reportsFinished.length / reports.length * 100) || 0}%</div>
             <div>{reportsFinished.length} / {reports.length} board items</div>
           </div>
           <div>
@@ -302,14 +303,46 @@ export default function ActivityCalendar({
         <div className="errors-cont">
           <div className="errors-header">
             <b>Departments that need a look</b>
-            <div className="button-w">All briefs of the day</div>
+            <div className="button-w" onClick={() => { window.location.href = '/brief-history' }}>All briefs of the day</div>
           </div>
           <div className="errors-list">
-            {briefsWithErrors.map((b: SavedBrief) => (<div className="department-error red-background red"><span><b>{b.department_name}</b></span> {findErrors(b)}</div>))}
+            {briefsWithErrors.map((b: SavedBrief) => {
+              const href = `/daily-brief?date=${selectedDate && format(selectedDate, 'dd-MM-yyyy')}&department_id=${b.department_id}`;
+              return (
+                <div className="department-error red-background red" key={`brief_with_error_${b.id}`} onClick={() => {window.location.href = href}}>
+                  <span>
+                    <b>{b.department_name}</b>
+                  </span> <div>{findErrors(b)}</div>
+                </div>)
+            })}
             <div className="department-compelete green green-background">
               {briefsCompleted.length} department{briefsCompleted.length !== 1 ? "s" : ""} fully completed · {briefsCompleted.map((b: SavedBrief) => b.department_name).join(", ")}
             </div>
           </div>
+          {fs.length > 0 && <div className="errors-header">
+            <b>Open findings from this day</b>
+            <div className="button-w">View all</div>
+          </div>}
+          <div className="errors-findings">
+            {briefs.map((b: SavedBrief) => {
+              return b.findings?.map((finding: Finding) => {
+                const user_name = leads.find((user: User) => user.id === finding.user_id)?.name || "";
+                return (
+                  <div className={`${finding.type === 'high' ? "high " : ""}error-finding flex`} key={`dashboard-finding-${finding.id}`}>
+                    <div>
+                      <div>{finding.description}</div>
+                      <div>{b.department_name} · {user_name}</div>
+                    </div>
+                    <div className="flex">
+                      <UserCircle user_name={user_name} size={24} round={true}></UserCircle>
+                      <div>{capitalize(finding.type)}</div>
+                    </div>
+                  </div>
+                )
+              })
+            })}
+          </div>
+          <p>Passes, tasks, coverage and queue details for this day are in Brief History.</p>
         </div>
       </div>
     </div>

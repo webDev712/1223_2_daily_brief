@@ -146,13 +146,21 @@ body > .sidebar + div > div:last-child{
   border-radius: 10px;
   border: 1px solid #EAECF0;
   padding: 5px 15px;
-  cursor: pointer;
+  cursor: pointer !important;
   user-select: none;
   width: max-content;
+  background-color: white;
+  height: max-content;
 }
 
 .button-w:hover {
-  background: #f7f8fb;
+  background-color: #f7f8fb;
+}
+
+.go{
+  padding-left: 28px;
+  background-image: url('../public/arrow-right-dark.svg');
+  background-position: left 8px center;
 }
 
 .tg{
@@ -199,6 +207,7 @@ div .progress-bar{
   height: 5px;
   border-radius: 10px;
   margin-bottom: 10px;
+  padding: 0 !important;
 }
 
 .progress-bar span{
@@ -363,8 +372,8 @@ div .progress-bar{
   color: #F04438
 }
 
-[img-id="flag-red"] h1{
-  background-image: url('../public/flag-red.svg');
+[img-id="flag"] h1{
+  background-image: url('../public/flag.svg');
 }
 
 [img-id="clock-green"] h1{
@@ -390,12 +399,18 @@ div .progress-bar{
 .red-background{
   background-color: #FEF3F2 !important;
   padding-bottom: 30px !important;
+  border: none !important;
 }
 
 .green-background{
-  background-color: #ECFDF3;
+  background-color: #ECFDF3 !important;
+  border: none !important;
 }
 
+.blue{
+  border: 1px dashed var(--heat-live-border, #4361EE) !important;
+  background-color: white !important;
+}
 
 .red-background::after{
     content: attr(data-deadline-label);
@@ -413,6 +428,7 @@ div .progress-bar{
 .orange-background{
   background-color: #FFFAEB !important;
   padding-bottom: 30px !important;
+  border: none !important;
 }
 
 .orange-background::after{
@@ -750,6 +766,10 @@ label:has(> input:checked) div:has(> .img-fullscreen){
 img {
   border-radius: 5px !important;
   cursor: pointer !important;
+}
+
+p{
+  margin: 0;
 }
 
 @media (max-width: 1000px) {

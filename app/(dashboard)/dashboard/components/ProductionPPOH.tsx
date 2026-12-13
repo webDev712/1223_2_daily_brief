@@ -1,0 +1,230 @@
+"use client";
+
+import { Bar, BarChart, Cell, LabelList, ReferenceLine, ResponsiveContainer, XAxis, YAxis } from "recharts";
+import { ProductionRow } from "@/lib/types";
+import { addDays, format, isToday, isYesterday, subDays } from "date-fns";
+import './css/ProductionPPOH.css';
+import { Dispatch, SetStateAction, useState } from "react";
+import DatePicker from "react-datepicker";
+import UserCircle from "@/app/src/components/UserCircle";
+
+interface Props {
+    data: ProductionRow[];
+    date: Date;
+    setDate: Dispatch<SetStateAction<Date>>;
+}
+
+const ProductionPPOH = ({ data, date, setDate }: Props) => {
+    const previousSevenDays: { date: string; rows: ProductionRow[]; avgPPOH: number, avgTarget: number }[] = [
+        { date: format(subDays(date, 1), 'MM-dd-yyyy'), rows: [], avgPPOH: 0, avgTarget: 0 },
+        { date: format(subDays(date, 2), 'MM-dd-yyyy'), rows: [], avgPPOH: 0, avgTarget: 0 },
+        { date: format(subDays(date, 3), 'MM-dd-yyyy'), rows: [], avgPPOH: 0, avgTarget: 0 },
+        { date: format(subDays(date, 4), 'MM-dd-yyyy'), rows: [], avgPPOH: 0, avgTarget: 0 },
+        { date: format(subDays(date, 5), 'MM-dd-yyyy'), rows: [], avgPPOH: 0, avgTarget: 0 },
+        { date: format(subDays(date, 6), 'MM-dd-yyyy'), rows: [], avgPPOH: 0, avgTarget: 0 },
+        { date: format(subDays(date, 7), 'MM-dd-yyyy'), rows: [], avgPPOH: 0, avgTarget: 0 },
+    ];
+
+    const PPOHbyDepartments: Record<string, {avgPPOH: number, avgTarget: number, rows: ProductionRow[]}> = {};
+    let usersDayBefore: {rows: ProductionRow[], avgPPOH: number, avgTarget: number}[] = [];
+    
+    data.forEach((row: ProductionRow) => {
+        const day = previousSevenDays.find((d) => d.date === row.date);
+        if (day) day.rows.push(row);
+    });
+    previousSevenDays[0]?.rows.map((row: ProductionRow) => {
+        if (!Object.keys(PPOHbyDepartments).includes(row.department)) 
+            PPOHbyDepartments[row.department] = {avgPPOH: 0, avgTarget: 0, rows: []}
+        PPOHbyDepartments[row.department].rows.push(row);
+
+        const user = usersDayBefore.find((row_local) => row_local.rows.length && row_local.rows[0].employee_name === row.employee_name);
+        if (!user) usersDayBefore.push({rows: [row], avgPPOH: 0, avgTarget: 0});
+        else user.rows.push(row);
+    })
+    previousSevenDays.forEach((row) => {
+        row.avgPPOH = Math.round((row.rows.reduce((acc: number, r: ProductionRow) => acc + (r.ppoh ?? 0), 0) / row.rows.filter((r: ProductionRow) => r.ppoh).length) || 0);
+        row.avgTarget = Math.round((row.rows.reduce((acc: number, r: ProductionRow) => acc + (r.ppoh && r.target_ppoh ? r.target_ppoh : 0), 0) / row.rows.filter((r: ProductionRow) => r.ppoh && r.target_ppoh).length) || 0);
+    });
+
+    usersDayBefore.forEach((user) => {
+        user.avgPPOH = Math.round(((user.rows.reduce((acc: number, row: ProductionRow) => acc + (row.ppoh ?? 0), 0) / user.rows.filter((row: ProductionRow) => row.ppoh).length) || 0) * 100) / 100;
+        user.avgTarget = Math.round(((user.rows.reduce((acc: number, row: ProductionRow) => acc + (row.target_ppoh ?? 0), 0) / user.rows.filter((row: ProductionRow) => row.ppoh && row.target_ppoh).length) || 0) * 100) / 100;
+    })
+    const ratio = (u: { avgPPOH: number; avgTarget: number }) =>
+        u.avgTarget ? u.avgPPOH / u.avgTarget : null;
+
+    usersDayBefore = [...usersDayBefore].sort((a, b) => {
+        const ra = ratio(a);
+        const rb = ratio(b);
+
+        if (ra === null && rb === null) return a.avgPPOH - b.avgPPOH;
+        if (ra === null) return 1;
+        if (rb === null) return -1;
+        return ra - rb;
+    });
+    Object.keys(PPOHbyDepartments).forEach((department: string) => {
+        PPOHbyDepartments[department].avgPPOH = Math.round((PPOHbyDepartments[department].rows.reduce((acc: number, row: ProductionRow) => acc + (row.ppoh ?? 0), 0) 
+        / PPOHbyDepartments[department].rows.filter((r: ProductionRow) => r.ppoh).length || 0));
+        PPOHbyDepartments[department].avgTarget = Math.round(
+            (PPOHbyDepartments[department].rows.reduce((acc: number, row: ProductionRow) => acc + (row.ppoh && row.target_ppoh ? row.target_ppoh : 0), 0) 
+            / PPOHbyDepartments[department].rows.filter((r: ProductionRow) => r.ppoh && r.target_ppoh).length || 0) * 100) / 100;
+    })
+    const avgTargetTotal = Math.round(previousSevenDays.reduce((acc: number, day: { date: string; rows: ProductionRow[]; avgPPOH: number, avgTarget: number }) => acc + day.avgTarget, 0) / previousSevenDays.length * 100) / 100;
+    const avgPPOHTotal = Math.round(previousSevenDays.reduce((acc: number, day: { date: string; rows: ProductionRow[]; avgPPOH: number, avgTarget: number }) => acc + day.avgPPOH, 0) / previousSevenDays.length * 100) / 100;
+
+    const chartData = [...previousSevenDays].reverse().map((d, i) => ({
+        date: d.date,
+        avgPPOH: d.avgPPOH,
+        label: format(subDays(date, 7 - i), "EEE"),
+    }));
+
+    const usersLen = usersDayBefore.length;
+    const usersBelowLen = usersDayBefore.filter((user) => user.avgPPOH < user.avgTarget).length;
+    const usersNoDataLen = usersDayBefore.filter((user) => user.avgPPOH === 0 || user.avgTarget === 0).length;
+
+    const [filter, setFilter] = useState('');
+    return (
+        <div className="production-ppoh-container">
+            <div>
+                <div>
+                    <b>Production & Employee KPI</b>
+                    <p>{format(date, 'EEEE, MMMM d')} · from SMRT</p>
+                </div>
+                <div className="button-w left" onClick={() => {setDate(prev => addDays(prev, -1))}}></div>
+                <DatePicker className="picker input" locale={false ? 'es' : undefined} selected={date} onChange={(d: Date | null) => d && setDate(d)} dateFormat={`${isToday(date) ? "'Today' · " : isYesterday(date) ? "'Yesterday' · " : ""}EEE, MMM dd`} maxDate={new Date()}></DatePicker>
+                <div className={(isToday(date) ? "d " : "") + 'button-w right'} onClick={() => {if(!isToday(date)) setDate(prev => addDays(prev, 1))}}></div>
+                <div className="button-w go" onClick={() => { window.location.href = '/production-dashboard' }}>View all employees</div>
+            </div>
+            <div>
+                <div>
+                    <div>
+                        <div>
+                            <p>Average PPOH</p>
+                            <div>
+                                <div></div>
+                                <div>Target</div>
+                            </div>
+                        </div>
+                        <h1>{avgPPOHTotal}</h1>
+                        <div>Average Target PPOH - {avgTargetTotal}</div>
+                    </div>
+                    <div style={{height: 200}}>
+                        <ResponsiveContainer width="100%" height="100%">
+                            <BarChart data={chartData} margin={{ top: 4, right: 0, bottom: 0, left: 0 }} barCategoryGap="8%">
+                                <ReferenceLine y={avgTargetTotal} stroke="#111827" strokeDasharray="4 4" ifOverflow="extendDomain"
+                                    label={({ viewBox }) => (
+                                        <text x={viewBox.x + viewBox.width - 10} y={viewBox.y - 6} textAnchor="end" fontSize={12} fill="black" fontWeight={600}>{avgTargetTotal}</text>
+                                    )}
+                                />
+                                <YAxis hide />
+                                <XAxis
+                                    dataKey="date"
+                                    interval={0}
+                                    axisLine={false}
+                                    tickLine={false}
+                                    tick={({ x, y, index }) => {
+                                        const isLast = index === chartData.length - 1;
+                                        return (
+                                            <text
+                                                x={x}
+                                                y={Number(y) + 16}
+                                                textAnchor="middle"
+                                                fontSize={13}
+                                                fontWeight={isLast ? 500 : 400}
+                                                fill={isLast ? "#111827" : "#9ca3af"}
+                                            >
+                                                {chartData[index].label}
+                                            </text>
+                                        );
+                                    }}
+                                />
+                                <Bar dataKey="avgPPOH" radius={[6, 6, 0, 0]} isAnimationActive={false}>
+                                    <LabelList
+                                        dataKey="avgPPOH"
+                                        position="insideTop"
+                                        fontSize={12}
+                                        fill="white"
+                                        formatter={(v) => v || ""} />
+                                    {chartData.map((d, i) => (
+                                        <Cell key={d.date} fill={i === chartData.length - 1 ? '#3d53e4' : '#c9cde8'} />
+                                    ))}
+                                </Bar>
+                            </BarChart>
+                        </ResponsiveContainer>
+                    </div>
+                </div>
+                <div className="by-departments">
+                    <div>
+                        <b>Output vs target by department</b>
+                        <div>actual / target</div>
+                        <div>%</div>
+                    </div>
+                    {Object.keys(PPOHbyDepartments).map((department: string) => {
+                        const value = PPOHbyDepartments[department];
+                        let width = 0;
+                        if (value.avgPPOH && value.avgTarget) 
+                            width = Math.round(value.avgPPOH / value.avgTarget * 10000) / 100;
+                        if (value.avgPPOH > value.avgTarget)
+                            width = 100;
+                        return (
+                            <div className="flex by-department" key={`dep-${department}`}>
+                                <div>{department}</div>
+                                <div className="progress-bar"><span style={{width: `${width}%`, backgroundColor: width < 100 ? "#F79009" : ""}}></span></div>
+                                <div>{value.avgPPOH} / {value.avgTarget}</div>
+                                <div className={width < 100 ? "orange" : ""}>{width}%</div>
+                            </div>
+                        )
+                    })}
+                </div>
+            </div>
+            <div>
+                <div className="ppoh-employees-header">
+                    <div>
+                        <b>Employee Performance</b>
+                        <p>Actual PPOH vs each person’s own target in SMRT · lowest first</p>
+                    </div>
+                    <div className="buttons">
+                        <div className={filter === "" ? "selected" : ""} onClick={() => {setFilter('')}}>All · {usersLen}</div>
+                        <div className={filter === "below" ? "selected" : ""} onClick={() => {setFilter('below')}}>Below · {usersBelowLen}</div>
+                        <div className={filter === "no-data" ? "selected" : ""} onClick={() => {setFilter('no-data')}}>No data · {usersNoDataLen}</div>
+                    </div>
+                </div>
+                <div className="ppoh-employees">
+                    <div>
+                        <div className="flex ppoh-employee">
+                            <div>EMPLOYEE</div>
+                            <div>ACTUAL</div>
+                            <div>TARGET</div>
+                            <div>% OF TARGET</div>
+                        </div>
+                    </div>
+                    {usersDayBefore.filter((user) => {
+                        return !filter ||
+                                (filter === 'no-data' && (user.avgPPOH === 0 || user.avgTarget === 0)) ||
+                                (filter === 'below' && user.avgPPOH < user.avgTarget) 
+                        }).map((user) => {
+                        let width = 0;
+                        if (user.avgPPOH && user.avgTarget) 
+                            width = Math.round(user.avgPPOH / user.avgTarget * 100);
+
+                        if (user.rows.length)
+                            return (
+                                <div className="flex ppoh-employee" key={user.rows[0].external_id}>
+                                    <UserCircle user_name={user.rows[0]?.employee_name} size={25} round={true}></UserCircle>
+                                    <div>
+                                        <div>{user.rows[0]?.employee_name}</div>
+                                        <div>{user.rows[0]?.department}</div>
+                                    </div>
+                                    <div>{user.avgPPOH > 0 ? user.avgPPOH : "-"}</div>
+                                    <div>{user.avgTarget > 0 ? user.avgTarget : "-"}</div>
+                                    <div className="progress-bar"><span style={{width: `${width}%`, backgroundColor: width < 100 ? "#F04438" : "#12B76A"}}></span></div>
+                                    <div className={width > 0 ? (width < 100 ? 'red b' : 'green b') : ""}>{width === 0 ? "No data" : `${width}%`}</div>
+                                </div>)
+                        })}
+                </div>
+            </div>
+        </div>
+    );
+};
+
+export default ProductionPPOH;

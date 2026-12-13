@@ -8,7 +8,7 @@ interface LoaderProps {
 export default function Loader({ solid = false, small = false }: LoaderProps) {
     useEffect(() => {
         window.scrollTo(0, 0);
-        const originalOverflow = document.body.style.overflow;
+        const originalOverflow = 'auto';
 
         document.body.style.overflow = 'hidden';
 
