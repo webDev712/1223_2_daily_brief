@@ -285,7 +285,7 @@ export async function POST(request: Request) {
                                                             background-color: #2563eb;
                                                             border-radius: 7px;
                                                         ">
-                                                        <a href="https://dailybrief-web.vercel.app/landing"
+                                                        <a href="${process.env.AUTH_URL}/landing"
                                                             style="
                                                                 display: inline-block;
                                                                 padding: 14px 30px;

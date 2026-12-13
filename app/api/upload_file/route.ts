@@ -1,8 +1,13 @@
 import { NextResponse } from "next/server";
-import { put } from "@vercel/blob";
+import { auth } from "@/auth";
+import { saveUpload } from "@/lib/storage";
 
 export async function POST(request: Request) {
   try {
+    const session = await auth();
+    if (!session?.user) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
     const formData = await request.formData();
     const file = formData.get("file");
 
@@ -20,19 +25,8 @@ export async function POST(request: Request) {
       );
     }
 
-    const blob = await put(
-      `chat-attachments/${crypto.randomUUID()}`,
-      file,
-      {
-        access: "private",
-        contentType: 'application/octet-stream',
-        addRandomSuffix: true,
-        storeId: process.env.BLOB_STORE_ID,
-        token: process.env.BLOB_READ_WRITE_TOKEN,
-      }
-    );
-
-    return NextResponse.json({ url: blob.url, size: file.size });
+    const pathname = await saveUpload(file, "chat-attachments");
+    return NextResponse.json({ url: pathname, size: file.size });
   } catch (error) {
     console.error("Error while adding file:", error);
 

@@ -1,5 +1,6 @@
 import { Dispatch, SetStateAction } from "react";
 import GalleryPhoto from "./GalleryPhoto";
+import { getImageUrl } from "@/lib/img";
 import './css/Gallery.css';
 
 type GalleryProps = {
@@ -19,7 +20,7 @@ const Gallery = ({imgsURLs, setImgsURLs, canDelete=true}: GalleryProps) => {
         <div className="gallery">
             {imgsURLs.map((imgURL: string) => {
                 return (
-                    <GalleryPhoto url={`/api/blob_image?pathname=${imgURL.slice(57)}`} deleteFunc={() => deleteByURL(imgURL)} canDelete={canDelete} key={crypto.randomUUID()}></GalleryPhoto>
+                    <GalleryPhoto url={getImageUrl(imgURL)} deleteFunc={() => deleteByURL(imgURL)} canDelete={canDelete} key={crypto.randomUUID()}></GalleryPhoto>
                 )
             })}
         </div>

@@ -8,7 +8,7 @@ import ImageUploader from './ImageUploader';
 import FileUploader from './FileUploader';
 import { useUser } from './UserProvider';
 import UserCircle from './UserCircle';
-import isBlobLink from '@/lib/img';
+import isBlobLink, { getImageUrl } from '@/lib/img';
 import { format } from 'date-fns';
 import { toast } from 'sonner';
 import Loader from './Loader';
@@ -531,7 +531,7 @@ const Chat = ({openChat, setOpenChat, class_name}: {
                                                         {isBlobLink(message.text) || parseFileAttachment(message.text) !== null ?
                                                                 (
                                                                     parseFileAttachment(message.text) === null ?
-                                                                        (<img src={`/api/blob_image?pathname=${message.text.slice(57)}`} alt={t('messages.image')} onLoad={() => {
+                                                                        (<img src={getImageUrl(message.text)} alt={t('messages.image')} onLoad={() => {
                                                                             requestAnimationFrame(() => {
                                                                             const container = messagesRef.current;
 

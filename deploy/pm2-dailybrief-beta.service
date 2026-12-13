@@ -1,0 +1,17 @@
+[Unit]
+Description=Daily Brief beta PM2
+After=network.target postgresql.service
+
+[Service]
+Type=forking
+User=@@SSH_USER@@
+Environment=PATH=/usr/bin:/bin
+Environment=PM2_HOME=@@DEPLOY_ROOT@@/shared/pm2
+PIDFile=@@DEPLOY_ROOT@@/shared/pm2/pm2.pid
+ExecStart=/usr/bin/pm2 resurrect
+ExecReload=/usr/bin/pm2 reload dailybrief-beta
+ExecStop=/usr/bin/pm2 kill
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

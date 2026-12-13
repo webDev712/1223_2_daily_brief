@@ -30,12 +30,12 @@ export async function POST(request: NextRequest) {
             ],
 
             success_url:
-                `https://dailybrief-web.vercel.app/landing?message=${encodeURIComponent(
+                `${process.env.AUTH_URL}/landing?message=${encodeURIComponent(
                     'Success! Now you can log in to your account.'
                 )}`,
 
             cancel_url:
-                'https://dailybrief-web.vercel.app/payment/cancel',
+                `${process.env.AUTH_URL}/payment/cancel`,
 
             customer_email: email,
 

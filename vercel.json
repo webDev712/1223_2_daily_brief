@@ -1,4 +1,9 @@
 {
+  "git": {
+    "deploymentEnabled": {
+      "VPS": false
+    }
+  },
   "crons": [
     {
       "path": "/api/cron/sync-ppoh",

@@ -1,0 +1,79 @@
+name: Deploy Daily Brief VPS
+
+on:
+  push:
+    branches:
+      - VPS
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dailybrief-vps
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/VPS'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+      VPS_HOST: ${{ secrets.VPS_HOST }}
+      VPS_USER: ${{ secrets.VPS_USER }}
+      VPS_DIRECTORY: dailybrief
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '20.19.6'
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund --fetch-timeout=30000 --fetch-retries=1
+      - name: Build production application
+        run: npm run build
+      - name: Package only runtime files
+        shell: bash
+        run: |
+          set -euo pipefail
+          staging="$RUNNER_TEMP/dailybrief-release"
+          mkdir "$staging"
+          cp -a .next/standalone/server.js .next/standalone/package.json .next/standalone/node_modules "$staging/"
+          mkdir "$staging/.next"
+          cp -a .next/standalone/.next/. "$staging/.next/"
+          cp -a public "$staging/public"
+          mkdir -p "$staging/.next/static"
+          cp -a .next/static/. "$staging/.next/static/"
+          cp deploy/ecosystem.config.cjs "$staging/ecosystem.config.cjs"
+          cp deploy/sync-ppoh.mjs "$staging/sync-ppoh.mjs"
+          tar --exclude='.env*' --exclude='*/.env*' --exclude='.git' --exclude='*.dump' --exclude='*.sql' \
+              --exclude='public/uploads' -czf "$RUNNER_TEMP/dailybrief-release.tar.gz" \
+              -C "$staging" server.js package.json node_modules .next public ecosystem.config.cjs sync-ppoh.mjs
+          printf 'Archive size: '
+          du -h "$RUNNER_TEMP/dailybrief-release.tar.gz"
+      - name: Deploy verified release through SSH
+        shell: bash
+        env:
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          umask 077
+          test -n "$VPS_SSH_KEY"
+          test -n "$VPS_HOST"
+          test -n "$VPS_USER"
+          test -n "$VPS_KNOWN_HOSTS"
+          key="$RUNNER_TEMP/dailybrief-ssh-key"
+          known_hosts="$RUNNER_TEMP/dailybrief-known-hosts"
+          printf '%s\n' "$VPS_SSH_KEY" > "$key"
+          unset VPS_SSH_KEY
+          printf '%s\n' "$VPS_KNOWN_HOSTS" > "$known_hosts"
+          unset VPS_KNOWN_HOSTS
+          options=(-i "$key" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$known_hosts" -o ConnectTimeout=15 -o ServerAliveInterval=15 -o ServerAliveCountMax=12)
+          release_id="$GITHUB_SHA-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          archive_sha=$(sha256sum "$RUNNER_TEMP/dailybrief-release.tar.gz" | cut -d ' ' -f 1)
+          scp "${options[@]}" "$RUNNER_TEMP/dailybrief-release.tar.gz" "$VPS_USER@$VPS_HOST:$VPS_DIRECTORY/incoming/$release_id.tar.gz"
+          scp "${options[@]}" deploy/deploy.sh "$VPS_USER@$VPS_HOST:$VPS_DIRECTORY/incoming/deploy-$release_id.sh"
+          ssh -T "${options[@]}" "$VPS_USER@$VPS_HOST" "bash '$VPS_DIRECTORY/incoming/deploy-$release_id.sh' '$release_id' '$archive_sha'"

@@ -15,7 +15,7 @@ import { randomInt } from 'crypto';
 import capitalize from '@/lib/text';
 import UserCircle, { clearOfTheTo } from '@/app/src/components/UserCircle';
 import ImageUploader from '@/app/src/components/ImageUploader';
-import isBlobLink from '@/lib/img';
+import isBlobLink, { getImageUrl } from '@/lib/img';
 import scrollToElement from '@/lib/html_document';
 import { useLocale, useTranslations } from 'next-intl';
 import { getActionLogCategories } from '@/lib/config';
@@ -1775,7 +1775,7 @@ export default function DailyBrief() {
                                       <label>
                                         <input type="checkbox" style={{ display: 'none' }} />
 
-                                        <img src={`/api/blob_image?pathname=${r.text.slice(57)}`}  alt='Image' className='input' />
+                                        <img src={getImageUrl(r.text)}  alt='Image' className='input' />
                                         <div style={{position: 'relative'}}>
                                           <div className="x" style={{ position: 'absolute', right: 5, top: 5 }}   onClick={(e) => {
                                               e.preventDefault();
@@ -1787,7 +1787,7 @@ export default function DailyBrief() {
 
                                               if (checkbox) checkbox.checked = false;
                                             }}>x</div>
-                                          <img className='img-fullscreen input ' src={`/api/blob_image?pathname=${r.text.slice(57)}`} alt='Image' />
+                                          <img className='img-fullscreen input ' src={getImageUrl(r.text)} alt='Image' />
                                         </div>
 
                                       </label>
@@ -1824,7 +1824,7 @@ export default function DailyBrief() {
                                       <label>
                                         <input type="checkbox" style={{ display: 'none' }} />
 
-                                        <img src={`/api/blob_image?pathname=${r.text.slice(57)}`}  alt='Image' />
+                                        <img src={getImageUrl(r.text)}  alt='Image' />
                                         <div style={{position: 'relative'}}>
                                           <div className="x" style={{ position: 'absolute', right: 5, top: 5 }}   onClick={(e) => {
                                               e.preventDefault();
@@ -1836,7 +1836,7 @@ export default function DailyBrief() {
 
                                               if (checkbox) checkbox.checked = false;
                                             }}>x</div>
-                                          <img className='img-fullscreen input ' src={`/api/blob_image?pathname=${r.text.slice(57)}`} alt='Image' />
+                                          <img className='img-fullscreen input ' src={getImageUrl(r.text)} alt='Image' />
                                         </div>
 
                                       </label>

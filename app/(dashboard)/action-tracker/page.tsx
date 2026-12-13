@@ -38,6 +38,7 @@ import {
 import "react-date-range/dist/styles.css";
 import "react-date-range/dist/theme/default.css";
 import ImageUploader from '@/app/src/components/ImageUploader';
+import { getImageUrl, imagePattern } from '@/lib/img';
 import Link from 'next/link';
 import MentionsHelper from '@/app/src/components/MentionsHelper';
 import InvenassetSupplyPicker, {
@@ -958,19 +959,18 @@ export default function ActionTracker () {
                                             <div>{format(new Date(action.date), 'MM-dd-yyyy hh:mm aa')}</div>
                                             <div>
                                                 {
-                                                    action.text.match(/https:\/\/n4mbcrosj0yqsqe6\.private\.blob\.vercel-storage\.com\/photos\/\S+/)
+                                                    action.text.match(imagePattern)
                                                     ?
                                                     (
                                                         <div>
                                                             <img
-                                                                src={"/api/blob_image?pathname="+encodeURIComponent("photos/" + action.text.match(/https:\/\/n4mbcrosj0yqsqe6\.private\.blob\.vercel-storage\.com\/photos\/(\S+)/)?.[1])}
+                                                                src={getImageUrl(action.text.match(imagePattern)?.[0] ?? "")}
                                                                 alt='image'
                                                                 className='action-chat-image'
                                                             />
 
                                                             <div>
-                                                                {/* {"/api/blob_image?pathname="+action.text.match(/https:\/\/n4mbcrosj0yqsqe6\.private\.blob\.vercel-storage\.com\/photos\/(\S+)/)?.[1]} */}
-                                                                {action.text.replace(/https:\/\/n4mbcrosj0yqsqe6\.private\.blob\.vercel-storage\.com\/photos\/\S+/, "")}
+                                                                {action.text.replace(imagePattern, "")}
                                                             </div>
                                                         </div>
                                                     )
