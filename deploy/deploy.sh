@@ -48,7 +48,6 @@ tar -xzf "$archive" --no-same-owner --no-same-permissions -C "$release"
 test -f "$release/server.js"
 test -f "$release/.next/BUILD_ID"
 test -f "$release/ecosystem.config.cjs"
-ln -s "$deploy_root/shared/uploads" "$release/public/uploads"
 
 attempted=false
 completed=false
