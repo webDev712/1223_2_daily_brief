@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { usePathname } from "next/navigation";
 
 import Sidebar from "./src/components/Sidebar";
 import Header from "./src/components/Header";
@@ -17,27 +18,28 @@ export default function DashboardClient({
   children: React.ReactNode;
 }) {
   const [openChat, setOpenChat] = useState(false);
+  const isBrief = usePathname() === "/daily-brief";
 
   return (
     <UserProvider user={user}>
       <DateProvider>
         <Sidebar user={user} />
 
-        <div>
-          <Header
+        <div className={isBrief ? "brief-shell" : undefined}>
+          {!isBrief && <Header
             user_name={user.name}
             user_role={user.role}
             user_id={user.id}
-          />
+          />}
 
-          <Chat
+          {!isBrief && <Chat
             class_name="mobile_chat chat"
             openChat={openChat}
             setOpenChat={setOpenChat}
-          />
+          />}
 
           {children}
-          <FeedbackWidget />
+          {!isBrief && <FeedbackWidget />}
         </div>
       </DateProvider>
     </UserProvider>
