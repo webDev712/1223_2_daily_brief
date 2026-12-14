@@ -634,6 +634,7 @@
       "operationMapping": "SMRT registra Finishing y Steam Tunnel / PFF Sankosha como Press.",
       "activityHoursHint": "Las horas activas cuentan intervalos de 15 minutos con eventos, no horas de fichaje. Los huecos no demuestran inactividad.",
       "title": "Informe por debajo del 90%",
+      "button": "Por debajo del 90%",
       "close": "Cerrar informe",
       "detailsFor": "Por debajo del 90% · {name}",
       "closeDetails": "Volver a la lista de empleados",

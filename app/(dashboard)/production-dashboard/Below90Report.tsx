@@ -33,7 +33,7 @@ export type BelowDay = {
     below_excused: boolean | null;
 };
 
-export default function Below90Report({ onSaved }: { onSaved: () => void }) {
+export default function Below90Report({ triggerTargets, onSaved }: { triggerTargets: (HTMLElement | null)[]; onSaved: () => void }) {
     const t = useTranslations('ProductionDashboard.below90');
     const locale = useLocale();
     const user = useUser();
@@ -121,9 +121,9 @@ export default function Below90Report({ onSaved }: { onSaved: () => void }) {
     if (user.id !== user.main_admin_id && user.role.toLowerCase() !== 'manager' && !user.permissions.see_production_dashboard) return null;
 
     return <>
-        <div className="below90-trigger"><button type="button" className="button-w-bl" onClick={() => {
+        {triggerTargets.map((target, index) => target && createPortal(<button type="button" className="button-w-bl" onClick={() => {
             setSelected(null); setError(''); setStatus(''); setOpened(true);
-        }}>{t('title')}</button></div>
+        }}>{t('button')}</button>, target, String(index)))}
         {opened && createPortal(<dialog ref={dialog} className="below90-dialog" aria-labelledby="below90-title"
             onCancel={() => setOpened(false)}
             onClick={event => { if (event.target === event.currentTarget) setOpened(false); }}>
