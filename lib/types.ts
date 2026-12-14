@@ -101,6 +101,7 @@ export interface Report {
   id: number;
   text: string;
   name: string;
+  description?: string | null;
   source: string;
   checked: boolean;
   saved_brief_id: number;
@@ -121,6 +122,8 @@ export interface Report {
   backup_holder_id?: string;
   check_before?: string;
   planned_holder_id?: string | null;
+  planned_holder_name?: string | null;
+  is_time_off_cover?: boolean;
   holder_name?: string | null;
   completed_by?: string | null;
   completed_by_name?: string | null;
@@ -185,6 +188,30 @@ export interface Task {
   roll_to_next_brief: boolean;
   user_id?: string | null;
   author_name?: string | null;
+}
+
+export interface TimeOffReport {
+  report_id: number;
+  date: string;
+  slot_key: string;
+  department_id: string;
+  name?: string;
+  department_name?: string;
+  day_time?: string;
+  shift_name?: string | null;
+  check_before?: string | null;
+  locked?: boolean;
+  replacement_user_id?: string | null;
+  replacement_name?: string | null;
+}
+
+export interface TimeOffPeriod {
+  id: string;
+  employee_id: string;
+  employee_name: string;
+  start_date: string;
+  end_date: string;
+  reports: TimeOffReport[];
 }
 
 export interface User {

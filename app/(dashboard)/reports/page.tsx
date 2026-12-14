@@ -68,6 +68,7 @@ export default function Reports() {
   const [reportToAdd, setReportToAdd] = useState<Report>({
       id: 0,
       name: '',
+      description: '',
       text: '',
       checked: false,
       saved_brief_id: 0,
@@ -660,6 +661,12 @@ return (
                 </div>
               </div>
               <div>
+                <div><label htmlFor="new_report_description">{t("field_description")}</label></div>
+                <div>
+                  <textarea id="new_report_description" rows={3} value={reportToAdd.description ?? ''} onChange={e => setReportToAdd({...reportToAdd, description: e.target.value})}/>
+                </div>
+              </div>
+              <div>
                 <div>{t("field_source")}</div>
                 <div>
                   <select id="new_report_source" className="input" value={reportToAdd.source} onChange={e => setReportToAdd({...reportToAdd, source: e.target.value})}>
@@ -857,7 +864,7 @@ return (
                           toast.error(t("no_permission"))
                           return;
                         }
-                        setReportToAdd({...reportToAdd, id: 0, name: '', source: getReportsTypes()[0], metric: 'No Metric', metric_range_from: 0, metric_range_to: 100, department_id: undefined, schedules: [newSchedule()], assigned_to: {all: {assigned: false, list: [],}, person: {assigned: false, list: [], }, department: { assigned: true, list: [dep.id], }, } })
+                        setReportToAdd({...reportToAdd, id: 0, name: '', description: '', source: getReportsTypes()[0], metric: 'No Metric', metric_range_from: 0, metric_range_to: 100, department_id: undefined, schedules: [newSchedule()], assigned_to: {all: {assigned: false, list: [],}, person: {assigned: false, list: [], }, department: { assigned: true, list: [dep.id], }, } })
                         setReportDepartmentId(dep.id);
                         setShowAssignedReport({...reportToAdd, assigned_to: {all: {assigned: false, list: [],}, person: {assigned: false, list: [], }, department: { assigned: true, list: [dep.id], }, } });
                         setShowAddReport(true);
@@ -869,7 +876,7 @@ return (
                         toast.error(t("no_permission"))
                         return;
                       }
-                      setReportToAdd({...reportToAdd, id: 0, name: '', source: getReportsTypes()[0], metric: 'No Metric', metric_range_from: 0, metric_range_to: 100, department_id: undefined, schedules: [newSchedule()], assigned_to: {all: {assigned: false, list: [],}, person: {assigned: false, list: [], }, department: { assigned: true, list: [dep.id], }, } })
+                      setReportToAdd({...reportToAdd, id: 0, name: '', description: '', source: getReportsTypes()[0], metric: 'No Metric', metric_range_from: 0, metric_range_to: 100, department_id: undefined, schedules: [newSchedule()], assigned_to: {all: {assigned: false, list: [],}, person: {assigned: false, list: [], }, department: { assigned: true, list: [dep.id], }, } })
                       setReportDepartmentId(dep.id);
                       setShowAssignedReport({...reportToAdd, assigned_to: {all: {assigned: false, list: [],}, person: {assigned: false, list: [], }, department: { assigned: true, list: [dep.id], }, } });
                       setShowAddReport(true);

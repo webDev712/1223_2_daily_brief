@@ -34,6 +34,7 @@ import { useUser } from "@/app/src/components/UserProvider";
 import { sendMessageGlobal } from "@/app/src/components/Chat";
 import { useSearchParams } from "next/navigation";
 import EmployeePerformance from './EmployeePerformance';
+import Below90Report from './Below90Report';
 
 export default function ProductionDashboard() {
     const t = useTranslations('ProductionDashboard');
@@ -130,6 +131,8 @@ export default function ProductionDashboard() {
     const [resultsCount, setResultsCount] = useState(0);
 
     const [reload, setReload] = useState(0);
+    const [below90DesktopTrigger, setBelow90DesktopTrigger] = useState<HTMLDivElement | null>(null);
+    const [below90MobileTrigger, setBelow90MobileTrigger] = useState<HTMLDivElement | null>(null);
 
     const sendNotes = (id: string, newNotes: string) => {
         fetch('/api/ppohMaster', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({id: id, notes: newNotes})}).then(res => {if (res.status === 200) toast.success(t('toasts.notesUpdated'))})
@@ -187,7 +190,8 @@ export default function ProductionDashboard() {
 
     return (
         <div>
-            {performanceRow && <EmployeePerformance key={performanceRow.id} row={performanceRow} onClose={() => setPerformanceRow(null)} />}
+            <Below90Report triggerTargets={[below90DesktopTrigger, below90MobileTrigger]} onSaved={() => setReload(value => value + 1)} />
+            {performanceRow && <EmployeePerformance key={performanceRow.id} row={performanceRow} onClose={() => setPerformanceRow(null)} onSaved={() => setReload(value => value + 1)} />}
             {loading ? (<Loader></Loader>) : 
                 (<div className="production-dashboard">
                     <div>
@@ -308,6 +312,7 @@ export default function ProductionDashboard() {
                                 setReload(prev => prev + 1);
                             }}
                         >{t('filters.showAllNotes')}</div>
+                        <div className="below90-trigger desktop" ref={setBelow90DesktopTrigger} />
                         <div className="mobile">
                         <div className="button-d-bl-sm" onClick={() => {
                             if (dateFrom > dateTo) {
@@ -325,7 +330,7 @@ export default function ProductionDashboard() {
                                 setReload(prev => prev + 1);
                             }}
                         >{t('filters.showAllNotes')}</div>
-
+                        <div className="below90-trigger" ref={setBelow90MobileTrigger} />
                         </div>
                     </div>
                     <div className="table-wrapper">

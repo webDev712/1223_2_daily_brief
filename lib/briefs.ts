@@ -1,5 +1,5 @@
-import sql from './db';
-import { WORKDAY_CUTOFF_HOUR } from './date';
+import sql, { pool } from './db';
+import { companyDate, WORKDAY_CUTOFF_HOUR } from './date';
 import { ReportSchedule, User } from './types';
 
 const SQL_COMPANY_DATE = `((now() AT TIME ZONE c.timezone) - interval '${WORKDAY_CUTOFF_HOUR} hours')::date`;
@@ -103,10 +103,11 @@ export async function getBriefs(user: User, filters: {
                          WHERE origin.company_id = sr.company_id AND origin.department_id = sr.department_id
                             AND origin.report_id = sr.report_id AND origin.slot_key = sr.slot_key
                             AND origin.transfer_at = sr.date AND origin.cancelled_at IS NULL) AS transferred_from,
-                        hu.name AS holder_name,
+                        hu.name AS holder_name, pu.name AS planned_holder_name,
                         cu.name AS completed_by_name
                     FROM saved_report sr
                     LEFT JOIN website_user hu ON hu.id = sr.holder_id AND hu.company_id = sr.company_id
+                    LEFT JOIN website_user pu ON pu.id = sr.planned_holder_id AND pu.company_id = sr.company_id
                     LEFT JOIN website_user cu ON cu.id = sr.completed_by AND cu.company_id = sr.company_id
                     WHERE sr.company_id = b.company_id AND sr.cancelled_at IS NULL
                         AND (sr.saved_brief_id = b.id OR EXISTS (
@@ -152,10 +153,11 @@ export const departmentReportCandidates = `
         WITH transfers AS (
             SELECT DISTINCT ON (b.id, sr.report_id, sr.slot_key)
                 b.id AS brief_id, b.date, b.department_id AS brief_department_id,
-                sr.report_id AS id, sr.company_id, sr.name, sr.source, sr.metric,
+                sr.report_id AS id, sr.company_id, sr.name, sr.description, sr.source, sr.metric,
                 sr.metric_range_from, sr.metric_range_to, sr.slot_key, sr.slot_position,
                 sr.day_time, sr.shift_id, sr.shift_name, sr.planned_holder_id AS planned_holder,
-                sr.check_before, sr.holder_id, COALESCE(sr.text, '') AS text, true AS assignment_overridden
+                sr.check_before, sr.holder_id, COALESCE(sr.text, '') AS text, true AS assignment_overridden,
+                false AS is_time_off_cover
             FROM saved_brief b
             JOIN company c ON c.id = b.company_id
             JOIN saved_report sr ON sr.company_id = b.company_id AND sr.department_id = b.department_id
@@ -166,15 +168,27 @@ export const departmentReportCandidates = `
             ORDER BY b.id, sr.report_id, sr.slot_key, sr.date DESC
         )
         SELECT b.id AS brief_id, b.date, b.department_id AS brief_department_id,
-            r.id, r.company_id, r.name, r.source, r.metric, r.metric_range_from, r.metric_range_to,
+            r.id, r.company_id, r.name, r.description, r.source, r.metric, r.metric_range_from, r.metric_range_to,
             s.slot_key::text, s.position AS slot_position, s.day_time, s.shift_id, sh.name AS shift_name,
             s.holder_id AS planned_holder, s.check_before,
-            s.holder_id, ''::text AS text, false AS assignment_overridden
+            COALESCE(cover.replacement_user_id, s.holder_id) AS holder_id,
+            ''::text AS text, false AS assignment_overridden,
+            cover.replacement_user_id IS NOT NULL AS is_time_off_cover
         FROM saved_brief b
         JOIN company c ON c.id = b.company_id
         JOIN report r ON r.company_id = b.company_id
         JOIN report_schedule s ON s.report_id = r.id AND s.company_id = r.company_id
         LEFT JOIN shift sh ON sh.id = s.shift_id AND sh.company_id = r.company_id
+        LEFT JOIN LATERAL (
+            SELECT tr.replacement_user_id
+            FROM time_off_period tp
+            JOIN time_off_report tr ON tr.period_id = tp.id AND tr.report_id = r.id
+                AND tr.slot_key = s.slot_key AND tr.department_id = b.department_id AND tr.coverage_date = b.date
+            JOIN website_user replacement ON replacement.id = tr.replacement_user_id
+                AND replacement.company_id = b.company_id AND replacement.archived IS NOT TRUE
+            WHERE tp.company_id = b.company_id AND tp.employee_id = s.holder_id
+                AND b.date BETWEEN tp.start_date AND tp.end_date
+        ) cover ON true
         WHERE b.company_id = $1 AND b.is_department_journal AND NOT b.freezed
             AND b.date = ${SQL_COMPANY_DATE}
             AND ($2::integer IS NULL OR r.id = $2) AND ($3::integer IS NULL OR b.id = $3)
@@ -226,6 +240,74 @@ export async function ensureDepartmentBrief(client: any, company_id: string, dep
     return id;
 }
 
+export async function ensureTimeOffBriefs(user: User) {
+    const today = companyDate(user.timezone);
+    const departments = await sql(`
+        WITH occurrences AS (${timeOffOccurrences})
+        SELECT DISTINCT o.department_id AS id, o.date
+        FROM occurrences o
+        JOIN time_off_report tr ON tr.report_id = o.report_id AND tr.slot_key::text = o.slot_key
+            AND tr.department_id::text = o.department_id AND tr.coverage_date = o.date::date
+        JOIN time_off_period tp ON tp.id = tr.period_id AND tp.company_id = $1
+            AND tp.employee_id::text = o.employee_id AND o.date::date BETWEEN tp.start_date AND tp.end_date
+        WHERE tr.replacement_user_id = $5 AND NOT o.locked
+    `, [user.company_id, null, today, today, user.id]);
+    if (!departments.length) return;
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+        for (const d of departments) await ensureDepartmentBrief(client, user.company_id, d.id, d.date);
+        await client.query('COMMIT');
+    } catch (error) {
+        await client.query('ROLLBACK');
+        throw error;
+    } finally {
+        client.release();
+    }
+}
+
+export const timeOffOccurrences = `
+    SELECT day.date::date::text AS date, r.id AS report_id, s.slot_key::text,
+        d.id::text AS department_id, s.holder_id::text AS employee_id,
+        r.name, d.name AS department_name, s.day_time, sh.name AS shift_name, s.check_before,
+        COALESCE(b.freezed, false) OR COALESCE(sr.checked, false)
+            OR COALESCE(sr.assignment_overridden, false) OR sr.transfer_at IS NOT NULL OR EXISTS (
+                SELECT 1 FROM saved_report incoming WHERE incoming.company_id = r.company_id
+                    AND incoming.department_id = d.id AND incoming.report_id = r.id
+                    AND incoming.slot_key = s.slot_key::text AND incoming.transfer_at = day.date::date
+                    AND incoming.cancelled_at IS NULL
+            ) AS locked
+    FROM generate_series($3::date::timestamp, $4::date::timestamp, interval '1 day') day(date)
+    JOIN report r ON r.company_id = $1 AND r.archived IS NOT TRUE
+    JOIN report_schedule s ON s.report_id = r.id AND s.company_id = r.company_id
+        AND s.holder_id IS NOT NULL AND ($2::uuid IS NULL OR s.holder_id = $2)
+    JOIN department d ON d.company_id = r.company_id AND d.is_main
+        AND (r.assigned_to->'all'->>'assigned' = 'true'
+            OR (r.assigned_to->'department'->>'assigned' = 'true'
+                AND r.assigned_to->'department'->'list' @> jsonb_build_array(d.id::text)))
+    LEFT JOIN shift sh ON sh.id = s.shift_id AND sh.company_id = r.company_id
+    LEFT JOIN saved_brief b ON b.company_id = r.company_id AND b.department_id = d.id
+        AND b.date = day.date::date AND b.is_department_journal
+    LEFT JOIN saved_report sr ON sr.saved_brief_id = b.id AND sr.company_id = r.company_id
+        AND sr.report_id = r.id AND sr.slot_key = s.slot_key::text AND sr.cancelled_at IS NULL
+    WHERE s.once_per = 'day'
+        OR (s.once_per = 'month' AND s.month_day = EXTRACT(DAY FROM day.date)::int)
+        OR (s.once_per = 'week' AND (s.weekday_mask & (1 << EXTRACT(DOW FROM day.date)::int)) <> 0)
+`;
+
+export async function syncTimeOffAssignments(client: Awaited<ReturnType<typeof pool.connect>>, company_id: string, report_id: number, saved_report_id: number | null = null) {
+    await client.query(`
+        WITH candidates AS (${departmentReportCandidates})
+        UPDATE saved_report sr SET holder_id = r.holder_id, planned_holder_id = r.planned_holder,
+            is_time_off_cover = r.is_time_off_cover
+        FROM candidates r
+        WHERE sr.saved_brief_id = r.brief_id AND sr.company_id = $1 AND sr.report_id = r.id AND sr.slot_key = r.slot_key
+            AND ($4::integer IS NULL OR sr.id = $4) AND sr.checked IS NOT TRUE AND sr.transfer_at IS NULL
+            AND sr.cancelled_at IS NULL AND sr.assignment_overridden IS NOT TRUE AND r.assignment_overridden IS NOT TRUE
+            AND sr.external_source IS NULL
+    `, [company_id, report_id, null, saved_report_id]);
+}
+
 export async function syncDepartmentReports(client: any, company_id: string, report_id: number | null = null, brief_id: number | null = null) {
     const candidates = departmentReportCandidates;
     const values = [company_id, report_id, brief_id];
@@ -270,20 +352,21 @@ export async function syncDepartmentReports(client: any, company_id: string, rep
             FROM ranked r
         )
         INSERT INTO saved_report (saved_brief_id, report_id, date, department_id, company_id,
-            name, source, text, checked, day_time, metric, metric_range_from, metric_range_to,
-            holder_id, planned_holder_id, check_before, slot_key, slot_position, shift_id, shift_name, assignment_overridden)
+            name, description, source, text, checked, day_time, metric, metric_range_from, metric_range_to,
+            holder_id, planned_holder_id, check_before, slot_key, slot_position, shift_id, shift_name, assignment_overridden, is_time_off_cover)
         SELECT r.brief_id, r.id, r.date, r.brief_department_id, r.company_id,
-            r.name, r.source, r.text, false, r.day_time, r.metric, r.metric_range_from, r.metric_range_to,
-            r.holder_id, r.planned_holder, r.check_before, r.slot_key, r.slot_position, r.shift_id, r.shift_name, r.assignment_overridden
+            r.name, r.description, r.source, r.text, false, r.day_time, r.metric, r.metric_range_from, r.metric_range_to,
+            r.holder_id, r.planned_holder, r.check_before, r.slot_key, r.slot_position, r.shift_id, r.shift_name, r.assignment_overridden, r.is_time_off_cover
         FROM eligible r
         WHERE r.is_active OR r.rn <= GREATEST(0, r.candidate_count - r.active_count)
         ON CONFLICT (company_id, department_id, date, report_id, slot_key) DO UPDATE SET
-            name = EXCLUDED.name, source = EXCLUDED.source, day_time = EXCLUDED.day_time,
+            name = EXCLUDED.name, description = EXCLUDED.description, source = EXCLUDED.source, day_time = EXCLUDED.day_time,
             metric = EXCLUDED.metric, metric_range_from = EXCLUDED.metric_range_from,
             metric_range_to = EXCLUDED.metric_range_to, planned_holder_id = EXCLUDED.planned_holder_id,
             check_before = EXCLUDED.check_before, slot_position = EXCLUDED.slot_position,
             shift_id = EXCLUDED.shift_id, shift_name = EXCLUDED.shift_name, cancelled_at = NULL,
-            holder_id = CASE WHEN saved_report.assignment_overridden THEN saved_report.holder_id ELSE EXCLUDED.holder_id END
+            holder_id = CASE WHEN saved_report.assignment_overridden THEN saved_report.holder_id ELSE EXCLUDED.holder_id END,
+            is_time_off_cover = CASE WHEN saved_report.assignment_overridden THEN false ELSE EXCLUDED.is_time_off_cover END
         WHERE saved_report.checked IS NOT TRUE AND saved_report.transfer_at IS NULL
     `, values);
     await client.query(`

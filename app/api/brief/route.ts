@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import sql, { pool } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import { companyDate } from "@/lib/date";
-import { ensureDepartmentBrief, getBriefs, managesBriefs } from "@/lib/briefs";
+import { ensureDepartmentBrief, ensureTimeOffBriefs, getBriefs, managesBriefs } from "@/lib/briefs";
 import { reconcileInvenassetBriefs, syncInvenassetMaintenanceTasks } from "@/lib/invenasset";
 
 export async function GET(request: Request) {
@@ -12,6 +12,9 @@ export async function GET(request: Request) {
         const { searchParams } = new URL(request.url);
         const department_id = searchParams.get("department_id");
         const date = searchParams.get("date");
+        if (!searchParams.get("id") && (!date || date === companyDate(user.timezone))) {
+            await ensureTimeOffBriefs(user);
+        }
         if (!searchParams.get("id") && department_id) {
             if (date !== companyDate(user.timezone)) return NextResponse.json({ error: "invalid_start" }, { status: 409 });
             await syncInvenassetMaintenanceTasks(user.company_id, date, user.timezone);

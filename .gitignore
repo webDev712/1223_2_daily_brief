@@ -42,3 +42,4 @@ next-env.d.ts
 .env*.local
 /migrations/*
 !/migrations/019_push_subscriptions.sql
+!/migrations/021_current_changes.sql
