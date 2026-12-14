@@ -634,6 +634,7 @@
       "operationMapping": "SMRT records Finishing and Steam Tunnel / PFF Sankosha activity under Press.",
       "activityHoursHint": "Active hours count 15-minute intervals with events, not time-clock hours. Gaps do not prove that the employee was idle.",
       "title": "Below 90% Report",
+      "button": "Below 90%",
       "close": "Close report",
       "detailsFor": "Below 90% · {name}",
       "closeDetails": "Back to employee list",

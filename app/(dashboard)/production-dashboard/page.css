@@ -1,5 +1,10 @@
 .below90-trigger {
-    margin-bottom: 16px;
+    margin-top: auto;
+}
+
+.below90-trigger .button-w-bl {
+    padding: 4px 20px;
+    border-radius: 10px;
 }
 
 .below90-loading {
@@ -443,7 +448,7 @@
 }
 
 .production-dashboard > div:first-child > :nth-child(4),
-.production-dashboard > div:first-child > :nth-last-child(2){
+.production-dashboard > div:first-child > .button-w-bl{
     height: max-content;
     padding: 4px 20px;
     margin-top: auto !important;
@@ -636,10 +641,20 @@
         display: flex !important;
         justify-content: space-between !important;
         width: 100% !important;
-        flex-direction: row-reverse;
+        flex-direction: row;
+        flex-wrap: wrap;
+        gap: 8px;
     }
 
     .production-dashboard > div:first-child > :last-child > *{
         padding: 10px 15px !important;
+    }
+
+    .production-dashboard > div:first-child > :last-child > .below90-trigger{
+        padding: 0 !important;
+    }
+
+    .production-dashboard .mobile .below90-trigger .button-w-bl{
+        padding: 10px 15px;
     }
 }
