@@ -34,6 +34,14 @@ export interface EmployeePerformance {
 }
 
 export function fetchEmployeePerformance(smrtUrl: string, apiKey: string, date: string, employeeId: string, department: string): Promise<EmployeePerformance>;
+export interface EmployeeDayPerformance {
+  timeZone: string;
+  operations: Omit<EmployeePerformance, 'timeZone'>[];
+  events: { timestamp: number; operation: string }[];
+}
+
+export function fetchEmployeePerformance(smrtUrl: string, apiKey: string, date: string, employeeId: string): Promise<EmployeeDayPerformance>;
+export function fetchPressGoal(smrtUrl: string, apiKey: string, staffId: string): Promise<number>;
 export function extractGraphqlFromJwt(token: string): string | null;
 export function resolveCompanies(pool: Pool): Promise<SmrtCompanyConfig[]>;
 export function syncCompanyPpoh(pool: Pool, companyConfig: SmrtCompanyConfig, options?: SmrtSyncOptions): Promise<Omit<SmrtCompanySyncResult, "ok">>;

@@ -6,7 +6,7 @@ import { useEffect, useState, useRef } from 'react';
 import getColorsFromName from '@/lib/color';
 import { addDays, format, parse } from "date-fns";
 import { toast } from 'sonner';
-import { Company, Covered, Report, SavedBrief, Shift, User, IdName, DailyLogRow, Department } from '@/lib/types';
+import { Company, Covered, Report, SavedBrief, Shift, User, IdName, DailyLogRow, Department, Task } from '@/lib/types';
 import './page.css'
 import { downloadPDF, generateEmailHTML } from '@/lib/documents';
 import SmallLoader from '@/app/src/components/SmallLoader';
@@ -30,6 +30,7 @@ import InvenassetSupplyPicker, {
 } from '@/app/src/components/InvenassetSupplyPicker';
 import formatTime12Hour from '@/lib/time';
 import { sortShifts } from '../settings/page';
+import TimeOffCover from '@/app/src/components/TimeOffCover';
 
 type BriefUpdateResult = false | { findingAssignment?: { userId: string; text: string } };
 
@@ -231,14 +232,19 @@ export default function DailyBrief() {
 
   const changeTask = async (b: SavedBrief, task: any) => {
     const previous = b.tasks.find(item => item.id === task.id);
-    const changes: Record<string, unknown> = {id: task.id, text: task.text ?? previous?.text};
+    const changes: Record<string, unknown> = {id: task.id};
+    if (task.text !== undefined && task.text !== previous?.text) changes.text = task.text;
+    if (task.task_type !== undefined && task.task_type !== previous?.task_type) changes.task_type = task.task_type;
     if (task.checked !== previous?.checked) changes.checked = task.checked;
     if (task.roll_to_next_brief !== previous?.roll_to_next_brief) changes.roll_to_next_brief = task.roll_to_next_brief;
-    await changeBrief(b, 'task', {task: changes});
+    return changeBrief(b, 'task', {task: changes});
   };
 
   const addTask = async (b: SavedBrief, task: any) => {
-    if (await changeBrief(b, 'add_task', {task})) setShowAddTask(false);
+    if (await changeBrief(b, 'add_task', {task})) {
+      setShowAddTask(null);
+      setTaskToEdit(null);
+    }
   };
 
   const changeShift = async (b: SavedBrief, shift: string, user_id?: string) => {
@@ -418,7 +424,8 @@ export default function DailyBrief() {
       }).finally(() => {if (!controller.signal.aborted) setInvenassetSupplyLoading(false)});
     return () => controller.abort();
   }, [findingFormOpen, isInvenassetSupply]);
-  const [showAddTask, setShowAddTask] = useState(false)
+  const [showAddTask, setShowAddTask] = useState<number | null>(null)
+  const [taskToEdit, setTaskToEdit] = useState<Task | null>(null)
   const [shifts, setShifts] = useState<Shift[]>([])
   const [selectedDepartment, setSelectedDepartment] = useState<string | null>(null)
   const [departments, setDepartments] = useState<Department[]>([])
@@ -480,7 +487,14 @@ export default function DailyBrief() {
     const dueInfo = getInvenassetDueInfo(r, b.date);
     return (
       <div>
-        <div>{r.name}</div>
+        <div className="report-name">{r.name}
+          {r.description && <details className="report-description"
+            onPointerEnter={event => { if (event.pointerType === 'mouse') event.currentTarget.open = true; }}
+            onPointerLeave={event => { if (event.pointerType === 'mouse') event.currentTarget.open = false; }}>
+            <summary aria-label={translation('report_description')} aria-describedby={`report-description-${b.id}-${r.id}`} />
+            <span role="tooltip" id={`report-description-${b.id}-${r.id}`}>{r.description}</span>
+          </details>}
+        </div>
         {r.transferred_from && <small className="text-muted d-block">{translation('report_transferred_from', {date: transferDate.format(new Date(r.transferred_from))})}</small>}
         {dueInfo && <div className="invenasset-task-meta">
           <span className="invenasset-due-date">{translation('invenasset_due_date', { date: dueInfo.formattedDate })}</span>
@@ -799,6 +813,7 @@ export default function DailyBrief() {
       <div>
         <div onClick={() => {history.back()}}>{translation('back')}</div>
         <div>{translation('daily_briefs')}</div>
+        {user && <TimeOffCover userId={user.id} onSaved={() => setReload(previous => previous + 1)} />}
       </div>
       <div>
         {departments_to_display.length > 0 && (
@@ -1611,7 +1626,9 @@ export default function DailyBrief() {
                                 {r.check_before && (<div style={{ fontSize: 10, fontWeight: 600, lineHeight: 1.2 }}>{translation('check_before')}: {r.check_before}</div>)}
                               </div>
                               <div>{renderReportSource(r)}</div>
-                              <div>{translation('assignee')}: <div className='green' style={{display: 'flex', gap: '5px'}}><UserCircle user_name={leads.find((lead: User) => lead.id === r.holder_id)?.name || 'A'} size={15}></UserCircle><span>{privateName(leads.find((lead: User) => lead.id === r.holder_id)?.name)} (You)</span></div></div>
+                              <div>{translation('assignee')}: <div className='green' style={{display: 'flex', gap: '5px'}}><UserCircle user_name={leads.find((lead: User) => lead.id === r.holder_id)?.name || 'A'} size={15}></UserCircle><span>{privateName(leads.find((lead: User) => lead.id === r.holder_id)?.name)} (You)</span></div>
+                              {r.is_time_off_cover && r.planned_holder_name && <div className="time-off-assignment">{translation.rich('time_off_covers', { name: r.planned_holder_name, privateName })}</div>}
+                              </div>
                               <div style={{ display: 'flex', flexDirection: 'column', color: '#000000', fontSize: 14, fontFamily: 'inherit' }}>
                                 <div className="flex" style={{ gap: 5, marginBottom: 5 }}>
                                   {r.external_source === 'invenasset' || r.metric ? (<div style={{ margin: 'auto 0' }}>{getReportMetricLabel(r)}</div>) : 'No Metric'}
@@ -1818,7 +1835,9 @@ export default function DailyBrief() {
                                 {r.check_before && (<div style={{ fontSize: 10, fontWeight: 600, lineHeight: 1.2 }}>{translation('check_before')}: {r.check_before}</div>)}
                               </div>
                               <div>{renderReportSource(r)}</div>
-                              <div>{translation('assignee')}: <div className='' style={{display: 'flex', gap: '5px'}}><UserCircle user_name={leads.find((lead: User) => lead.id === r.holder_id)?.name || 'A'} size={15}></UserCircle><span>{privateName(leads.find((lead: User) => lead.id === r.holder_id)?.name)}</span></div></div>
+                              <div>{translation('assignee')}: <div className='' style={{display: 'flex', gap: '5px'}}><UserCircle user_name={leads.find((lead: User) => lead.id === r.holder_id)?.name || 'A'} size={15}></UserCircle><span>{privateName(leads.find((lead: User) => lead.id === r.holder_id)?.name)}</span></div>
+                              {r.is_time_off_cover && r.planned_holder_name && <div className="time-off-assignment">{translation.rich('time_off_covers', { name: r.planned_holder_name, privateName })}</div>}
+                              </div>
                               <div style={{ display: 'flex', flexDirection: 'column', color: '#000000', fontSize: 14, fontFamily: 'inherit' }}><div>{getReportMetricLabel(r)}</div>{r.checked && r.metric === 'Image' && r.text && isBlobLink(r.text) === true && 
                                   (<div style={{ position: 'relative' }}>
                                     {r.text && (
@@ -2128,7 +2147,7 @@ export default function DailyBrief() {
                       <div className='tasks'>
                         <div>
                           <h1>{translation('tasks')}:</h1>
-                          <div className={(!manager && noAccessEdit(b)) || readOnly(b) ? 'd' : ''} onClick={() => {if((manager || !noAccessEdit(b)) && !readOnly(b)) setShowAddTask(true)}}>+ {translation('add_task')}</div>
+                          <div className={(!manager && noAccessEdit(b)) || readOnly(b) ? 'd' : ''} onClick={() => {if((manager || !noAccessEdit(b)) && !readOnly(b)) {setTaskToEdit(null); setShowAddTask(b.id);}}}>+ {translation('add_task')}</div>
                         </div>
                         <div>
                           {b.tasks && b.tasks?.length > 0 ? b.tasks.map(t => (
@@ -2151,18 +2170,24 @@ export default function DailyBrief() {
                                 {t.author_name && <small className='d-block text-muted'>{translation('task_created_by', {name: t.author_name})}</small>}
                               </div>
                               <div key={`${t.id}-task-type`}>{t.task_type}</div>
-                            </label>)) : (<h3>{!showAddTask ? translation('no_tasks_yet') : ""}</h3>)
+                              {!readOnly(b) && (manager || (!noAccessEdit(b) && t.user_id === user.id)) && <button type="button" className="task-edit" aria-label={translation('edit_task')} title={translation('edit_task')} onClick={event => {
+                                event.preventDefault();
+                                event.stopPropagation();
+                                setTaskToEdit({...t});
+                                setShowAddTask(b.id);
+                              }} />}
+                            </label>)) : (<h3>{showAddTask !== b.id ? translation('no_tasks_yet') : ""}</h3>)
                           }
                         </div>
-                        {showAddTask && (<div className='add-task'>
-                            <div className='cancel' onClick={() => {setShowAddTask(false)}}></div>
+                        {showAddTask === b.id && (<div className='add-task' key={taskToEdit?.id ?? 'new'}>
+                            <div className='cancel' onClick={() => {setShowAddTask(null); setTaskToEdit(null);}}></div>
                             <div>
                               <span>{translation('task_name')}</span>
-                              <input disabled={(!manager && noAccessEdit(b)) || readOnly(b)} id={`new_t_name_${b.id}`} type='text' placeholder={translation('task_description')} />
+                              <input disabled={(!manager && noAccessEdit(b)) || readOnly(b)} id={`new_t_name_${b.id}`} type='text' placeholder={translation('task_description')} defaultValue={taskToEdit?.text ?? ''} />
                             </div>
                             <div>
                               <span>{translation('action')}</span>
-                              <select disabled={(!manager && noAccessEdit(b)) || readOnly(b)} id={`new_t_type_${b.id}`}>
+                              <select disabled={(!manager && noAccessEdit(b)) || readOnly(b)} id={`new_t_type_${b.id}`} defaultValue={taskToEdit?.task_type ?? 'Report follow-up'}>
                                 <option value='Report follow-up'>{translation('report_follow_up')}</option>
                                 <option value='Site visit'>{translation('site_visit')}</option>
                                 <option value='Shop / vehicle'>{translation('shop_vehicle')}</option>
@@ -2170,7 +2195,18 @@ export default function DailyBrief() {
                                 <option value='Other'>{translation('other')}</option>
                               </select>
                             </div>
-                            <input disabled={(!manager && noAccessEdit(b)) || readOnly(b)} type="button" value="Add" className='button-d-bl-sm' onClick={() => {
+                            <input disabled={(!manager && noAccessEdit(b)) || readOnly(b)} type="button" value={taskToEdit ? translation('save_task') : 'Add'} className='button-d-bl-sm' onClick={async () => {
+                              if (taskToEdit) {
+                                if (await changeTask(b, {
+                                  id: taskToEdit.id,
+                                  task_type: (document.getElementById(`new_t_type_${b.id}`) as HTMLSelectElement)?.value || '',
+                                  text: (document.getElementById(`new_t_name_${b.id}`) as HTMLInputElement)?.value || '',
+                                })) {
+                                  setShowAddTask(null);
+                                  setTaskToEdit(null);
+                                }
+                                return;
+                              }
                               const custom_id = safeUUID();
                               addTask(b, {
                                 id: custom_id,

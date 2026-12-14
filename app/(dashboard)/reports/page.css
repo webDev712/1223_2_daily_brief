@@ -311,6 +311,7 @@
 
 
 .reports .confirm.add-report > div > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > input,
+.reports .confirm.add-report > div > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > textarea,
 .reports .confirm.add-report > div > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > input{
     border: 1px solid #E8EAED;
     background-color: white;
@@ -321,7 +322,7 @@
 }
 
 .reports .confirm.add-report > div > div:nth-child(2) > div:nth-child(4) > div:nth-child(2){
-    margin-left: 3px;
+    padding-left: 4px;
 }
 
 .reports .confirm.add-report > div > div:nth-child(2) > div > div:first-child{

@@ -20,6 +20,7 @@ export async function POST(request: Request) {
         const body = await request.json();
         const {
             name,
+            description,
             source,
             archived,
             assigned_to,
@@ -35,9 +36,9 @@ export async function POST(request: Request) {
         await validateReportAssignment(client, company_id, body);
         const rows = await client.query(`
             INSERT INTO report (name, source, archived, assigned_to, company_id,
-                metric, metric_range_from, metric_range_to, department_id)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id
-        `, [name, source, archived, assigned_to, company_id, metric, metric_range_from, metric_range_to, department_id || null]);
+                metric, metric_range_from, metric_range_to, department_id, description)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id
+        `, [name, source, archived, assigned_to, company_id, metric, metric_range_from, metric_range_to, department_id || null, description?.trim() || null]);
         await saveReportSchedules(client, company_id, rows.rows[0].id, schedules);
         await syncDepartmentReports(client, company_id, rows.rows[0].id);
         await client.query("COMMIT");
@@ -68,6 +69,7 @@ export async function PATCH(request: Request) {
         const {
             id,
             name,
+            description,
             source,
             archived,
             assigned_to,
@@ -83,9 +85,9 @@ export async function PATCH(request: Request) {
         await validateReportAssignment(client, company_id, body);
         const rows = await client.query(`
             UPDATE report SET name = $1, source = $2, archived = $3, assigned_to = $4,
-                metric = $5, metric_range_from = $6, metric_range_to = $7, department_id = $8
+                metric = $5, metric_range_from = $6, metric_range_to = $7, department_id = $8, description = $11
             WHERE id = $9 AND company_id = $10 RETURNING id
-        `, [name, source, archived, assigned_to, metric, metric_range_from, metric_range_to, department_id || null, id, company_id]);
+        `, [name, source, archived, assigned_to, metric, metric_range_from, metric_range_to, department_id || null, id, company_id, description?.trim() || null]);
         if (!rows.rows.length) throw Object.assign(new Error("Not found"), { status: 404 });
         await saveReportSchedules(client, company_id, Number(id), schedules);
         await syncDepartmentReports(client, company_id, Number(id));
