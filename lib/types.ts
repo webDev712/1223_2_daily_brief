@@ -13,7 +13,7 @@ export interface Handoff {
 }
 
 export interface Duty
-{ user_id: string; name: string; shift_id: number; shift: string; started_at: string; driving: boolean; ended_at: string | null; handed_to: string | null }
+{ user_id: string; name: string; shift_id: number; shift: string; started_at: Date; driving: boolean; ended_at: string | null; handed_to: string | null }
 
 export interface SavedBrief {
   id: number;

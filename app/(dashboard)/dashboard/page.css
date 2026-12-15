@@ -44,17 +44,6 @@
     background-size: 55%;
 }
 
-.header:has(+ div + div .dashboard){
-    display: none;
-
-}
-
-
-
-
-
-
-
 
 
 .dashboard p{

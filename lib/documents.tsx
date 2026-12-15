@@ -18,7 +18,8 @@ function capitalizeText(str: string | null | undefined): string {
   return str.charAt(0).toUpperCase() + str.slice(1);
 }
 
-export function generateEmailHTML(b: SavedBrief) {
+export function generateEmailHTML(b: SavedBrief | undefined) {
+  if (!b) return;
   const badge = {
     high: "#dc3545",
     moderate: "#f0ad4e",

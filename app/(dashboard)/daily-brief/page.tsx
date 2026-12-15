@@ -4,14 +4,13 @@ import { useDate } from '../../src/components/DateContext';
 import Loader from '../../src/components/Loader';
 import { useEffect, useState, useRef } from 'react';
 import getColorsFromName from '@/lib/color';
-import { addDays, format, parse } from "date-fns";
+import { addDays, format, isToday, isYesterday, parse } from "date-fns";
 import { toast } from 'sonner';
-import { Company, Covered, Report, SavedBrief, Shift, User, IdName, DailyLogRow, Department, Finding } from '@/lib/types';
+import { Company, Covered, Report, SavedBrief, Shift, User, IdName, DailyLogRow, Department, Finding, Duty } from '@/lib/types';
 import './page.css'
 import { downloadPDF, generateEmailHTML } from '@/lib/documents';
 import SmallLoader from '@/app/src/components/SmallLoader';
 import { useSearchParams } from 'next/navigation';
-import { randomInt } from 'crypto';
 import capitalize from '@/lib/text';
 import UserCircle, { clearOfTheTo } from '@/app/src/components/UserCircle';
 import ImageUploader from '@/app/src/components/ImageUploader';
@@ -31,6 +30,8 @@ import InvenassetSupplyPicker, {
 import formatTime12Hour from '@/lib/time';
 import { sortShifts } from '../settings/page';
 import Gallery from '@/app/src/components/Gallery';
+import DatePicker from 'react-datepicker';
+import Reports from './Reports';
 
 
 export default function DailyBrief() {
@@ -325,7 +326,11 @@ export default function DailyBrief() {
   const [briefs, setRealBriefs] = useState<SavedBrief[]>([])
   const [allBriefs, setAllBriefs] = useState<SavedBrief[]>([])
   const dateString = format(date, "yyyy-MM-dd");
-  const setBriefs = (b: any, load=false) => { setRealBriefs(b) }
+  const [duties, setDuties] = useState<Duty[]>([]);
+  const setBriefs = (bs: any, load=false) => {
+    setRealBriefs(bs);
+    setDuties(bs.flatMap((b: SavedBrief) => b.duties));
+  }
 
   const [showAddFinding, setShowAddFinding] = useState(false)
   const [sendFindingToTracker, setSendFindingToTracker] = useState(false)
@@ -413,6 +418,17 @@ export default function DailyBrief() {
   const [departments, setDepartments] = useState<Department[]>([])
   const [company, setCompany] = useState<Company>();
   const translation = useTranslations('DailyBrief');
+  const isReportPastDeadline = (r: Report, briefDate: string) => {
+    if (r.transfer_at) return false;
+    const delayMinutes = getDeadlineDelayMinutes(
+      r.check_before,
+      timezone,
+      r.timestamp ? new Date(r.timestamp) : now,
+      briefDate
+    );
+    if (delayMinutes <= 0) { return false; }
+    return true;
+  }
   const getReportDeadlineProps = (r: Report, briefDate: string, baseClass: string) => {
     if (r.transfer_at) return { className: baseClass };
     const delayMinutes = getDeadlineDelayMinutes(
@@ -467,7 +483,7 @@ export default function DailyBrief() {
   const renderReportTitle = (r: Report, b: SavedBrief) => {
     const dueInfo = getInvenassetDueInfo(r, b.date);
     return (
-      <div>
+      <div key={`invenasset_info_${r.id}`}>
         <div>{r.name}</div>
         {r.transferred_from && <small className="text-muted d-block">{translation('report_transferred_from', {date: transferDate.format(new Date(r.transferred_from))})}</small>}
         {dueInfo && <div className="invenasset-task-meta">
@@ -550,7 +566,12 @@ export default function DailyBrief() {
   const [shiftTo, setShiftTo] = useState('16:00');
   const [findingReport, setFindingReport] = useState<Report>();
   const [findingBrief, setFindingBrief] = useState<SavedBrief>();
-  
+  const reportPassesFilter = (r: Report, day_time?: string, duty?: {user_id: string} | Duty | null, user_id?: string) => {
+    if (day_time === undefined) day_time = filters.day_time
+    if (duty === undefined) duty = filters.duty
+    if (user_id === undefined) user_id = filters.user_id
+    return (!day_time || day_time.toLowerCase() === r.day_time.toLowerCase()) && (!duty || duty.user_id === r.holder_id) && (!user_id || user_id === r.holder_id)
+  }
 
   const addShift = async () => {
     setLoading(true);
@@ -575,9 +596,10 @@ export default function DailyBrief() {
     
     setLoading(false);
   }
-  const [filters, setFilters] = useState({
+  const [filters, setFilters] = useState<{user_id: string, day_time: string, duty: Duty | null}>({
     user_id: '',
     day_time: '',
+    duty: null,
   })
   useEffect(() => {
     setActiveBriefId(param_brief_id);
@@ -702,11 +724,6 @@ export default function DailyBrief() {
     }, [])
 
   const addReportFinding = (r: Report, b: SavedBrief) => {
-    // setShowAddFinding(true);
-    // setTimeout(() => {
-    //   scrollToElement('add-finding');
-    //   setFindingText(`Finding related to report "${r.name}":`)
-    // }, 300)
     setFindingReport(r);
     setFindingBrief(b);
     setShowAddReportFinding(true);
@@ -733,46 +750,6 @@ export default function DailyBrief() {
     actions: null,
   }
 
-  const sendActionTrackerRow = async (b: SavedBrief, severity: string, text: string) => {
-    const io_owner_top_list = leads.filter((u: User) => u.department === user?.department)
-      .sort((a: User, b: User) => 
-        Object.keys(b.permissions).filter((p_key: string) => 
-          b.permissions[p_key] === true
-        ).length - 
-        Object.keys(a.permissions).filter((p_key: string) => 
-          a.permissions[p_key] === true
-        ).length
-      )
-    if (io_owner_top_list.length === 0) {
-      console.log('io_owner_top_list === 0')
-      return;
-    }
-    setLoading(true);
-    const newActionTrackerRow: DailyLogRow = {
-      ...defaultNewAuditLogRow,
-      user_id: io_owner_top_list[0].id,
-      shift: b.shift ?? "",
-      severity: severity,
-      text: text
-    }
-
-
-    const action_tracker_res = await fetch('/api/daily_log', {
-      method: "POST",
-      headers: {
-          "Content-Type": "application/json",
-      },
-      body: JSON.stringify(newActionTrackerRow)
-    });
-    if (!action_tracker_res.ok){
-      console.error('Error while sending Action Tracker Row.');
-      setLoading(false);
-      return false;
-    }
-    setLoading(false);
-    return true;
-  }
-
   useEffect(() => {
     if (!showVideoGuide) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -782,32 +759,69 @@ export default function DailyBrief() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [showVideoGuide]);
 
+  function getGreeting() {
+    const hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: timezone, hour: '2-digit', hourCycle: 'h23' }).format(now));
+
+    if (hour >= 5 && hour < 12) return 'Good morning'
+    if (hour >= 12 && hour < 18) return 'Good afternoon'
+    if (hour >= 18 && hour < 22) return 'Good evening'
+    return 'Good night'
+  }
+  
   return (
     <div className="daily-brief">
+      {!loading && <div className='db-header flex _1'>
+        <div>
+          <div className='flex _2'>
+            <h1>{departments.find((dep) => dep.id === selectedDepartment)?.name ?? "Daily work"} <span style={{ color: '#98A2B3' }}>— Daily Brief</span></h1>
+            <div className='role'>{user?.role && capitalize(user?.role)}</div>
+          </div>
+          <div className='time'>{format(date, 'EEEE, MMMM dd, yyyy')} · {getGreeting()}, {user?.name}</div>
+        </div>
+        <div className='flex _3'>
+          <DatePicker className="picker input button-w" locale={false ? 'es' : undefined} selected={date} onChange={(d: Date | null) => d && setDate(d)} dateFormat={`${isToday(date) ? "'Today' · " : isYesterday(date) ? "'Yesterday' · " : ""}EEE, MMM dd`} maxDate={new Date()}></DatePicker>
+          <div className='button-w video-guide-btn video' style={{marginLeft: "auto"}} onClick={() => setShowVideoGuide(true)}>
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+              <circle cx="8" cy="8" r="6.75" stroke="currentColor" strokeWidth="1.5"/>
+              <path d="M6.5 5.3L11.1 8L6.5 10.7V5.3Z" fill="currentColor"/>
+            </svg>
+            <span>{translation('video_guide')}</span>
+          </div>
+          <div className='button-w email' onClick={() => {generateEmailHTML(briefs.find((b) => b.department_id === selectedDepartment))}} >{translation('copy_for_email')}</div>
+          <div className='button-w pdf' onClick={() => {downloadPDF(briefs.find((b) => b.department_id === selectedDepartment))}}>{translation('save_as_pdf')}</div>
+        </div>
+      </div>}
       <div>
-        <div onClick={() => {history.back()}}>{translation('back')}</div>
-        <div>{translation('daily_briefs')}</div>
-      </div>
-      <div>
-        {departments_to_display.length > 0 && (
+        {!loading && departments_to_display.length > 0 && (
           <div className="leads" style={{display: departments_to_display.length > 0 ? "flex" : "none", gap: "10px"}}>
             <div className='choose'>
               <span>{translation('choose_department')}</span>
             </div>
             {departments_to_display.sort((a, b) => a.name.localeCompare(b.name)).map((d) => {
-              let colors = getColorsFromName(clearOfTheTo(d.name));
               return (
-                <label className='lead' style={{
-                    backgroundColor: selectedDepartment === d.id ? colors.dark : colors.light,
-                    color: selectedDepartment === d.id ? "white" : "#a1a1a1"}} key={d.id}>
-                  <input type='radio' name='lead' checked={selectedDepartment === d.id} onChange={() => {setActiveBriefId(null); setSelectedDepartment(d.id)}} />
-                  <UserCircle user_name={d.name} size={24}></UserCircle> {d.name}
+                <label className={'lead' + (selectedDepartment === d.id ? ' selected' : '')} key={d.id}>
+                  <input type='radio' name='lead' checked={selectedDepartment === d.id} onChange={() => {setActiveBriefId(null); setSelectedDepartment(d.id); setFilters(prev => {return {...prev, duty: null, user_id: '', day_time: ""}})}} />
+                  {d.name}
                 </label>)
             })}
           </div>
-        ) }
-        <br></br>
-        <br></br>
+        )}
+        {!loading && (<div style={{display: 'flex', justifyContent: 'space-between'}}>
+          <div className='duties-filter'>
+            {duties.map((duty) => {
+              return (
+                <div
+                  className={'duty-filter' + (filters.duty && filters.duty.name === duty.name ? " selected" : "")} 
+                  key={`duty-filter-${duty.shift}`} 
+                  onClick={() => (setFilters(prev => {return {...prev, duty: duty}}))}
+                >{duty.shift} · {!isToday(date) || duty.ended_at ? 'Closed' : 'Open'}</div>
+              )})}
+              <div className={!filters.duty ? " selected" : ""} onClick={() => { setFilters(prev => {return {...prev, duty: null}}) }} >All shifts</div>
+          </div>
+          <div className='opened-at'>
+            {filters.duty && `Opened at ${format(filters.duty.started_at, 'hh:mm aa')} by ${leads && leads.find((user: User) => filters.duty && user.id === filters.duty.user_id)?.name} · auto-closes at midnight`}
+          </div>
+        </div>)}
         {loading ?
          (<Loader></Loader>)
          : (<div className='briefs'>
@@ -1128,186 +1142,312 @@ export default function DailyBrief() {
               });
                 return (
                   <div className='brief' id={`b-${b.id}`} key={`b-${b.id}`}>
-                    <div className='shift-info'>
-                      <div>
-                        <h1>{b.department_name} {translation('brief')}, {b.date ? format(parse(b.date, "yyyy-MM-dd", new Date()), "MMMM d, yyyy") : translation('unknown_date')}{(!b.date || b.date < todayString || b.freezed) && <> ({translation(b.freezed ? 'frozen_submitted' : 'frozen_day_passed')})</>}</h1>
-                        <div className='button-w-bl video-guide-btn' style={{marginLeft: "auto"}} onClick={() => setShowVideoGuide(true)}>
-                          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-                            <circle cx="8" cy="8" r="6.75" stroke="currentColor" strokeWidth="1.5"/>
-                            <path d="M6.5 5.3L11.1 8L6.5 10.7V5.3Z" fill="currentColor"/>
-                          </svg>
-                          <span>{translation('video_guide')}</span>
+                    {reportTransfer?.briefId === b.id && !readOnly(b) && (
+                      <form className='confirm' onSubmit={async (event) => {
+                        event.preventDefault();
+                        const transferAt = new FormData(event.currentTarget).get('transfer_at');
+                        if (await changeBrief(b, 'transfer', {report_id: reportTransfer.report.id, transfer_at: transferAt})) setReportTransfer(null);
+                      }}>
+                        <div>
+                          <h1>{translation('transfer_report')}</h1>
+                          <p>{reportTransfer.report.name}</p>
+                          <label>{translation('date')}
+                            <input className='input' name='transfer_at' type='date' required
+                              min={format(addDays(parse(b.date, 'yyyy-MM-dd', new Date()), 1), 'yyyy-MM-dd')} />
+                          </label>
+                          <div>
+                            <button type='button' className='button-w-bl' disabled={savingReports.includes(reportTransfer.report.id)} onClick={() => setReportTransfer(null)}>{translation('cancel')}</button>
+                            <button type='submit' className='button-d-bl' disabled={savingReports.includes(reportTransfer.report.id)}>{translation('transfer_report')}</button>
+                          </div>
                         </div>
-                        <div className='button-w-bl' onClick={() => {generateEmailHTML(b)}} >{translation('copy_for_email')}</div>
-                        <div className='button-w-bl' onClick={() => {downloadPDF(b)}}>{translation('save_as_pdf')}</div>
-                        {reportTransfer?.briefId === b.id && !readOnly(b) && (
-                          <form className='confirm' onSubmit={async (event) => {
-                            event.preventDefault();
-                            const transferAt = new FormData(event.currentTarget).get('transfer_at');
-                            if (await changeBrief(b, 'transfer', {report_id: reportTransfer.report.id, transfer_at: transferAt})) setReportTransfer(null);
-                          }}>
-                            <div>
-                              <h1>{translation('transfer_report')}</h1>
-                              <p>{reportTransfer.report.name}</p>
-                              <label>{translation('date')}
-                                <input className='input' name='transfer_at' type='date' required
-                                  min={format(addDays(parse(b.date, 'yyyy-MM-dd', new Date()), 1), 'yyyy-MM-dd')} />
-                              </label>
-                              <div>
-                                <button type='button' className='button-w-bl' disabled={savingReports.includes(reportTransfer.report.id)} onClick={() => setReportTransfer(null)}>{translation('cancel')}</button>
-                                <button type='submit' className='button-d-bl' disabled={savingReports.includes(reportTransfer.report.id)}>{translation('transfer_report')}</button>
-                              </div>
-                            </div>
-                          </form>
-                        )}
-                        {showSubmit?.briefId === b.id && (
-                          <div className='confirm'>
-                            <div>
-                              <h1>{translation('submit_daily_brief')}?</h1>
-                              {!submitErrors.pending.length && !submitErrors.overdue.length && <p>{translation(b.reports.some(r => r.transfer_at) ? 'submit_transferred_reports' : 'submit_whole_day')}</p>}
-                              <p>{translation('after_submission')} <strong>{translation('read_only')}</strong></p>
-                              <p>{translation('freezed')}</p>
-                              <p>{translation(showSubmit.action === 'remove_transfer' ? 'cancel_submit_transfer_notice' : 'cancel_submit_notice')}</p>
-                              {submitErrors.pending.length > 0 && <div><strong>{translation('pending_reports')}</strong><ul>{submitErrors.pending.map(r => <li key={r.id}>{[r.name, capitalize(r.day_time), r.shift_name].filter(Boolean).join(', ')}</li>)}</ul></div>}
-                              {submitErrors.overdue.length > 0 && <div><strong>{translation('overdue_reports')}</strong><ul>{submitErrors.overdue.map(r => <li key={r.id}>{[r.name, capitalize(r.day_time), r.shift_name, r.check_before].filter(Boolean).join(', ')}</li>)}</ul></div>}
-                              <div>
-                                <div className='button-w-bl' onClick={async () => {
-                                  if (await changeBrief(b, showSubmit.action, {report_id: showSubmit.reportId})) setShowSubmit(null);
-                                }}>{translation(showSubmit.action === 'remove_transfer' ? 'cancel_submit_transfer' : 'cancel_submit')}</div>
-                                <div className={submitErrors.pending.length || submitErrors.overdue.length ? 'button-d-bl d' : 'button-d-bl'} onClick={() => {if (!submitErrors.pending.length && !submitErrors.overdue.length) submitBrief(b)}}>{translation('submit_brief')}</div>
-                              </div>
-                            </div>
+                      </form>
+                    )}
+                    {showSubmit?.briefId === b.id && (
+                      <div className='confirm'>
+                        <div>
+                          <h1>{translation('submit_daily_brief')}?</h1>
+                          {!submitErrors.pending.length && !submitErrors.overdue.length && <p>{translation(b.reports.some(r => r.transfer_at) ? 'submit_transferred_reports' : 'submit_whole_day')}</p>}
+                          <p>{translation('after_submission')} <strong>{translation('read_only')}</strong></p>
+                          <p>{translation('freezed')}</p>
+                          <p>{translation(showSubmit.action === 'remove_transfer' ? 'cancel_submit_transfer_notice' : 'cancel_submit_notice')}</p>
+                          {submitErrors.pending.length > 0 && <div><strong>{translation('pending_reports')}</strong><ul>{submitErrors.pending.map(r => <li key={r.id}>{[r.name, capitalize(r.day_time), r.shift_name].filter(Boolean).join(', ')}</li>)}</ul></div>}
+                          {submitErrors.overdue.length > 0 && <div><strong>{translation('overdue_reports')}</strong><ul>{submitErrors.overdue.map(r => <li key={r.id}>{[r.name, capitalize(r.day_time), r.shift_name, r.check_before].filter(Boolean).join(', ')}</li>)}</ul></div>}
+                          <div>
+                            <div className='button-w-bl' onClick={async () => {
+                              if (await changeBrief(b, showSubmit.action, {report_id: showSubmit.reportId})) setShowSubmit(null);
+                            }}>{translation(showSubmit.action === 'remove_transfer' ? 'cancel_submit_transfer' : 'cancel_submit')}</div>
+                            <div className={submitErrors.pending.length || submitErrors.overdue.length ? 'button-d-bl d' : 'button-d-bl'} onClick={() => {if (!submitErrors.pending.length && !submitErrors.overdue.length) submitBrief(b)}}>{translation('submit_brief')}</div>
                           </div>
-                        )}
-                        {handoffConfirm && handoffConfirm.briefId === b.id && (
-                          <div className='confirm'>
-                            <div>
-                              <h1>{translation(handoffConfirm.reportsOnly ? 'transfer_reports' : handoffConfirm.isDirect ? 'transfer_shift' : 'handoff_daily_brief')}?</h1>
-                              <p>{translation(handoffConfirm.reportsOnly ? 'transfer_reports_only' : handoffConfirm.isDirect ? 'transfer_immediate' : 'handoff_same_day')}</p>
-                              <div>
-                                <div className='button-w-bl' onClick={() => setHandoffConfirm(null)}>{translation('cancel')}</div>
-                                <div className='button-d-bl' onClick={() => {
-                                  handoffBrief(
-                                    b,
-                                    handoffConfirm.isDirect ? 'direct_transfer' : 'request',
-                                    undefined,
-                                    handoffConfirm.shiftId,
-                                    undefined,
-                                    handoffConfirm.fromUserId,
-                                    handoffConfirm.newLeadId,
-                                    handoffConfirm.reason,
-                                    handoffConfirm.notes,
-                                    handoffConfirm.reportsOnly
-                                  );
-                                  setHandoffConfirm(null);
-                                }}>{translation(handoffConfirm.isDirect ? 'confirm' : 'hand_off_this_brief')}</div>
-                              </div>
-                            </div>
+                        </div>
+                      </div>
+                    )}
+                    {handoffConfirm && handoffConfirm.briefId === b.id && (
+                      <div className='confirm'>
+                        <div>
+                          <h1>{translation(handoffConfirm.reportsOnly ? 'transfer_reports' : handoffConfirm.isDirect ? 'transfer_shift' : 'handoff_daily_brief')}?</h1>
+                          <p>{translation(handoffConfirm.reportsOnly ? 'transfer_reports_only' : handoffConfirm.isDirect ? 'transfer_immediate' : 'handoff_same_day')}</p>
+                          <div>
+                            <div className='button-w-bl' onClick={() => setHandoffConfirm(null)}>{translation('cancel')}</div>
+                            <div className='button-d-bl' onClick={() => {
+                              handoffBrief(
+                                b,
+                                handoffConfirm.isDirect ? 'direct_transfer' : 'request',
+                                undefined,
+                                handoffConfirm.shiftId,
+                                undefined,
+                                handoffConfirm.fromUserId,
+                                handoffConfirm.newLeadId,
+                                handoffConfirm.reason,
+                                handoffConfirm.notes,
+                                handoffConfirm.reportsOnly
+                              );
+                              setHandoffConfirm(null);
+                            }}>{translation(handoffConfirm.isDirect ? 'confirm' : 'hand_off_this_brief')}</div>
                           </div>
-                        )}
-                        {showCallout && (
-                          <div className='confirm callout'>
-                            <div>
-                              <h1>{translation('call_out_report')} "{reportToCallout?.name}"?</h1>
-                              <p>{translation('assign_another')}</p>
-                              <select className='input' style={{width: '50%', margin: '0 auto'}} id='new_holder_id'>
-                                <option value="NULL">{translation('dont_assign')}</option>
-                                {[true, false].map(local => (
-                                  <optgroup key={String(local)} label={translation(local ? 'department_employees' : 'other_employees')}>
-                                    {leads.filter(u => !u.archived && (u.permissions.update_brief || u.id === company?.main_admin_id)
-                                      && (u.department_id === b.department_id) === local)
-                                      .sort((a, b) => a.name.localeCompare(b.name)).map(u => (
-                                        <option value={u.id} key={u.id}>{u.name}</option>
-                                      ))}
-                                  </optgroup>
-                                ))}
-                              </select>
-                              <div>
-                                <div className='button-w-bl' onClick={() => {setShowCallout(false)}}>{translation('cancel')}</div>
-                                <div className='button-d-bl' onClick={async () => {
-                                  const holder_id = (document.getElementById('new_holder_id') as HTMLSelectElement).value;
-                                  if (reportToCallout && await changeBrief(b, 'reassign', {
-                                    report_id: reportToCallout.id,
-                                    holder_id: holder_id === 'NULL' ? null : holder_id
-                                  })) setShowCallout(false);
-                                }}>{translation('confirm')}</div>
-                              </div>
-                            </div>
+                        </div>
+                      </div>
+                    )}
+                    {showCallout && (
+                      <div className='confirm callout'>
+                        <div>
+                          <h1>{translation('call_out_report')} "{reportToCallout?.name}"?</h1>
+                          <p>{translation('assign_another')}</p>
+                          <select className='input' style={{width: '50%', margin: '0 auto'}} id='new_holder_id'>
+                            <option value="NULL">{translation('dont_assign')}</option>
+                            {[true, false].map(local => (
+                              <optgroup key={String(local)} label={translation(local ? 'department_employees' : 'other_employees')}>
+                                {leads.filter(u => !u.archived && (u.permissions.update_brief || u.id === company?.main_admin_id)
+                                  && (u.department_id === b.department_id) === local)
+                                  .sort((a, b) => a.name.localeCompare(b.name)).map(u => (
+                                    <option value={u.id} key={u.id}>{u.name}</option>
+                                  ))}
+                              </optgroup>
+                            ))}
+                          </select>
+                          <div>
+                            <div className='button-w-bl' onClick={() => {setShowCallout(false)}}>{translation('cancel')}</div>
+                            <div className='button-d-bl' onClick={async () => {
+                              const holder_id = (document.getElementById('new_holder_id') as HTMLSelectElement).value;
+                              if (reportToCallout && await changeBrief(b, 'reassign', {
+                                report_id: reportToCallout.id,
+                                holder_id: holder_id === 'NULL' ? null : holder_id
+                              })) setShowCallout(false);
+                            }}>{translation('confirm')}</div>
                           </div>
-                        )}
-                        {invenassetStepModal && invenassetStepModal.brief.id === b.id && (
-                          <div className='confirm callout invenasset-steps-modal'>
-                            <div>
-                              <h1>{translation('invenasset_complete_task')}</h1>
-                              <p>{invenassetStepModal.report.name}</p>
-                              <p style={{ fontSize: 13, color: '#667085' }}>{translation('invenasset_complete_description')}</p>
-                              <div className='invenasset-steps-list'>
-                                {(invenassetStepModal.report.external_payload?.steps ?? []).map((step, idx) => {
-                                  const sid = String(step.step_id);
-                                  const hasMeter = Number(step.meter_id) > 0;
-                                  return (
-                                    <div className='invenasset-step-item' key={`${sid}-${idx}`}>
-                                      <label className='invenasset-step-row'>
-                                        <input type='checkbox' checked readOnly />
-                                        <span>{idx + 1}. {step.text || step.meter_name}</span>
-                                      </label>
-                                      {hasMeter && (
-                                        <div className='invenasset-step-metric'>
-                                          <span>{step.meter_name || 'Metric'}:</span>
-                                          <input
-                                            type='number'
-                                            step='any'
-                                            className='input'
-                                            placeholder='Value'
-                                            value={invenassetStepModal.values[sid] ?? ''}
-                                            onChange={(e) => {
-                                              const val = e.target.value;
-                                              setInvenassetStepModal(prev => prev ? ({
-                                                ...prev,
-                                                values: { ...prev.values, [sid]: val },
-                                              }) : null);
-                                            }}
-                                          />
-                                        </div>
-                                      )}
+                        </div>
+                      </div>
+                    )}
+                    {invenassetStepModal && invenassetStepModal.brief.id === b.id && (
+                      <div className='confirm callout invenasset-steps-modal'>
+                        <div>
+                          <h1>{translation('invenasset_complete_task')}</h1>
+                          <p>{invenassetStepModal.report.name}</p>
+                          <p style={{ fontSize: 13, color: '#667085' }}>{translation('invenasset_complete_description')}</p>
+                          <div className='invenasset-steps-list'>
+                            {(invenassetStepModal.report.external_payload?.steps ?? []).map((step, idx) => {
+                              const sid = String(step.step_id);
+                              const hasMeter = Number(step.meter_id) > 0;
+                              return (
+                                <div className='invenasset-step-item' key={`${sid}-${idx}`}>
+                                  <label className='invenasset-step-row'>
+                                    <input type='checkbox' checked readOnly />
+                                    <span>{idx + 1}. {step.text || step.meter_name}</span>
+                                  </label>
+                                  {hasMeter && (
+                                    <div className='invenasset-step-metric'>
+                                      <span>{step.meter_name || 'Metric'}:</span>
+                                      <input
+                                        type='number'
+                                        step='any'
+                                        className='input'
+                                        placeholder='Value'
+                                        value={invenassetStepModal.values[sid] ?? ''}
+                                        onChange={(e) => {
+                                          const val = e.target.value;
+                                          setInvenassetStepModal(prev => prev ? ({
+                                            ...prev,
+                                            values: { ...prev.values, [sid]: val },
+                                          }) : null);
+                                        }}
+                                      />
                                     </div>
-                                  );
-                                })}
-                              </div>
-                              <div>
-                                <div className='button-w-bl' onClick={() => setInvenassetStepModal(null)}>{translation('cancel')}</div>
-                                <div
-                                  className={savingReports.includes(invenassetStepModal.report.id) ? 'button-d-bl d' : 'button-d-bl'}
-                                  onClick={async () => {
-                                    if (savingReports.includes(invenassetStepModal.report.id)) return;
-                                    const modal = invenassetStepModal;
-                                    const steps = modal.report.external_payload?.steps ?? [];
-                                    const meterSteps = steps.filter(s => Number(s.meter_id) > 0);
-                                    for (const s of meterSteps) {
-                                      const val = (modal.values[String(s.step_id)] ?? '').trim();
-                                      if (!val || !Number.isFinite(Number(val))) {
-                                        toast.error(translation('invenasset_enter_all_metrics'));
-                                        return;
-                                      }
-                                    }
-                                    const summary = meterSteps
-                                      .map(s => `${s.meter_name || 'Metric'}: ${(modal.values[String(s.step_id)] ?? '').trim()}`)
-                                      .join(', ');
-                                    const ok = await changeBrief(modal.brief, 'complete', {
-                                      report_id: modal.report.id,
-                                      text: summary,
-                                      step_values: modal.values,
-                                    });
-                                    if (ok) setInvenassetStepModal(null);
-                                  }}
-                                >{translation('invenasset_confirm_complete')}</div>
-                              </div>
-                            </div>
+                                  )}
+                                </div>
+                              );
+                            })}
                           </div>
-                        )}
+                          <div>
+                            <div className='button-w-bl' onClick={() => setInvenassetStepModal(null)}>{translation('cancel')}</div>
+                            <div
+                              className={savingReports.includes(invenassetStepModal.report.id) ? 'button-d-bl d' : 'button-d-bl'}
+                              onClick={async () => {
+                                if (savingReports.includes(invenassetStepModal.report.id)) return;
+                                const modal = invenassetStepModal;
+                                const steps = modal.report.external_payload?.steps ?? [];
+                                const meterSteps = steps.filter(s => Number(s.meter_id) > 0);
+                                for (const s of meterSteps) {
+                                  const val = (modal.values[String(s.step_id)] ?? '').trim();
+                                  if (!val || !Number.isFinite(Number(val))) {
+                                    toast.error(translation('invenasset_enter_all_metrics'));
+                                    return;
+                                  }
+                                }
+                                const summary = meterSteps
+                                  .map(s => `${s.meter_name || 'Metric'}: ${(modal.values[String(s.step_id)] ?? '').trim()}`)
+                                  .join(', ');
+                                const ok = await changeBrief(modal.brief, 'complete', {
+                                  report_id: modal.report.id,
+                                  text: summary,
+                                  step_values: modal.values,
+                                });
+                                if (ok) setInvenassetStepModal(null);
+                              }}
+                            >{translation('invenasset_confirm_complete')}</div>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    
+                    <div className='reports'>
+                      <div className='flex'>
+                        <div className='duties-filter'>
+                          {leads.sort((a: User, b: User) => a.name.localeCompare(b.name)).filter((a: User) => a.department_id === b.department_id || b.reports.find((report_local: Report) => report_local.holder_id === a.id)).sort((a: User, b: User) => (b.id === user.id ? 1 : 0) - (a.id === user.id ? 1 : 0)).map((user_local: User) => {
+                            if (user.archived !== true)
+                            return (
+                              <div className={filters.user_id === user_local.id ? "selected" : ""} key={`daily-brief-filters-filter-user-${user_local.id}`} onClick={() => {setFilters(prev => {return {...prev, user_id: user_local.id}})}}>{user_local.id === user.id ? 'My work' : user_local.name}{duties.find((d) => d.user_id === user_local.id) ? "" : " (not started shift)"} · {briefs.flatMap((b) => b.reports.filter((r) => reportPassesFilter(r, undefined, undefined, user_local.id))).length}</div>
+                            )})}
+                          <div className={filters.user_id === '' ? "selected" : ""} onClick={() => {setFilters(prev => {return {...prev, user_id: ''}})}}>All work · {briefs.flatMap((b) => b.reports.filter((r) => reportPassesFilter(r, undefined, undefined, ''))).length}</div>
+                        </div>
+                      </div>
+                      <div className='progress-container'>
+                        <p>My work today</p>
+                        <div className='info-count'>
+                          {(() => {console.log(duties); return (<div></div>)})()}
+                          <h1>Taken {b.reports.filter((r) => reportPassesFilter(r) && r.holder_id).length} · Done {b.reports.filter((r) => reportPassesFilter(r) && r.checked).length}</h1>
+                          <div>· {b.reports.filter((r) => reportPassesFilter(r) && r.holder_id && !r.checked).length} in progress · {b.reports.filter((r) => reportPassesFilter(r) && !r.holder_id).length} not assigned</div>
+                        </div>
+                        <div className='progress-bar'>
+                          {(() => {
+                            let width = 0;
+                            const filtered_reports = b.reports.filter((r) => reportPassesFilter(r));
+                            width = filtered_reports.filter((r) => r.checked).length / filtered_reports.length;
+                            if (filtered_reports.length === 0) width = 1;
+                            return (<span style={{width: width * 100 + "%"}}></span>)
+                          })()}
+                        </div>
                       </div>
                       <div>
-                        <div style={{display: 'flex', justifyContent: 'left', gap: 32, width: '100%'}}>
+                        <div className='choose leads day-time'>
+                          <span>DAY TIME</span>
+                          <div className={'lead' + (filters.day_time === '' ? ' selected' : '')} onClick={() => setFilters((prev) => {return {...prev, day_time: ''}})} >Any time {briefs.flatMap((b) => b.reports.filter((r) => reportPassesFilter(r, ''))).length}</div>
+                          <div className={'lead' + (filters.day_time === 'Ongoing' ? ' selected' : '')} onClick={() => setFilters((prev) => {return {...prev, day_time: 'Ongoing'}})}>Ongoing {briefs.flatMap((b) => b.reports.filter((r) => reportPassesFilter(r, 'ongoing'))).length}</div>
+                          <div className={'lead' + (filters.day_time === 'Opening' ? ' selected' : '')} onClick={() => setFilters((prev) => {return {...prev, day_time: 'Opening'}})}>Opening {briefs.flatMap((b) => b.reports.filter((r) => reportPassesFilter(r, 'opening'))).length}</div>
+                          <div className={'lead' + (filters.day_time === 'Midday' ? ' selected' : '')} onClick={() => setFilters((prev) => {return {...prev, day_time: 'Midday'}})}>Midday {briefs.flatMap((b) => b.reports.filter((r) => reportPassesFilter(r, 'midday'))).length}</div>
+                          <div className={'lead' + (filters.day_time === 'Closing' ? ' selected' : '')} onClick={() => setFilters((prev) => {return {...prev, day_time: 'Closing'}})}>Closing {briefs.flatMap((b) => b.reports.filter((r) => reportPassesFilter(r, 'closing'))).length}</div>
+                        </div>
+
+                        <div className='reports-type-container deadline'>
+                          <label>
+                            <input type="checkbox" />
+                            <span>PAST DEADLINE</span>
+                            <div>{reports_sorted.filter((r) => r.holder_id && isReportPastDeadline(r, b.date) && reportPassesFilter(r)).length}</div>
+                          </label>
+                          <Reports 
+                            reports_sorted={reports_sorted.filter((r) => r.holder_id && isReportPastDeadline(r, b.date))}
+                            b={b}
+                            leads={leads}
+                            manager={manager}
+                            readOnly={readOnly}
+                            getReportDeadlineProps={getReportDeadlineProps}
+                            renderReportTitle={renderReportTitle}
+                            renderReportSource={renderReportSource}
+                            renderReportActions={renderReportActions}
+                            renderReportStatus={renderReportStatus}
+                            getReportMetricLabel={getReportMetricLabel}
+                            reportPassesFilter={reportPassesFilter}
+                            translation={translation}
+                            setReportToCallout={setReportToCallout}
+                            setShowCallout={setShowCallout} />
+                          </div>
+                        </div>
+                        <div className='reports-type-container pending'>
+                          <label>
+                            <input type="checkbox" />
+                            <span>PENDING</span>
+                            <div>{reports_sorted.filter((r) => r.holder_id && !r.checked && !isReportPastDeadline(r, b.date) && reportPassesFilter(r)).length}</div>
+                          </label>
+                          <Reports
+                            reports_sorted={reports_sorted.filter((r) => r.holder_id && !r.checked && !isReportPastDeadline(r, b.date))}
+                            b={b}
+                            leads={leads}
+                            manager={manager}
+                            readOnly={readOnly}
+                            getReportDeadlineProps={getReportDeadlineProps}
+                            renderReportTitle={renderReportTitle}
+                            renderReportSource={renderReportSource}
+                            renderReportActions={renderReportActions}
+                            renderReportStatus={renderReportStatus}
+                            getReportMetricLabel={getReportMetricLabel}
+                            reportPassesFilter={reportPassesFilter}
+                            translation={translation}
+                            setReportToCallout={setReportToCallout}
+                            setShowCallout={setShowCallout} />
+                        </div>
+                        <div className='reports-type-container unassigned'>
+                          <label>
+                            <input type="checkbox" />
+                            <span>UNASSIGNED · TO DO</span>
+                            <div>{reports_sorted.filter((r) => !r.holder_id && reportPassesFilter(r)).length} Free to take for your position</div>
+                          </label>
+                          <Reports
+                            reports_sorted={reports_sorted.filter((r) => !r.holder_id)}
+                            b={b}
+                            leads={leads}
+                            manager={manager}
+                            readOnly={readOnly}
+                            getReportDeadlineProps={getReportDeadlineProps}
+                            renderReportTitle={renderReportTitle}
+                            renderReportSource={renderReportSource}
+                            renderReportActions={renderReportActions}
+                            renderReportStatus={renderReportStatus}
+                            getReportMetricLabel={getReportMetricLabel}
+                            reportPassesFilter={reportPassesFilter}
+                            translation={translation}
+                            setReportToCallout={setReportToCallout}
+                            setShowCallout={setShowCallout} />
+                      </div>
+                      <div className='reports-type-container done'>
+                        <label>
+                          <input type="checkbox" />
+                          <span>DONE</span>
+                          <div>{reports_sorted.filter((r) => r.checked && reportPassesFilter(r)).length}</div>
+                        </label>
+                        <Reports
+                          reports_sorted={reports_sorted.filter((r) => r.checked)}
+                          b={b}
+                          leads={leads}
+                          manager={manager}
+                          readOnly={readOnly}
+                          getReportDeadlineProps={getReportDeadlineProps}
+                          renderReportTitle={renderReportTitle}
+                          renderReportSource={renderReportSource}
+                          renderReportActions={renderReportActions}
+                          renderReportStatus={renderReportStatus}
+                          getReportMetricLabel={getReportMetricLabel}
+                          reportPassesFilter={reportPassesFilter}
+                          translation={translation}
+                          setReportToCallout={setReportToCallout}
+                          setShowCallout={setShowCallout} />
+                      </div>
+                    </div>
+                    <div style={{ display: 'flex', gap: 10 }}>
+                      <div className='shift-info'>
+                      <div>
+                        <h1>{b.department_name} {translation('brief')}, {b.date ? format(parse(b.date, "yyyy-MM-dd", new Date()), "MMMM d, yyyy") : translation('unknown_date')}{(!b.date || b.date < todayString || b.freezed) && <> ({translation(b.freezed ? 'frozen_submitted' : 'frozen_day_passed')})</>}</h1>
+                      </div>
+                      <div>
+                        <div style={{display: 'flex', justifyContent: 'left', gap: 32, width: '100%', flexDirection: 'column'}}>
                         <div style={{flex: 1}}>
                           <span>{translation('lead')}</span>
                           {duties.map((d, i) => {
@@ -1540,325 +1680,6 @@ export default function DailyBrief() {
                         return closedHandoffBanner;
                       })()}
                     </div>
-                    <div className='reports'>
-                      <div className='flex'>{translation('reports_of_department')} "{b.department_name}": <span>{b.reports.filter((r: Report) => (r.checked || r.transfer_at) && (filters.user_id === '' || filters.user_id === r.holder_id)).length} of {b.reports.filter((r: Report) => filters.user_id === '' || filters.user_id === r.holder_id).length} {translation('reviewed')} ({translation('yours')} {b.reports.filter((r: Report) => r.holder_id === user.id && (r.checked || r.transfer_at)).length} / {b.reports.filter((r: Report) => r.holder_id === user.id).length})</span>
-                      <div className='flex ms-auto gap-2 fs-8'>
-                        <select className='input' value={filters.user_id} onChange={(e) => {setFilters(prev => {return {...prev, user_id: e.target.value}})}}>
-                          <option value="">All Employees</option>
-                          {leads.sort((a: User, b: User) => a.name.localeCompare(b.name)).filter((a: User) => a.department_id === b.department_id || b.reports.find((report_local: Report) => report_local.holder_id === a.id)).map((user: User) => {
-                            if (user.archived !== true)
-                            return (
-                              <option key={`daily-brief-filters-sort-user-${user.id}`} value={user.id}>{user.name}</option>
-                            )})}
-                        </select>
-                        <select className='input' value={filters.day_time} onChange={(e) => {setFilters(prev => {return {...prev, day_time: e.target.value}})}}>
-                          <option value="">Any Day Time</option>
-                          <option value="Ongoing">Ongoing</option>
-                          <option value="Opening">Opening</option>
-                          <option value="Midday">Midday</option>
-                          <option value="Closing">Closing</option>
-                        </select>
-                      </div>
-                      </div>
-                      <div>
-                        <div className='progress-bar'>
-                          <span style={{width: b.reports.length === 0 ? '100%' : b.reports.filter(r => r.checked || r.transfer_at).length / b.reports.length * 100 + "%"}}></span>
-                        </div>
-                        {reports_sorted.filter((r: Report) => !r.holder_id && (filters.user_id === '') && (filters.day_time === '' || filters.day_time.toLowerCase() === r.day_time.toLowerCase())).map(
-                          (r: Report, i: number) => (
-                            <div {...getReportDeadlineProps(r, b.date, i === 0 ? 'report reports-to-assign' : 'report')} key={`${r.id}+${crypto.randomUUID()}`}>
-                              <div></div>
-                              {renderReportTitle(r, b)}
-                              <div>
-                                <div>{capitalize(r.day_time)}</div>
-                                {r.shift_name && <div style={{fontSize: 10}}>{r.shift_name}</div>}
-                                {r.check_before && (<div style={{ fontSize: 10, fontWeight: 600, lineHeight: 1.2 }}>{translation('check_before')}: {r.check_before}</div>)}
-                              </div>
-                              <div>{renderReportSource(r)}</div>
-                              <div>{translation('assignee')}: <div className=''>{leads.find((lead: User) => lead.id === r.holder_id)?.name ?? '-'}</div></div>
-                              <div style={{color: '#000000', fontSize: 14, fontFamily: 'inherit'}}>{getReportMetricLabel(r)}</div>
-                              {renderReportActions(r, b)}
-                              {renderReportStatus(r, b)}
-                              <div className={r.checked || r.transfer_at || noAccessEdit(b) || (!manager && user.department_id !== b.department_id) ? 'button-d-bl-sm d' : 'button-d-bl-sm'} onClick={() => {if (!r.checked && !r.transfer_at && !noAccessEdit(b) && (manager || user.department_id === b.department_id)) updateReports(b, {...r, holder_id: user.id}, r.checked)}}>{translation('take')}</div>
-
-                            </div>)
-                        )}
-                        {reports_sorted.filter((r: Report) => r.holder_id === user.id && (filters.user_id === '' || filters.user_id === r.holder_id) && (filters.day_time === '' || filters.day_time.toLowerCase() === r.day_time.toLowerCase())).map(
-                          (r: Report, i: number) => (
-                            <div {...getReportDeadlineProps(r, b.date, i === 0 ? 'report border-top reports-you-took' : 'report')} key={`${r.id}_${crypto.randomUUID()}`}>
-                              <input className={savingReports.includes(r.id) || noAccessReport(b, r) ? 'd' : ''} disabled={savingReports.includes(r.id) || noAccessReport(b, r)} type='checkbox' checked={r.checked} onChange={() => {
-                                if (!r.checked && r.external_source === 'invenasset' && (r.external_payload?.steps?.length ?? 0) > 1) {
-                                  openInvenassetStepModal(b, r);
-                                  return;
-                                }
-                                const metric_lowercase = r.metric?.toLowerCase();
-                                if ((metric_lowercase === 'metric' || 
-                                     metric_lowercase === 'count' ||
-                                     metric_lowercase === 'free-text' ||
-                                     metric_lowercase === 'yes/no' ||
-                                     metric_lowercase === 'image'
-                                ) && !r.checked && !r.text){
-                                  toast.error(translation('input_report_value_first'));
-                                  return;
-                                }
-                                updateReports(b, r, !r.checked);
-                              }} />
-                              {renderReportTitle(r, b)}
-                              <div>
-                                <div>{capitalize(r.day_time)}</div>
-                                {r.shift_name && <div style={{fontSize: 10}}>{r.shift_name}</div>}
-                                {r.check_before && (<div style={{ fontSize: 10, fontWeight: 600, lineHeight: 1.2 }}>{translation('check_before')}: {r.check_before}</div>)}
-                              </div>
-                              <div>{renderReportSource(r)}</div>
-                              <div>{translation('assignee')}: <div className='green' style={{display: 'flex', gap: '5px'}}><UserCircle user_name={leads.find((lead: User) => lead.id === r.holder_id)?.name || 'A'} size={15}></UserCircle><span>{leads.find((lead: User) => lead.id === r.holder_id)?.name} (You)</span></div></div>
-                              <div style={{ display: 'flex', flexDirection: 'column', color: '#000000', fontSize: 14, fontFamily: 'inherit' }}>
-                                <div className="flex" style={{ gap: 5, marginBottom: 5 }}>
-                                  {r.external_source === 'invenasset' || r.metric ? (<div style={{ margin: 'auto 0' }}>{getReportMetricLabel(r)}</div>) : 'No Metric'}
-                                  {(r.metric === 'Image') && r.checked !== true && (
-                                    <ImageUploader disabled={(r.checked ?? false) || noAccessReport(b, r)} send_url_to={(url) => {
-                                      if (!r.checked && !noAccessReport(b, r)) {
-                                          updateReports(
-                                              b,
-                                              {
-                                                  ...r,
-                                                  text: url
-                                              },
-                                              r.checked,
-                                              true,
-                                          );
-                                      }
-                                    }} ></ImageUploader>
-                                  )}
-                                </div>
-
-                                {(r.metric === 'Metric' || r.metric === 'Count') && (
-                                    <input
-                                        className={r.checked || noAccessReport(b, r) ? 'input d' : 'input'}
-                                        value={r.text ?? ''}
-                                        disabled={(r.checked ?? false) || noAccessReport(b, r)}
-                                        type="number"
-                                        step="any"
-
-                                        onChange={(e) => {
-                                            if (!r.checked && !noAccessReport(b, r)) {
-                                                updateReports(
-                                                    b,
-                                                    {
-                                                        ...r,
-                                                        text: e.target.value
-                                                    },
-                                                    r.checked,
-                                                    false
-                                                );
-                                            }
-                                        }}
-
-                                        onBlur={(e) => {
-                                            if (r.checked || noAccessReport(b, r)) return;
-
-                                            let value = e.target.value;
-                                            let start_value = e.target.value;
-
-                                            if (value !== ''){
-                                              if (
-                                                  r.metric_range_from != null &&
-                                                  Number(value) < Number(r.metric_range_from)
-                                              ) {
-                                                  value = String(r.metric_range_from);
-                                              }
-  
-                                              if (
-                                                  r.metric_range_to != null &&
-                                                  Number(value) > Number(r.metric_range_to)
-                                              ) {
-                                                  value = String(r.metric_range_to);
-                                              }
-                                            }
-
-                                            updateReports(
-                                                b,
-                                                {
-                                                    ...r,
-                                                    text: r.metric === 'Metric' ? value : start_value
-                                                },
-                                                r.checked
-                                            );
-                                        }}
-
-                                        placeholder={r.metric === 'Metric' ? `From ${r.metric_range_from} to ${r.metric_range_to}` : 'Value'}
-                                    />
-                                )}
-                                {(r.metric === 'Free-text') && (
-                                  <textarea 
-                                        className={r.checked || noAccessReport(b, r) ? 'input d' : 'input'}
-                                        style={{ transition: 'none' }}
-                                        defaultValue={r.text ?? ''}
-                                        disabled={!!r.checked || noAccessReport(b, r)}
-                                        onBlur={(e) => {
-                                          if (r.checked || noAccessReport(b, r)) return;
-                                          const text = e.currentTarget.value;
-                                          if (text !== (r.text ?? '')) {
-                                              updateReports(
-                                                  b,
-                                                  {
-                                                      ...r,
-                                                      text,
-                                                  },
-                                                  r.checked,
-                                                  true
-                                              );
-                                          }
-                                        }} 
-                                        ></textarea>
-                                )}
-                                {(r.metric === 'Yes/No') && (
-                                  <div className='flex' style={{ gap: 5, padding: '0 0 0 2px' }}>
-                                    <input
-                                          className={r.checked || noAccessReport(b, r) ? 'input d' : 'input'}
-                                          checked={r.text === "Yes"}
-                                          disabled={!!r.checked || noAccessReport(b, r)}
-                                          type="checkbox"
-  
-                                          onChange={(e) => {
-                                              if (!r.checked && !noAccessReport(b, r)) {
-                                                  updateReports(
-                                                      b,
-                                                      {
-                                                          ...r,
-                                                          text: e.target.checked ? 'Yes' : ''
-                                                      },
-                                                      r.checked,
-                                                      true,
-                                                  );
-                                              }
-                                          }} />
-                                    <div style={{padding: '0 3px'}}>/</div>
-                                    <input
-                                          className={r.checked || noAccessReport(b, r) ? 'input d' : 'input'}
-                                          checked={r.text === "No"}
-                                          disabled={!!r.checked || noAccessReport(b, r)}
-                                          type="checkbox"
-  
-                                          onChange={(e) => {
-                                              if (!r.checked && !noAccessReport(b, r)) {
-                                                  updateReports(
-                                                      b,
-                                                      {
-                                                          ...r,
-                                                          text: e.target.checked ? 'No' : ''
-                                                      },
-                                                      r.checked,
-                                                      true,
-                                                  );
-                                              }
-                                          }} />
-                                  </div>
-                                
-                                )}
-                                
-                                {r.metric === 'Image' && r.text && isBlobLink(r.text) === true && 
-                                  (<div style={{ position: 'relative' }}>
-                                    {r.checked !== true && !noAccessReport(b, r) && (
-                                      <div className="x" style={{ position: 'absolute', right: 5, top: 5 }} onClick={() => {
-                                        updateReports(
-                                              b,
-                                              {
-                                                  ...r,
-                                                  text: ''
-                                              },
-                                              r.checked,
-                                              true,
-                                          );
-                                      }}>x</div>
-                                    )}
-                                    {r.text && (
-                                      <label>
-                                        <input type="checkbox" style={{ display: 'none' }} />
-
-                                        <img src={`/api/blob_image?pathname=${r.text.slice(57)}`}  alt='Image' className='input' />
-                                        <div style={{position: 'relative'}}>
-                                          <div className="x" style={{ position: 'absolute', right: 5, top: 5 }}   onClick={(e) => {
-                                              e.preventDefault();
-                                              e.stopPropagation();
-
-                                              const checkbox = e.currentTarget
-                                                .closest('label')
-                                                ?.querySelector<HTMLInputElement>('input[type="checkbox"]');
-
-                                              if (checkbox) checkbox.checked = false;
-                                            }}>x</div>
-                                          <img className='img-fullscreen input ' src={`/api/blob_image?pathname=${r.text.slice(57)}`} alt='Image' />
-                                        </div>
-
-                                      </label>
-                                    )}
-                                  </div>) }
-                                {r.checked && r.external_source === 'invenasset' && r.metric === 'No Metric' && r.text && (
-                                  <strong>{r.text}</strong>
-                                )}
-                                
-                            </div>
-                              {renderReportActions(r, b)}
-
-                              {renderReportStatus(r, b)}
-                              <div className={r.checked || noAccessReport(b, r) ? 'button-d-bl-sm d' : 'button-d-bl-sm'}
-                                onClick={() => {if (!r.checked && !noAccessReport(b, r) ) updateReports(b, {...r, holder_id: null}, r.checked)}}
-                              >{translation('withdraw')}</div>
-                            </div>)
-                        )}
-                        {reports_sorted.filter((r: Report) => r.holder_id && r.holder_id !== user.id && (filters.user_id === '' || filters.user_id === r.holder_id) && (filters.day_time === '' || filters.day_time.toLowerCase() === r.day_time.toLowerCase())).map(
-                          (r: Report, i: number) => (
-                            <div {...getReportDeadlineProps(r, b.date, i === 0 ? 'report border-top reports-other-users-took' : 'report')} key={`${r.id}-${crypto.randomUUID()}`}>
-                              <div></div>
-                              {renderReportTitle(r, b)}
-                              <div>
-                                <div>{capitalize(r.day_time)}</div>
-                                {r.shift_name && <div style={{fontSize: 10}}>{r.shift_name}</div>}
-                                {r.check_before && (<div style={{ fontSize: 10, fontWeight: 600, lineHeight: 1.2 }}>{translation('check_before')}: {r.check_before}</div>)}
-                              </div>
-                              <div>{renderReportSource(r)}</div>
-                              <div>{translation('assignee')}: <div className='' style={{display: 'flex', gap: '5px'}}><UserCircle user_name={leads.find((lead: User) => lead.id === r.holder_id)?.name || 'A'} size={15}></UserCircle><span>{leads.find((lead: User) => lead.id === r.holder_id)?.name}</span></div></div>
-                              <div style={{ display: 'flex', flexDirection: 'column', color: '#000000', fontSize: 14, fontFamily: 'inherit' }}><div>{getReportMetricLabel(r)}</div>{r.checked && r.metric === 'Image' && r.text && isBlobLink(r.text) === true && 
-                                  (<div style={{ position: 'relative' }}>
-                                    {r.text && (
-                                      <label>
-                                        <input type="checkbox" style={{ display: 'none' }} />
-
-                                        <img src={`/api/blob_image?pathname=${r.text.slice(57)}`}  alt='Image' />
-                                        <div style={{position: 'relative'}}>
-                                          <div className="x" style={{ position: 'absolute', right: 5, top: 5 }}   onClick={(e) => {
-                                              e.preventDefault();
-                                              e.stopPropagation();
-
-                                              const checkbox = e.currentTarget
-                                                .closest('label')
-                                                ?.querySelector<HTMLInputElement>('input[type="checkbox"]');
-
-                                              if (checkbox) checkbox.checked = false;
-                                            }}>x</div>
-                                          <img className='img-fullscreen input ' src={`/api/blob_image?pathname=${r.text.slice(57)}`} alt='Image' />
-                                        </div>
-
-                                      </label>
-                                    )}
-                                  </div>) }
-                              {r.checked && r.metric !== 'Image' && (<strong>{r.text}</strong>)}
-                              </div>
-                              {renderReportActions(r, b)}
-                              {renderReportStatus(r, b)}
-                              {
-                                manager && !readOnly(b) && !r.checked && !r.transfer_at ? (
-                                  <div className={readOnly(b) ? 'button-d-bl-sm d' : 'button-d-bl-sm'}
-                                    onClick={() => {if (!readOnly(b)) {setReportToCallout({...r}); setShowCallout(true); }}}
-                                  >{translation('call-out')}</div>
-                                ) : (<div></div>)
-                              }
-                            </div>)
-                        )}
-                        </div>
-                    </div>
-
-                    <div style={{ display: 'flex', gap: 10 }}>
                       <div className="findings">
                         <div>
                           <h1>{translation('findings')}:</h1>
@@ -2237,8 +2058,7 @@ export default function DailyBrief() {
                           </div>
                         )}
                       </div>
-                    </div>
-                    {(manager || (user.permissions.update_brief && user.permissions.handoff_brief)) && (() => {
+                                          {(manager || (user.permissions.update_brief && user.permissions.handoff_brief)) && (() => {
                       const dutyUserIds = b.duties.filter(d => !d.ended_at).map(d => d.user_id);
                       const reportUserIds = b.reports.filter(r => r.holder_id && !r.checked && !r.transfer_at).map(r => r.holder_id as string);
                       const userOnDuty = b.duties.some(d => d.user_id === user.id && !d.ended_at);
@@ -2385,6 +2205,8 @@ export default function DailyBrief() {
                         </div>
                       );
                     })()}
+
+                    </div>
                   </div>
                 )
               }
