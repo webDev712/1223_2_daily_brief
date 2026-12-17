@@ -72,6 +72,7 @@ export default function DailyBrief() {
   const [showAddCover, setShowAddCover] = useState(false)
   const [showCallout, setShowCallout] = useState(false)
   const [showVideoGuide, setShowVideoGuide] = useState(false)
+  const [exportingPDF, setExportingPDF] = useState<number | null>(null)
   const [reportToCallout, setReportToCallout] = useState<Report>()
   const [invenassetStepModal, setInvenassetStepModal] = useState<{
     brief: SavedBrief;
@@ -593,18 +594,24 @@ export default function DailyBrief() {
   useEffect(() => {
     async function load() {
       try {
-        const me_res = await fetch("/api/me");
-        const me_user = await me_res.json();
+        const responses = await Promise.all([
+          fetch('/api/me'),
+          fetch('/api/users'),
+          fetch('/api/company'),
+          fetch(`/api/departments?date=${dateString}&sync=false`),
+        ]);
+        if (responses.some(response => !response.ok)) throw new Error('load_failed');
+        const [me_user, leads_data, company_data, allDepartments]: [User, User[], Company[], Department[]] = await Promise.all([responses[0].json(), responses[1].json(), responses[2].json(), responses[3].json()]);
         setUser(me_user);
-        const users_res = await fetch("/api/users");
-        const leads_data = await users_res.json();
         setLeads(leads_data);
-        const company_res = await fetch("/api/company");
-        const company_data = await company_res.json();
         setCompany(company_data[0]);
         setInvenassetConnected(company_data[0]?.invenasset_connected === true);
-        const departments_res = await fetch(`/api/departments?date=${dateString}`);
-        const departments_data = (await departments_res.json()).filter((d: Department) => d.is_main);
+        let departments_data = allDepartments.filter((d: Department) => d.is_main);
+        if (!departments_data.length) {
+          const synchronized = await fetch(`/api/departments?date=${dateString}`);
+          if (!synchronized.ok) throw new Error('load_failed');
+          departments_data = (await synchronized.json()).filter((d: Department) => d.is_main);
+        }
         if (!departments_data.length) {
           const canConfigureReports =
             me_user.id === me_user.main_admin_id ||
@@ -628,8 +635,8 @@ export default function DailyBrief() {
         const department_id = param_department_id
           || leads_data.find((lead: User) => lead.id === param_lead_id)?.department_id
           || me_user.department_id;
-        setSelectedDepartment(departments_data.some((d: Department) => d.id === department_id)
-          ? department_id : departments_data[0]?.id ?? null);
+        setSelectedDepartment(departments_data.find((d: Department) => d.id === department_id)?.id
+          ?? departments_data[0]?.id ?? null);
         if (!departments_data.length) setLoading(false);
       } catch {
         toast.error(translation('load_failed'));
@@ -653,7 +660,13 @@ export default function DailyBrief() {
       const request = requestQueue.current;
       if (!background) setLoading(true);
       try {
-        const deptRes = await fetch(`/api/departments?date=${dateString}`);
+        const syncQuery = background ? '' : '&sync=false';
+        const url = activeBriefId ? `/api/brief?id=${activeBriefId}`
+          : `/api/brief_history?date_from=${dateString}&date_to=${dateString}`;
+        const [deptRes, res] = await Promise.all([
+          fetch(`/api/departments?date=${dateString}${syncQuery}`),
+          fetch(`${url}${syncQuery}`),
+        ]);
         if (deptRes.ok) {
           const deptData = (await deptRes.json()).filter((d: Department) => d.is_main);
           if (active) {
@@ -664,9 +677,6 @@ export default function DailyBrief() {
             }
           }
         }
-        const url = activeBriefId ? `/api/brief?id=${activeBriefId}`
-          : `/api/brief_history?date_from=${dateString}&date_to=${dateString}`;
-        const res = await fetch(url);
         if (!res.ok) throw new Error('load_failed');
         const data: SavedBrief[] = await res.json();
         if (!active) return;
@@ -682,6 +692,7 @@ export default function DailyBrief() {
           const journals = departmentBriefs.filter(b => b.is_department_journal);
           setBriefs(journals.length ? journals : departmentBriefs);
         }
+        return true;
       } catch {
         if (active && !background) toast.error(translation('load_failed'));
       } finally {
@@ -689,7 +700,7 @@ export default function DailyBrief() {
         if (active && !background) setLoading(false);
       }
     }
-    load();
+    load().then(loaded => { if (active && loaded) load(true); });
     const refresh = () => {
       if (dateString !== todayString || document.visibilityState !== 'visible' || savingRef.current
         || document.activeElement?.matches('input, textarea, select, [contenteditable="true"]')) return;
@@ -1159,7 +1170,11 @@ export default function DailyBrief() {
                           <span>{translation('video_guide')}</span>
                         </div>
                         <div className='button-w-bl' onClick={() => {generateEmailHTML(b)}} >{translation('copy_for_email')}</div>
-                        <div className='button-w-bl' onClick={() => {downloadPDF(b)}}>{translation('save_as_pdf')}</div>
+                        <div className={'button-w-bl' + (exportingPDF !== null ? ' d' : '')} aria-busy={exportingPDF === b.id} onClick={async () => {
+                          if (exportingPDF !== null) return;
+                          setExportingPDF(b.id);
+                          try { await downloadPDF(b); } finally { setExportingPDF(null); }
+                        }}>{exportingPDF === b.id ? <span className='spinner-border spinner-border-sm' style={{marginRight: 6}} role='status' aria-label={translation('updating')} /> : null}{translation('save_as_pdf')}</div>
                         {reportTransfer?.briefId === b.id && !readOnly(b) && (
                           <form className='confirm' onSubmit={async (event) => {
                             event.preventDefault();

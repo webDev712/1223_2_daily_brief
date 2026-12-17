@@ -1,4 +1,3 @@
-import { pdf, Document, Page, Text, View, StyleSheet } from '@react-pdf/renderer';
 import { SavedBrief } from './types';
 import { format, parse } from "date-fns";
 import { toast } from 'sonner';
@@ -18,7 +17,8 @@ function capitalizeText(str: string | null | undefined): string {
   return str.charAt(0).toUpperCase() + str.slice(1);
 }
 
-export function generateEmailHTML(b: SavedBrief) {
+export function generateEmailHTML(b: SavedBrief | undefined) {
+  if (!b) return;
   const badge = {
     high: "#dc3545",
     moderate: "#f0ad4e",
@@ -285,6 +285,10 @@ export function generateEmailHTML(b: SavedBrief) {
   ]);
   toast.success("Brief copied for email!");
 }
+
+export const downloadPDF = async (brief: any) => {
+  try {
+    const { pdf, Document, Page, Text, View, StyleSheet } = await import('@react-pdf/renderer');
 
 const PDF_COLORS = {
   headerBg: "#1f2328",
@@ -764,8 +768,6 @@ function DailyBriefDocument({ brief }: { brief: any }) {
   );
 }
 
-export const downloadPDF = async (brief: any) => {
-  try {
     const blob = await pdf(<DailyBriefDocument brief={brief} />).toBlob();
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");

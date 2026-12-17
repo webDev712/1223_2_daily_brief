@@ -434,6 +434,7 @@
   border-bottom: 1px solid #F2F4F7;
   background-image: url('../../../../../public/flag-medium.svg');
   background-position: left center;
+  justify-content: space-between;
 }
 
 .error-finding.high{

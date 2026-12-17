@@ -18,7 +18,7 @@ export async function GET(request: Request) {
         const company_id = user.company_id;
         const { searchParams } = new URL(request.url);
         const date = searchParams.get("date");
-        if (date && date === companyDate(user.timezone)) {
+        if (date && date === companyDate(user.timezone) && searchParams.get("sync") !== "false") {
             await syncInvenassetMaintenanceTasks(company_id, date, user.timezone);
         }
 
