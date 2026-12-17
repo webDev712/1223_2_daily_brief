@@ -1,5 +1,6 @@
 {
   "DailyBrief": {
+    "updating": "Updating…",
     "any_shift": "Any shift",
     "duty_status": "Status",
     "duty_pending": "Pending",
@@ -251,6 +252,8 @@
     "see_and_edit": "See and Edit Problems & Actions"
   },
   "Dashboard": {
+    "load_failed": "Could not load this section.",
+    "updating": "Updating…",
     "display_for": "Display data for:",
     "entire_company": "All departments",
     "department": "Department",

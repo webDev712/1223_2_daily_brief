@@ -1150,7 +1150,11 @@ export default function ProductionDashboard() {
       </div>
 
       {loading ? (
-        <Loader />
+        <>
+          <Loader block small />
+          <Loader block />
+          <Loader block />
+        </>
       ) : activeTab === "departments" ? (
         <>
           <div className={styles.kpiGrid}>

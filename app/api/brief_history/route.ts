@@ -17,7 +17,7 @@ export async function GET(request: Request) {
         };
         const today = companyDate(user.timezone);
         const includesToday = (!filters.from || filters.from <= today) && (!filters.to || filters.to >= today);
-        if (includesToday) {
+        if (includesToday && searchParams.get("sync") !== "false") {
             await syncInvenassetMaintenanceTasks(user.company_id, today, user.timezone);
         }
         let rows = await getBriefs(user, filters);

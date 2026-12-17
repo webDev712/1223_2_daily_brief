@@ -781,7 +781,9 @@ export default function Settings() {
   if (loading || !user) {
     return (
       <div className={styles.page}>
-        <Loader />
+        <Loader block small />
+        <Loader block />
+        <Loader block />
       </div>
     );
   }

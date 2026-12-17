@@ -77,6 +77,7 @@ export default function DailyBrief() {
   const [coveringFor, setCoveringFor] = useState('')
   const [showCallout, setShowCallout] = useState(false)
   const [showVideoGuide, setShowVideoGuide] = useState(false)
+  const [exportingPDF, setExportingPDF] = useState<number | null>(null)
   const [reportToCallout, setReportToCallout] = useState<Report>()
   const [invenassetStepModal, setInvenassetStepModal] = useState<{
     brief: SavedBrief;
@@ -631,6 +632,7 @@ export default function DailyBrief() {
   }, [param_brief_id]);
   
   const [loading, setLoading] = useState(true)
+  const [updating, setUpdating] = useState(false)
   useEffect(() => {
     if (!loading && param_finding_id && briefs.length > 0) {
       setTimeout(() => scrollToElement(`finding_div_${param_finding_id}`), 150);
@@ -639,18 +641,23 @@ export default function DailyBrief() {
   useEffect(() => {
     async function load() {
       try {
-        const me_res = await fetch("/api/me");
-        const me_user = await me_res.json();
+        const [me_res, users_res, company_res, departments_res] = await Promise.all([
+          fetch("/api/me"),
+          fetch("/api/users"),
+          fetch("/api/company"),
+          fetch(`/api/departments?date=${dateString}&sync=false`),
+        ]);
+        const [me_user, leads_data, company_data, departments_raw] = await Promise.all([
+          me_res.json(),
+          users_res.json(),
+          company_res.json(),
+          departments_res.json(),
+        ]);
         setUser(me_user);
-        const users_res = await fetch("/api/users");
-        const leads_data = await users_res.json();
         setLeads(leads_data);
-        const company_res = await fetch("/api/company");
-        const company_data = await company_res.json();
         setCompany(company_data[0]);
         setInvenassetConnected(company_data[0]?.invenasset_connected === true);
-        const departments_res = await fetch(`/api/departments?date=${dateString}`);
-        const departments_data = (await departments_res.json()).filter((d: Department) => d.is_main);
+        const departments_data = departments_raw.filter((d: Department) => d.is_main);
         setDepartments(departments_data);
         const department_id = param_department_id
           || leads_data.find((lead: User) => lead.id === param_lead_id)?.department_id
@@ -674,13 +681,14 @@ export default function DailyBrief() {
     }
     let active = true;
     let fetching = false;
-    async function load(background = false) {
+    async function load(background = false, sync = true) {
       if (fetching) return;
       fetching = true;
       const request = requestQueue.current;
       if (!background) setLoading(true);
+      const syncQuery = sync ? '' : '&sync=false';
       try {
-        const deptRes = await fetch(`/api/departments?date=${dateString}`);
+        const deptRes = await fetch(`/api/departments?date=${dateString}${syncQuery}`);
         if (deptRes.ok) {
           const deptData = (await deptRes.json()).filter((d: Department) => d.is_main);
           if (active) {
@@ -691,8 +699,8 @@ export default function DailyBrief() {
             }
           }
         }
-        const url = activeBriefId ? `/api/brief?id=${activeBriefId}`
-          : `/api/brief_history?date_from=${dateString}&date_to=${dateString}`;
+        const url = activeBriefId ? `/api/brief?id=${activeBriefId}${syncQuery}`
+          : `/api/brief_history?date_from=${dateString}&date_to=${dateString}${syncQuery}`;
         const res = await fetch(url);
         if (!res.ok) throw new Error('load_failed');
         const data: SavedBrief[] = await res.json();
@@ -709,18 +717,25 @@ export default function DailyBrief() {
           const journals = departmentBriefs.filter(b => b.is_department_journal);
           setBriefs(journals.length ? journals : departmentBriefs);
         }
+        return true;
       } catch {
         if (active && !background) toast.error(translation('load_failed'));
       } finally {
         fetching = false;
         if (active && !background) setLoading(false);
+        if (active && background) setUpdating(false);
       }
     }
-    load();
+    load(false, false).then(loaded => {
+      if (active && loaded && dateString === todayString) {
+        setUpdating(true);
+        load(true, true);
+      }
+    });
     const refresh = () => {
       if (dateString !== todayString || document.visibilityState !== 'visible' || savingRef.current
         || document.activeElement?.matches('input, textarea, select, [contenteditable="true"]')) return;
-      load(true);
+      load(true, true);
     };
     const interval = dateString === todayString ? setInterval(refresh, 5000) : null;
     window.addEventListener('focus', refresh);
@@ -1024,7 +1039,7 @@ export default function DailyBrief() {
             <h1>{departments.find((dep) => dep.id === selectedDepartment)?.name ?? "Daily work"} <span style={{ color: '#98A2B3' }}>— Daily Brief</span></h1>
             <div className='role'>{user?.role && capitalize(user?.role)}</div>
           </div>
-          <div className='time'>{format(date, 'EEEE, MMMM dd, yyyy')} · {getGreeting()}, {user?.name}</div>
+          <div className='time'>{format(date, 'EEEE, MMMM dd, yyyy')} · {getGreeting()}, {user?.name}{updating && <span className='spinner-border brief-updating' role='status' aria-label={translation('updating')} />}</div>
         </div>
         <div className='flex _3'>
           <DatePicker className="picker input button-w" locale={false ? 'es' : undefined} selected={date} onChange={(d: Date | null) => d && setDate(d)} dateFormat={`${isToday(date) ? "'Today' · " : isYesterday(date) ? "'Yesterday' · " : ""}EEE, MMM dd`} maxDate={new Date()}></DatePicker>
@@ -1037,7 +1052,12 @@ export default function DailyBrief() {
           </div>
           {user && <TimeOffCover userId={user.id} onSaved={() => setReload(previous => previous + 1)} />}
           <div className='button-w email' onClick={() => {generateEmailHTML(briefs.find((b) => b.department_id === selectedDepartment))}} >{translation('copy_for_email')}</div>
-          <div className='button-w pdf' onClick={() => {downloadPDF(briefs.find((b) => b.department_id === selectedDepartment))}}>{translation('save_as_pdf')}</div>
+          <div className={'button-w pdf' + (exportingPDF !== null ? ' d' : '')} aria-busy={exportingPDF === departmentBrief?.id} onClick={async () => {
+            const targetBrief = briefs.find((b) => b.department_id === selectedDepartment);
+            if (!targetBrief || exportingPDF !== null) return;
+            setExportingPDF(targetBrief.id);
+            try { await downloadPDF(targetBrief); } finally { setExportingPDF(null); }
+          }}>{exportingPDF === departmentBrief?.id ? <span className='spinner-border brief-updating' role='status' aria-label={translation('updating')} /> : null}{translation('save_as_pdf')}</div>
           {canStart && user && !((departmentBrief?.duties ?? duties).some((d) => d.user_id === user.id && !d.ended_at)) && (<div className='button-w join-shift' onClick={() => {setPendingHandoff(null); setSelectedShift(""); setShowSelectShift(true)}}>{translation('start_duty')}</div>)}
         </div>
       </div>}
@@ -1073,7 +1093,7 @@ export default function DailyBrief() {
           </div>
         </div>)}
         {loading ?
-         (<Loader></Loader>)
+         (<div className='briefs brief-loading-skeleton' aria-busy='true'><Loader block /><Loader block small /><div className='brief-loading-columns'><Loader block /><div><Loader block /><Loader block /><Loader block /></div></div></div>)
          : (<div className='briefs'>
                 <Modal
                   open={showVideoGuide}

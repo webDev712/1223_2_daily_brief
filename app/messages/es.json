@@ -1,5 +1,6 @@
 {
   "DailyBrief": {
+    "updating": "Actualizando…",
     "any_shift": "Cualquier turno",
     "duty_status": "Estado",
     "duty_pending": "Pendiente",
@@ -251,6 +252,8 @@
     "see_and_edit": "Consulta y edita problemas y acciones"
   },
   "Dashboard": {
+    "load_failed": "No se pudo cargar esta sección.",
+    "updating": "Actualizando…",
     "display_for": "Mostrar datos de:",
     "department": "Departamento",
     "entire_company": "Toda la empresa",

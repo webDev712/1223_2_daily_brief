@@ -515,7 +515,9 @@ export default function TeamsAndRoles() {
   if (loading) {
     return (
       <div className={styles.page}>
-        <Loader />
+        <Loader block small />
+        <Loader block />
+        <Loader block />
       </div>
     );
   }

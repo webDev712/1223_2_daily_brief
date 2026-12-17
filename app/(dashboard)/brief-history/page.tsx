@@ -685,7 +685,11 @@ export default function BriefHistory() {
       </div>
 
       {loading ? (
-        <Loader />
+        <div className={styles.tableCard}>
+          <Loader block small />
+          <Loader block />
+          <Loader block />
+        </div>
       ) : groupedByDate.length === 0 ? (
         <div className={styles.tableCard}>
           <div className={styles.emptyState}>{t("v2.emptyBriefs")}</div>

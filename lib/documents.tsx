@@ -1,4 +1,3 @@
-import { pdf, Document, Page, Text, View, StyleSheet } from '@react-pdf/renderer';
 import { SavedBrief } from './types';
 import { format, parse } from "date-fns";
 import { toast } from 'sonner';
@@ -286,6 +285,10 @@ export function generateEmailHTML(b: SavedBrief | undefined) {
   ]);
   toast.success("Brief copied for email!");
 }
+
+export const downloadPDF = async (brief: any) => {
+  try {
+    const { pdf, Document, Page, Text, View, StyleSheet } = await import('@react-pdf/renderer');
 
 const PDF_COLORS = {
   headerBg: "#1f2328",
@@ -765,8 +768,6 @@ function DailyBriefDocument({ brief }: { brief: any }) {
   );
 }
 
-export const downloadPDF = async (brief: any) => {
-  try {
     const blob = await pdf(<DailyBriefDocument brief={brief} />).toBlob();
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
