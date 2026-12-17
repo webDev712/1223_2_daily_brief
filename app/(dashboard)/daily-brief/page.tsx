@@ -54,7 +54,7 @@ export default function DailyBrief() {
   const [submitErrors, setSubmitErrors] = useState<{pending: Report[]; overdue: Report[]}>({pending: [], overdue: []});
   const requestQueue = useRef(Promise.resolve(true));
   const [savingReports, setSavingReports] = useState<number[]>([]);
-  const [showSubmit, setShowSubmit] = useState<{briefId: number; reportId: number; action: 'undo' | 'remove_transfer' | 'none'} | null>(null)
+  const [showSubmit, setShowSubmit] = useState<{briefId: number; reportId: number; action: 'undo' | 'remove_transfer'} | null>(null)
   const [reportTransfer, setReportTransfer] = useState<{briefId: number; report: Report} | null>(null);
   const [handoffConfirm, setHandoffConfirm] = useState<{
     briefId: string | number;
@@ -2251,14 +2251,7 @@ export default function DailyBrief() {
                             <span>Hand it off, or carry it over to tomorrow with a reason — your manager is notified. (pending confirmation)</span>
                           </div>
                         )
-                      return (
-                        <div className='button-d-bl submit-brief'     onClick={() => {
-      setSubmitErrors({ pending: [], overdue: [] });
-      setShowSubmit({ briefId: b.id, reportId: 0, action: 'none' });
-    }}
->Submit</div>
-
-                      )
+                      return null;
                     })()}
                     </div>
                   </div>

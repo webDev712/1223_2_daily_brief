@@ -49,7 +49,7 @@ const Reports = ({ reports_sorted, b, leads, manager, readOnly, getReportDeadlin
                     (r: Report, i: number) => {
                     if (r.holder_id === user.id) {
                         return (
-                            <div {...getReportDeadlineProps(r, b.date, i === 0 ? 'report' : 'report')} className={(i === 0 ? 'report reports-you-took' : 'report') + (beforeCheckTime(r.check_before, timezone, r.timestamp ? new Date(r.timestamp) : now, b.date) ? '' : ' red-background')} key={r.id + "1"}>
+                            <div key={r.id + "1"} {...getReportDeadlineProps(r, b.date, i === 0 ? 'report' : 'report')} className={(i === 0 ? 'report reports-you-took' : 'report') + (beforeCheckTime(r.check_before, timezone, r.timestamp ? new Date(r.timestamp) : now, b.date) ? '' : ' red-background')}>
                               <label key={r.id + "2"}>
                                 <input className={(savingReports.includes(r.id) || noAccessReport(b, r) ? 'd' : '') + (r.checked ? ' selected' : '')} disabled={savingReports.includes(r.id) || noAccessReport(b, r)} type='checkbox' checked={r.checked} onChange={() => {
                                 const metric_lowercase = r.metric?.toLowerCase();
@@ -269,7 +269,7 @@ const Reports = ({ reports_sorted, b, leads, manager, readOnly, getReportDeadlin
                             </div>)
                     }
                     return(
-                    <div {...getReportDeadlineProps(r, b.date, i === 0 ? 'report' : 'report')} key={`${r.id}-1`}>
+                    <div key={`${r.id}-1`} {...getReportDeadlineProps(r, b.date, i === 0 ? 'report' : 'report')}>
                         <div key={`${r.id}-10`}></div>
                         {renderReportTitle(r, b)}
                         <div>
