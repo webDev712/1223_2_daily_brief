@@ -86,7 +86,7 @@
 }
 
 
-.reports .table-reports > div:first-child{
+.reports .table-reports > div:nth-child(2){
     display: grid;
     background-color: #F7F8FC;
     padding: 10px 20px;
@@ -103,8 +103,8 @@
 }
 
 .reports .table-reports > div > :nth-child(5){
-    flex: 5;
-    text-align: center;
+    flex: 2;
+    text-align: left !important;
     padding: 0 10;
 }
 
@@ -475,7 +475,7 @@
 
 .reports .schedule-slot-heading button,
 .reports .schedule-add > button{
-    background-color: transparent;
+    /* background-color: transparent; */
     align-self: flex-start;
 }
 
@@ -483,6 +483,10 @@
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 10px 14px;
+
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
 }
 
 .reports .schedule-slot-action{
@@ -636,7 +640,7 @@
         width: 100%;
         min-width: unset;
     }
-    .reports .table-reports > div:first-child{
+    .reports .table-reports > div:nth-child(2){
         display: none;
     }
 
@@ -722,4 +726,371 @@
     .reports .table-reports > .report > div:nth-child(6) > div > div.show > div:first-child{
         width: auto;
     }
+}
+
+
+
+.report-header{
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 20px;
+}
+
+.report-header h1{
+    color: #101828;
+    font-weight: 700;
+    font-size: 22px;
+    margin: 0;
+}
+
+.report-header > :first-child > :first-child{
+    display: flex;
+    gap: 10px;
+}
+
+.report-header span{
+    margin: auto 0;
+    height: max-content;
+    line-height: 1;
+    color: #667085;
+    font-size: 11px;
+    font-weight: 700;
+    border-radius: 50px;
+    background-color: #F2F4F7;
+    padding: 3px 8px;
+}
+
+.report-header p{
+    color: #667085;
+    font-size: 12px;
+    font-weight: 500;
+}
+
+.report-header .search{
+    height: max-content;
+    font-size: 12px;
+    background-image: url('../../../public/find_dark.svg');
+    background-position: left 8px center;
+    padding-left: 28px;
+    width: 300px;
+    margin: auto 0 auto auto;
+}
+
+.report-header > :last-child{
+    margin: auto 0;
+    font-size: 11px;
+    transition: all 0.3s ease !important;
+}
+
+.report-filter{
+    display: flex;
+    gap: 5px;
+    margin-bottom: 15px;
+}
+
+.report-filter select{
+    border: 1px solid #EAECF0;
+    background-color: white;
+    color: #101828;
+    font-size: 12px;
+    padding: 3px 24px 3px 8px;
+    height: max-content;
+    border-radius: 6px;
+    appearance: none;
+    -webkit-appearance: none;
+    -moz-appearance: none;
+    background-image: url('../../../public/arrow_bottom.svg');
+    background-position: right 8px center;
+}
+
+.report-filter > * {
+    margin: auto 0;
+}
+
+.report-filter p{
+    color: #667085;
+    font-size: 12px;
+    font-weight: 500;
+    margin-right: auto;
+}
+
+.report-filter .button-w {
+    font-size: 11px;
+    color: #101828;
+    font-weight: 700;
+    padding: 4px 12px;
+    border-radius: 6px;
+}
+
+.table-reports:has(.table_reports_header input:not(:checked)) > :nth-child(2),
+.table-reports:has(.table_reports_header input:not(:checked)) .report{
+    display: none;
+}
+
+.table_reports_header {
+    display: flex;
+    user-select: none;
+    cursor: pointer;
+    padding: 10px 20px;
+    gap: 10px;
+}
+
+.table_reports_header::before{
+    content: ' ';
+    background-image: url('../../../public/arrow_bottom.svg');
+    width: 16px;
+    height: 16px;
+    display: block;
+    background-size: 100%;
+    background-position: center;
+    margin: auto 0;
+    transition: all 0.2s ease;
+}
+
+.table_reports_header:has(input:not(:checked))::before{
+    transform: rotate(-90deg);
+}
+
+.table_reports_header input {
+    display: none;
+}
+
+.reports .table-reports{
+    padding: 0;
+}
+
+.table_reports_header h2{
+    color: #101828;
+    font-weight: 700;
+    font-size: 14px;
+    text-decoration: none;
+    font-style: normal;
+}
+
+.table_reports_header p{
+    color: #98A2B3;
+    font-weight: 400;
+    font-size: 12px;
+    margin: auto 0;
+}
+
+.table_reports_header span{
+    color: #4361EE;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 3px 8px;
+    margin: auto 0;
+    background-color: #EEF1FD;
+    border-radius: 50px;
+}
+
+.table_reports_header .button-w {
+    color: #101828;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 4px 10px;
+}
+
+.reports .table-wrapper{
+    margin-bottom: 10px;
+}
+
+.reports .table-reports > div:nth-child(2){
+    background-color: #F2F4F7;
+    padding: 8px 20px;
+    color: #98A2B3;
+    font-size: 9px;
+    font-weight: 700;
+    display: flex;
+}
+
+.reports .table-reports .report{
+    display: flex;
+    font-size: 12px;
+    color: #101828;
+}
+
+.report > :first-child,
+.reports .table-reports > div > :first-child{
+    flex: 8 0 0 !important;
+    width: unset;
+    min-width: unset;
+    max-width: unset;
+}
+
+.report > :nth-child(2),
+.reports .table-reports > div > :nth-child(2){
+    flex: 2 0 0 !important;
+}
+
+.reports .table-reports > .report .show,
+.reports .table-reports > div > :first-child, .reports .table-reports > div > :nth-child(3), .reports .table-reports > div > :nth-child(4), .reports .table-reports > div > :nth-child(6), .reports .table-reports > div > :nth-child(7), .reports .table-reports > div > :nth-child(8){
+    padding: 0;
+}
+
+.report > div:nth-child(5) .schedule-entry > div:nth-child(2){
+    color: #B45309;
+}
+
+.report > div:nth-child(2),
+.report > div:nth-child(3){
+    color: #667085;
+}
+
+.reports .table-reports .report + .report{
+    border-top: 1px solid #F2F4F7;
+}
+
+.report .user{
+    display: flex;
+    width: max-content;
+    gap: 5px;
+}
+
+.report .user span{
+    margin: auto 0;
+    font-size: 12px;
+}
+
+.reports .table-reports > div > :nth-child(7) {
+    gap: 5px;
+    justify-content: right;
+    margin-left: auto;
+}
+
+.reports .table-reports > div > :nth-child(7) .edit-b{
+    font-size: 12px;
+    padding: 5px 12px;
+    font-weight: 700;
+}
+.reports .table-reports > div > :nth-child(7) .delete{
+    background-image: url('../../../public/trash_bin_dark.svg');
+    width: 30px !important;
+    height: 30px !important;
+    background-position: center;
+    margin: auto 0;
+}
+.reports .table-reports > div > :nth-child(4) > :nth-child(2),
+.reports .table-reports > div > :nth-child(5) > :nth-child(2),
+.reports .table-reports > div > :nth-child(6) > :nth-child(2){
+    margin: auto 0;
+}
+
+.reports .confirm.add-report > div > div:nth-child(2) > div{
+    flex-direction: column;
+    gap: 3px;
+}
+
+.reports .confirm.add-report h1{
+    text-align: left;
+    margin: 0;
+    color: #101828;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.reports .confirm.add-report p{
+    color: #667085;
+    text-align: left;
+    margin: -10px 0 0 0;
+    font-size: 12px;
+    font-weight: 400;
+}
+
+.reports .settings-block{
+    display: flex;
+    width: 100%;
+    gap: 5px;
+    flex-direction: row !important;
+}
+
+.reports .setting{
+    width: 100%;
+    margin-bottom: 10px;
+}
+
+.reports .setting > :first-child{
+    color: #101828;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.reports .setting input,
+.reports .setting select{
+    font-size: 12.5px;
+    color: #101828;
+    border: 1px solid #EAECF0 !important;
+    border-radius: 8px;
+    padding: 3px 8px;
+    width: 100%;
+    margin-top: 3px;
+}
+
+.beauty-select{
+    -webkit-user-select: none;
+    user-select: none;
+    background-color: #f2f4f7;
+    border-radius: 8px;
+    gap: 5px;
+    width: max-content;
+    margin: 6px 0 0 0;
+    padding: 2px;
+    display: flex;
+}
+
+.beauty-select > *{
+    transition: background-color 0.3s ease !important;
+    color: #667085;
+    cursor: pointer;
+    border-radius: 6px;
+    padding: 6px 10px;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.beauty-select > .selected {
+    color: #101828;
+    background-color: #fff;
+    box-shadow: 0 1px 2px #0a0d120f;
+}
+
+.reports .confirm.delete > div > div:last-child,
+.confirm.add-report > div > div:last-child{
+    justify-content: right;
+    gap: 10px;
+}
+
+.reports .confirm.delete > div > div:last-child *,
+.reports .schedule-slot-action .schedule-slot-remove,
+.reports .schedule-add > button,
+.confirm.add-report > div > div:last-child *{
+    font-size: 12px !important;
+    font-weight: 600 !important;
+    padding: 3px 8px !important;
+    height: unset;
+    border-radius: 6px;
+    transition: all 0.2s ease !important;
+}
+
+.reports .confirm.delete > div{
+    width: 440px;
+    padding: 24px;
+    gap: 10px;
+}
+
+.reports .confirm.delete > div h1{
+    color: #101828;
+    font-size: 14px;
+    font-weight: 700;
+    text-align: left;
+    margin: 0;
+}
+
+.reports .confirm.delete > div p{
+    color: #667085;
+    font-size: 12px;
+    font-weight: 400;
+    text-align: left;
+    margin: 0;
 }
