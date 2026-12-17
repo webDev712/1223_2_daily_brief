@@ -794,41 +794,10 @@
 
 .daily-brief .shift-info div:has(> span + select),
 .daily-brief .shift-info div:has(> span + div),
-.daily-brief .shift-info div:has(> span + label),
-.daily-brief .shift-info > div:nth-child(2) > div:first-child > div{
+.daily-brief .shift-info div:has(> span + label){
     display: flex;
     flex-direction: column;
     gap: 3px;
-}
-
-.daily-brief .shift-info > div:nth-child(2) > div:first-child > div{
-    flex-direction: row;
-    gap: 15px;
-    justify-content: space-between ;
-}
-
-.daily-brief .shift-info > div:nth-child(2) > div:first-child > div > :first-child{
-    width: 100px !important;
-    min-width: 100px !important;
-    max-width: 100px !important;
-    margin: auto 0 !important;
-    padding-left: 0 !important;
-    font-size: 12px !important;
-}
-
-
-.daily-brief .shift-info > div:nth-child(2) > div:first-child > div > :nth-child(2),
-.daily-brief .shift-info > div:nth-child(2) > div:first-child > div > :nth-child(2) * {
-    color: #101828 !important;
-    font-weight: 600 !important;
-    font-size: 12px !important;
-    margin: auto 0 !important;
-}
-
-
-.daily-brief .shift-info > div:nth-child(2) > div:first-child > div:first-child > :nth-child(2){
-    margin: auto 0 !important;
-    height: max-content !important;
 }
 
 

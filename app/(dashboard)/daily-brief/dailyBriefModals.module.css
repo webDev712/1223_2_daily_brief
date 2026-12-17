@@ -374,6 +374,114 @@
   max-width: 210px;
 }
 
+.dutyList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}
+
+.dutyCard {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--db-radius-md);
+  border: 1px solid var(--db-border-subtle);
+  background-color: var(--db-bg-page);
+}
+
+.dutyHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.dutyPerson {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.dutyName {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--db-text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dutyStatusBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--db-radius-pill);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.dutyStatusSuccess {
+  background-color: var(--db-success-tint);
+  color: var(--db-success-text);
+  border: 1px solid var(--db-success-border);
+}
+
+.dutyStatusWarning {
+  background-color: var(--db-warning-tint);
+  color: var(--db-warning-text);
+  border: 1px solid var(--db-warning-border);
+}
+
+.dutyStatusNeutral {
+  background-color: var(--db-bg-muted);
+  color: var(--db-text-secondary);
+  border: 1px solid var(--db-border-subtle);
+}
+
+.dutyControls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dutyShiftSelect {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  font-size: 12px;
+}
+
+.dutyAssignment {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.dutyAssignmentLabel {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--db-text-secondary);
+  min-width: 44px;
+}
+
+.dutyProgress {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.dutyProgressText {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--db-text-secondary);
+}
+
 @media (max-width: 600px) {
   .rowTwo {
     grid-template-columns: 1fr;

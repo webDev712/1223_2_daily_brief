@@ -1696,70 +1696,78 @@ export default function DailyBrief() {
                         <h1>{translation('shift_info')}</h1>
                       </div>
                       <div>
-                        <div style={{display: 'flex', justifyContent: 'left', gap: 10, width: '100%', flexDirection: 'column'}}>
-                        <div>
-                          <span>{translation('lead')}</span>
-                          {duties.map((d, i) => (
-                            <div key={d.user_id} style={{height: 25, lineHeight: '25px', fontSize: 13, fontWeight: 500, color: '#101828', marginBottom: i < duties.length - 1 ? 10 : 0}}>
-                              {privateName(d.name)}
-                            </div>
-                          ))}
-                        </div>
-                        <div>
-                          <span>{translation('duty_status')}</span>
-                          {duties.map((d, i) => {
-                            const reports = b.reports.filter(r => r.holder_id === d.user_id);
-                            const pending = b.handoffs.find(h => h.from_user_id === d.user_id);
-                            return <div key={d.user_id} style={{height: 25, marginBottom: i < duties.length - 1 ? 10 : 0, whiteSpace: 'nowrap'}}>
-                              {d.ended_at ? translation('duty_transferred', {name: d.handed_to ?? ''})
-                                : pending ? translation('duty_awaiting', {name: pending.to_name})
-                                : !reports.length ? translation('duty_pending')
-                                : reports.every(r => r.checked || r.transfer_at) ? translation('duty_completed') : translation('duty_in_progress')}
-                            </div>;
-                          })}
-                        </div>
-                        <div>
-                          <span>{translation('shift')}</span>
-                          {duties.map((d, i) => {
-                            const canEditDutyShift = !readOnly(b) && !d.ended_at && (manager || (!noAccessEditShort(b) && d.user_id === user.id));
-                            return <select key={d.user_id} style={{display: 'block', fontSize: 12, marginBottom: i < duties.length - 1 ? 10 : 0}} className={(!canEditDutyShift ? 'shift-select d input ' : 'input ') + (!d.shift ? 'pulse-shift' : '')} disabled={!canEditDutyShift} onChange={(e) => {changeShift(b, e.target.value, d.user_id)}} value={d.shift_id ?? ''}>
-                              {shifts.map((s: Shift) => {
-                                return (<option key={s.id} value={s.id}>{s.name}</option>)
-                              })}
-                            </select>;
-                          })}
-                        </div>
-                        <div>
-                          <span>{translation('personal_reports')}</span>
-                          {duties.map((d, i) => {
+                        <div className={modalStyles.dutyList}>
+                          {duties.map((d) => {
                             const reports = b.reports.filter(r => r.holder_id === d.user_id);
                             const done = reports.filter(r => r.checked || r.transfer_at).length;
-                            return <div key={d.user_id} style={{height: 25, marginBottom: i < duties.length - 1 ? 10 : 0, width: '100%'}}>
-                              <div style={{fontSize: 12, lineHeight: '18px'}}>{translation('personal_report_counts', {taken: reports.length, done})}</div>
-                              <div className='progress-bar' style={{width: '100%', margin: 0}}>
-                                <span style={{width: reports.length ? done / reports.length * 100 + '%' : '0%', backgroundColor: reports.length > 0 && done === reports.length ? '#059669' : undefined}}></span>
+                            const pending = b.handoffs.find(h => h.from_user_id === d.user_id);
+                            const canEditDutyShift = !readOnly(b) && !d.ended_at && (manager || (!noAccessEditShort(b) && d.user_id === user.id));
+                            const canEditDriving = !readOnly(b) && !d.ended_at && (manager || (!noAccessEdit(b) && d.user_id === user.id));
+                            const statusText = d.ended_at
+                              ? translation('duty_transferred', {name: d.handed_to ?? ''})
+                              : pending
+                                ? translation('duty_awaiting', {name: pending.to_name})
+                                : !reports.length
+                                  ? translation('duty_pending')
+                                  : reports.every(r => r.checked || r.transfer_at)
+                                    ? translation('duty_completed')
+                                    : translation('duty_in_progress');
+                            const isCompleted = !d.ended_at && !pending && reports.length > 0 && reports.every(r => r.checked || r.transfer_at);
+                            const statusVariantClass = d.ended_at || pending
+                              ? modalStyles.dutyStatusWarning
+                              : isCompleted
+                                ? modalStyles.dutyStatusSuccess
+                                : modalStyles.dutyStatusNeutral;
+
+                            return (
+                              <div key={d.user_id} className={modalStyles.dutyCard}>
+                                <div className={modalStyles.dutyHeader}>
+                                  <div className={modalStyles.dutyPerson}>
+                                    <UserCircle round user_name={d.name} size={26} />
+                                    <span className={modalStyles.dutyName}>
+                                      {privateName(d.name)}
+                                      {d.user_id === user.id ? ' (You)' : ''}
+                                    </span>
+                                  </div>
+                                  <span className={`${modalStyles.dutyStatusBadge} ${statusVariantClass}`}>
+                                    {statusText}
+                                  </span>
+                                </div>
+                                <div className={modalStyles.dutyControls}>
+                                  <Select
+                                    className={`${modalStyles.dutyShiftSelect} ${!d.shift ? 'pulse-shift' : ''}`}
+                                    disabled={!canEditDutyShift}
+                                    value={d.shift_id ?? ''}
+                                    aria-label={translation('shift')}
+                                    onChange={(e) => {changeShift(b, e.target.value, d.user_id)}}
+                                  >
+                                    {shifts.map((s: Shift) => (
+                                      <option key={s.id} value={s.id}>{s.name}</option>
+                                    ))}
+                                  </Select>
+                                  <div className={modalStyles.dutyAssignment}>
+                                    <Switch
+                                      checked={d.driving}
+                                      disabled={!canEditDriving}
+                                      ariaLabel={translation('work_assignment')}
+                                      onChange={(checked) => changeDrivingStatus(b, checked, d.user_id)}
+                                    />
+                                    <span className={modalStyles.dutyAssignmentLabel}>
+                                      {d.driving ? translation('driving') : translation('floor')}
+                                    </span>
+                                  </div>
+                                </div>
+                                <div className={modalStyles.dutyProgress}>
+                                  <div className={modalStyles.dutyProgressText}>
+                                    {translation('personal_report_counts', {taken: reports.length, done})}
+                                  </div>
+                                  <div className='progress-bar' style={{width: '100%', margin: 0}}>
+                                    <span style={{width: reports.length ? done / reports.length * 100 + '%' : '0%', backgroundColor: reports.length > 0 && done === reports.length ? '#059669' : undefined}}></span>
+                                  </div>
+                                </div>
                               </div>
-                            </div>;
+                            );
                           })}
-                        </div>
-                        <div>
-                            <span>{translation('work_assignment')}</span>
-                            {duties.map((d, i) => {
-                              const canEditDriving = !readOnly(b) && !d.ended_at && (manager || (!noAccessEdit(b) && d.user_id === user.id));
-                              return (
-                                <label key={d.user_id} style={{height: 25, marginBottom: i < duties.length - 1 ? 10 : 0}} className={(d.driving ? 'driving' : '') + (!canEditDriving ? ' d' : '')}>
-                                  <input
-                                    type="checkbox"
-                                    className={!canEditDriving ? "d" : ""}
-                                    disabled={!canEditDriving}
-                                    checked={d.driving}
-                                    onChange={(e) => changeDrivingStatus(b, e.target.checked, d.user_id)}
-                                  />
-                                  <div>{d.driving ? translation('driving') : translation('floor')}</div>
-                                </label>
-                              );
-                            })}
-                        </div>
                         </div>
                         {duties.length === 0 && (
                           <div className='no-duty-block'>
