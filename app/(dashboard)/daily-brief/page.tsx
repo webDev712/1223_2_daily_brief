@@ -340,14 +340,10 @@ export default function DailyBrief() {
 
   const [reload, setReload] = useState(0);
   const [leads, setLeads] = useState<User[]>([])
-  const [briefs, setRealBriefs] = useState<SavedBrief[]>([])
+  const [briefs, setBriefs] = useState<SavedBrief[]>([])
   const [allBriefs, setAllBriefs] = useState<SavedBrief[]>([])
   const dateString = format(date, "yyyy-MM-dd");
-  const [duties, setDuties] = useState<Duty[]>([]);
-  const setBriefs = (bs: any, load=false) => {
-    setRealBriefs(bs);
-    if (bs) setDuties(bs.flatMap((b: SavedBrief) => b.duties));
-  }
+  const duties = briefs.flatMap((b: SavedBrief) => b.duties ?? []);
 
   const [showAddFinding, setShowAddFinding] = useState(false)
   const [sendFindingToTracker, setSendFindingToTracker] = useState(false)
