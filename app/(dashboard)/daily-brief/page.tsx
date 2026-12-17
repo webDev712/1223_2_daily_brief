@@ -1044,7 +1044,7 @@ export default function DailyBrief() {
           {user && <TimeOffCover userId={user.id} onSaved={() => setReload(previous => previous + 1)} />}
           <div className='button-w email' onClick={() => {generateEmailHTML(briefs.find((b) => b.department_id === selectedDepartment))}} >{translation('copy_for_email')}</div>
           <div className='button-w pdf' onClick={() => {downloadPDF(briefs.find((b) => b.department_id === selectedDepartment))}}>{translation('save_as_pdf')}</div>
-          {canStart && user && !((departmentBrief?.duties ?? duties).some((d) => d.user_id === user.id && !d.ended_at)) && (<div className='button-w' onClick={() => {setPendingHandoff(null); setSelectedShift(""); setShowSelectShift(true)}}>{translation('start_duty')}</div>)}
+          {canStart && user && !((departmentBrief?.duties ?? duties).some((d) => d.user_id === user.id && !d.ended_at)) && (<div className='button-w join-shift' onClick={() => {setPendingHandoff(null); setSelectedShift(""); setShowSelectShift(true)}}>{translation('start_duty')}</div>)}
         </div>
       </div>}
       <div>

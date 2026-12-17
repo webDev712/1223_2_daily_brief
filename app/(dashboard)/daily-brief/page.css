@@ -1272,6 +1272,16 @@
 }
 
 .db-header .flex._3 > .video:hover{ background-color: #e3e8fc }
+.db-header .flex._3 > .join-shift{
+    background-color: var(--db-success, #12B76A);
+    border-color: var(--db-success, #12B76A);
+    color: #ffffff;
+}
+.db-header .flex._3 > .join-shift:hover{
+    background-color: #059669;
+    border-color: #059669;
+    color: #ffffff;
+}
 .db-header .flex._3 > .email{ 
     background-image: url('../../../public/file-wb.svg');
 }
