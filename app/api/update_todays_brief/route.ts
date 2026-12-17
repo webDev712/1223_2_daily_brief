@@ -173,7 +173,7 @@ export async function POST(request: Request) {
         }
         const duties = await client.query("SELECT user_id FROM brief_duty WHERE saved_brief_id = $1 AND user_id = $2 AND ended_at IS NULL", [id, user.id]);
         if (!duties.rows.length && !(manager && (
-            ["reassign", "finding", "add_task", "task", "shift", "driving", "add_cover", "cover_driver", "update_cover", "remove_cover", "transfer", "remove_transfer"].includes(action)
+            ["reassign", "finding", "add_task", "task", "delete_task", "shift", "driving", "add_cover", "cover_driver", "update_cover", "remove_cover", "transfer", "remove_transfer"].includes(action)
             || (action === "submit" && b.started_at && Number.isInteger(body.report_id))
         ))) {
             throw Object.assign(new Error("Forbidden"), { status: 403 });

@@ -126,7 +126,8 @@ export default function DailyBrief() {
           setShowSubmit({briefId: b.id, reportId: Number(values.report_id), action: action === 'transfer' ? 'remove_transfer' : 'undo'});
         }
         return true;
-      } catch {
+      } catch (error) {
+        console.error('changeBrief error:', action, error);
         toast.error(translation('save_failed'));
         return false;
       } finally {
