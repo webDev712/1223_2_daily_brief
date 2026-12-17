@@ -292,6 +292,7 @@ const Reports = ({ reports_sorted, b, leads, manager, readOnly, getReportDeadlin
                         </div>
                         <div>{renderReportSource(r)}</div>
                         {r.holder_id ? (<div><div className='' style={{display: 'flex', gap: '5px'}}><UserCircle round user_name={leads.find((lead: User) => lead.id === r.holder_id)?.name || 'A'} size={25}></UserCircle><span>{privateName(leads.find((lead: User) => lead.id === r.holder_id)?.name)}</span></div>{r.is_time_off_cover && r.planned_holder_name && <div className="time-off-assignment">{translation.rich('time_off_covers', { name: r.planned_holder_name, privateName })}</div>}</div>) : (<div>—</div>)}
+                        <div>
                         <div style={{ display: 'flex', flexDirection: 'column', color: '#000000', fontSize: 14, fontFamily: 'inherit' }}>
                         <div className="metric-container">
                             {getReportMetricLabel(r)}
@@ -322,6 +323,7 @@ const Reports = ({ reports_sorted, b, leads, manager, readOnly, getReportDeadlin
                             )}
                             </div>) }
                             {r.checked && r.metric !== 'Image' && (<strong>{r.text}</strong>)}
+                        </div>
                         </div>
                         {renderReportStatus(r, b)}
                         {renderReportActions(r, b)}
