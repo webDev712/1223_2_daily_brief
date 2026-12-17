@@ -1,6 +1,4 @@
 import { useEffect, useState } from 'react';
-import Loader from '@/app/src/components/Loader';
-import { useTranslations } from 'next-intl';
 import './css/DepartmentPerformance.css';
 import { differenceInCalendarDays, format, isToday, parse, subDays } from 'date-fns';
 import { Report, SavedBrief } from '@/lib/types';
@@ -35,24 +33,20 @@ const Delta = ({ cur, prev }: { cur: number; prev?: number | null }) => {
         </div>
     );
 };
-const DepartmentPerformance = ({refreshKey = 0}: {refreshKey?: number}) => {
-    const t = useTranslations('Dashboard');
-    const [loading, setLoading] = useState(true);
+const DepartmentPerformance = () => {
     const [briefs, setBriefs] = useState<SavedBrief[]>();
     const days = Array.from({ length: 7 }, (_, i) => subDays(new Date(), 6 - i));
     const [briefsByDep, setBriefsByDep] = useState<Record<string, BriefsExtended>>();
     useEffect(() => {
-        let active = true;
         const load = async () => {
             const today = new Date();
             const twoWeeksAgo = subDays(today, 13);
-            const res = await fetch(`/api/brief_history?date_from=${format(twoWeeksAgo, "yyyy-MM-dd")}&date_to=${format(today, "yyyy-MM-dd")}&sync=false`);
+            const res = await fetch(`/api/brief_history?date_from=${format(twoWeeksAgo, "yyyy-MM-dd")}&date_to=${format(today, "yyyy-MM-dd")}`);
             if (!res.ok) {
                 console.error('Error while fetching briefs for last two weeks');
                 return;
             }
             const briefsData = await res.json();
-            if (!active) return;
             setBriefs(briefsData);
             console.log('briefsData')
             console.log(briefsData)
@@ -102,19 +96,16 @@ const DepartmentPerformance = ({refreshKey = 0}: {refreshKey?: number}) => {
                     Object.entries(counts).filter(([, n]) => n > 2)
                 );
             });
-            if (!active) return;
             setBriefsByDep(briefsByDepLocal);
 
             console.log('briefsByDepLocal')
             console.log(briefsByDepLocal)
         }
-        setLoading(true);
-        load().catch(error => console.error(error)).finally(() => { if (active) setLoading(false); });
-        return () => { active = false; };
-    }, [refreshKey])
+        load();
+    }, [])
     return (
         <div>
-            {briefs && briefsByDep ? (
+            {briefs && briefsByDep && (
                 <div className="department-performance input">
                     <div className='department-performance-header'>
                         <b>Department Performance</b>
@@ -196,7 +187,7 @@ const DepartmentPerformance = ({refreshKey = 0}: {refreshKey?: number}) => {
                         <p>Average uses working days with a closed shift · today and days off are excluded · one target for all departments (pending approval)</p>
                     </div>
                 </div>
-            ) : loading ? <Loader block className="dashboard-history-skeleton" /> : <p role="alert">{t('load_failed')}</p>}
+            )}
         </div>
     )
 }

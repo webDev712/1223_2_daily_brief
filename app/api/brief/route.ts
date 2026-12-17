@@ -10,16 +10,15 @@ export async function GET(request: Request) {
         const user = await getCurrentUser();
         if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
         const { searchParams } = new URL(request.url);
-        const synchronize = searchParams.get("sync") !== "false";
         const department_id = searchParams.get("department_id");
         const date = searchParams.get("date");
         if (!searchParams.get("id") && department_id) {
             if (date !== companyDate(user.timezone)) return NextResponse.json({ error: "invalid_start" }, { status: 409 });
-            if (synchronize) await syncInvenassetMaintenanceTasks(user.company_id, date, user.timezone);
+            await syncInvenassetMaintenanceTasks(user.company_id, date, user.timezone);
             const existing = (await getBriefs(user, {department: department_id, from: date, to: date}))
                 .filter((b: any) => b.is_department_journal);
             if (existing.length) {
-                if (synchronize && await reconcileInvenassetBriefs(user.company_id, existing)) {
+                if (await reconcileInvenassetBriefs(user.company_id, existing)) {
                     const refreshed = (await getBriefs(user, {department: department_id, from: date, to: date}))
                         .filter((b: any) => b.is_department_journal);
                     return NextResponse.json(refreshed);
@@ -51,12 +50,12 @@ export async function GET(request: Request) {
         }
         let rows = await getBriefs(user, { id: searchParams.get("id") });
         const today = companyDate(user.timezone);
-        if (synchronize && rows.some((b: any) => b.is_department_journal && !b.freezed && b.date === today)) {
+        if (rows.some((b: any) => b.is_department_journal && !b.freezed && b.date === today)) {
             if (await syncInvenassetMaintenanceTasks(user.company_id, today, user.timezone)) {
                 rows = await getBriefs(user, { id: searchParams.get("id") });
             }
         }
-        if (synchronize && await reconcileInvenassetBriefs(user.company_id, rows)) {
+        if (await reconcileInvenassetBriefs(user.company_id, rows)) {
             return NextResponse.json(await getBriefs(user, { id: searchParams.get("id") }));
         }
         return NextResponse.json(rows);

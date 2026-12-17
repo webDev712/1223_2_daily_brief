@@ -1,17 +1,12 @@
-"use client";
-
 import { useEffect } from "react";
 
 interface LoaderProps {
     solid?: boolean;
     small?: boolean;
-    block?: boolean;
-    className?: string;
 }
 
-export default function Loader({ solid = false, small = false, block = false, className }: LoaderProps) {
+export default function Loader({ solid = false, small = false }: LoaderProps) {
     useEffect(() => {
-        if (block) return;
         window.scrollTo(0, 0);
         const originalOverflow = 'auto';
 
@@ -20,8 +15,7 @@ export default function Loader({ solid = false, small = false, block = false, cl
         return () => {
             document.body.style.overflow = originalOverflow;
         };
-    }, [block]);
-    if (block) return <div className={"block-loader" + (small ? " is-small" : "") + (className ? ` ${className}` : "")} role="status" aria-label="Loading" aria-busy="true"><span /><span /><span /></div>;
+    }, []);
     return (
         <div style={{
             position: 'absolute',

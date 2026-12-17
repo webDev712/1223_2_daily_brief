@@ -44,6 +44,8 @@
     background-size: 55%;
 }
 
+
+
 .dashboard p{
     color: #667085;
     font-weight: 400;
@@ -633,12 +635,3 @@ h3:has(+ .attention-container){
     color: #667085 !important;
     background-color: #F2F4F7;
 }
-
-.dashboard-summary-skeleton { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
-.dashboard .reload.is-loading { animation: dashboard-refresh 1.2s ease-in-out infinite; }
-@keyframes dashboard-refresh { 50% { opacity: .4; } }
-@media (max-width: 780px) { .dashboard-summary-skeleton { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-
-.dashboard .dashboard-calendar-skeleton { min-height: 320px; }
-.dashboard .dashboard-chart-skeleton { min-height: 420px; }
-.dashboard .dashboard-history-skeleton { min-height: 360px; }

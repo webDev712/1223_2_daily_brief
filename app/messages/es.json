@@ -1,6 +1,5 @@
 {
   "DailyBrief": {
-    "updating": "Actualizando…",
     "any_shift": "Cualquier turno",
     "duty_status": "Estado",
     "duty_pending": "Pendiente",
@@ -241,8 +240,6 @@
     "see_and_edit": "Consulta y edita problemas y acciones"
   },
   "Dashboard": {
-    "load_failed": "No se pudo cargar esta sección.",
-    "updating": "Actualizando…",
     "display_for": "Mostrar datos de:",
     "department": "Departamento",
     "entire_company": "Toda la empresa",
@@ -407,7 +404,7 @@
     "field_day_time": "Momento del día",
     "field_shift": "Turno",
     "field_employee": "Empleado",
-    "errors": {"invalid_schedule":"Elige al menos un horario con días, turno y plazo válidos.","invalid_assignment":"Elige un empleado activo del departamento asignado o Cualquier empleado.","metric_conflict":"Un reporte tiene un resultado introducido. No se puede cambiar su métrica. No se ha guardado nada.","no_departments_selected":"Selecciona al menos un departamento para continuar.","invalid_department":"Ingresa un nombre de departamento válido.","invalid_report":"Ingresa un nombre, fuente y métrica válidos para el reporte."},
+    "errors": {"invalid_schedule":"Elige al menos un horario con días, turno y plazo válidos.","invalid_assignment":"Elige un empleado activo del departamento asignado o Cualquier empleado.","metric_conflict":"Un reporte tiene un resultado introducido. No se puede cambiar su métrica. No se ha guardado nada."},
     "confirm_delete_title": "¿Confirmas que quieres eliminar este reporte?",
     "delete_warning": "Después de eliminarlo <strong>no podrás recuperarlo.</strong>",
     "delete_hidden": "Ya no se mostrará en los informes diarios de los líderes.",
@@ -497,47 +494,7 @@
     "confirm": "Confirmar",
     "addTitle": "Agregar nuevo turno",
     "shiftAdded": "Se agregó el turno \"{name}\"",
-    "add_shift": "Agregar turno",
-    "page_title": "Reportes",
-    "page_subtitle": "Configura los reportes por departamento, horarios, métricas y responsables principales.",
-    "reports_count_badge": "{count, plural, one {# reporte} other {# reportes}}",
-    "departments_count_badge": "{count, plural, one {# departamento} other {# departamentos}}",
-    "no_search_matches": "No hay reportes que coincidan con tu búsqueda en este departamento.",
-    "setup": {
-      "open_button": "Biblioteca inicial",
-      "step_1_badge": "Paso 1 de 2 · Departamentos",
-      "step_2_badge": "Paso 2 de 2 · Reportes sugeridos",
-      "new_company_badge": "Configuración inicial",
-      "step_1_title": "Elige los departamentos que manejas",
-      "step_1_subtitle": "Selecciona entre los departamentos predefinidos de tintorería o crea los tuyos propios. Cada departamento incluye reportes recomendados.",
-      "step_2_title": "Selecciona y personaliza tus reportes iniciales",
-      "step_2_subtitle": "Conserva los reportes que necesites, edita su fuente, métrica u horario, o agrega tus propios reportes desde cero.",
-      "already_added": "Ya agregado",
-      "suggested_count": "{count} reportes sugeridos",
-      "create_own_title": "Crear uno propio",
-      "create_own_subtitle": "Agrega un nombre de departamento personalizado para tu operación.",
-      "create_own_placeholder": "Nombre del departamento",
-      "add_custom_btn": "Agregar",
-      "duplicate_department": "Este departamento ya está en la lista.",
-      "no_department_permission": "No tienes permiso para crear nuevos departamentos. Aún puedes agregar reportes a los existentes.",
-      "selected_departments_count": "{count, plural, one {# departamento seleccionado} other {# departamentos seleccionados}}",
-      "skip_to_reports": "Ir a Reportes",
-      "continue_btn": "Continuar a Reportes",
-      "back_btn": "Volver a Departamentos",
-      "custom_badge": "Personalizado",
-      "starter_badge": "Inicial",
-      "select_all": "Seleccionar todo",
-      "deselect_all": "Limpiar",
-      "add_from_scratch": "Agregar reporte personalizado",
-      "custom_empty_hint": "Los departamentos personalizados comienzan vacíos. Agrega un reporte desde cero o finaliza la configuración para agregarlos después.",
-      "report_name_required": "Ingresa el nombre del reporte.",
-      "summary_ready": "{departments, plural, one {# departamento} other {# departamentos}} · {reports, plural, one {# reporte} other {# reportes}}",
-      "saving_btn": "Guardando...",
-      "finish_btn": "Crear departamentos y reportes",
-      "save_success": "Configuración lista: {departments, plural, one {# departamento} other {# departamentos}} y {reports, plural, one {# reporte} other {# reportes}} preparados.",
-      "save_error": "No se pudo guardar la configuración inicial. Inténtalo de nuevo.",
-      "empty_company_readonly": "Aún no hay departamentos ni reportes configurados."
-    }
+    "add_shift": "Agregar turno"
   },
   "TeamsAndRoles": {
     "toasts": {

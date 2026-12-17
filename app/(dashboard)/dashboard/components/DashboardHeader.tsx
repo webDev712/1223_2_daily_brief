@@ -8,7 +8,6 @@ import './css/DashboardHeader.css';
 
 interface DashboardHeaderProps {
     company?: Company;
-    updating?: boolean;
     filters?: {department: string[]};
     setFilters?: Dispatch<SetStateAction<{department: string[]}>>;
     departments?: Department[];
@@ -21,7 +20,7 @@ interface DashboardHeaderProps {
     fs_moderate: Finding[];
 }
 
-const DashboardHeader = ({company, filters, setFilters, departments, user, t, reload, briefs, fs, fs_high, fs_moderate, updating}: DashboardHeaderProps) => {
+const DashboardHeader = ({company, filters, setFilters, departments, user, t, reload, briefs, fs, fs_high, fs_moderate}: DashboardHeaderProps) => {
     if (!company || !filters || !setFilters || !departments || !user || !t) return (<div></div>)
     const [filtersLocal, setFiltersLocal] = useState<{department: string[]}>({ 
         department: departments.filter((dep: Department) => dep.is_main && dep.id).map((dep: Department) => dep.id) });
@@ -107,7 +106,7 @@ const DashboardHeader = ({company, filters, setFilters, departments, user, t, re
                     </div>
                 )}
             </div>
-            <div className={"reload" + (updating ? " is-loading" : "")} aria-busy={updating} title={updating ? t("updating") : undefined} onClick={() => {reload()}}></div>
+            <div className="reload" onClick={() => {reload()}}></div>
             <div className="flex user-block">
                 <div>
                 <div>{user.name}</div>

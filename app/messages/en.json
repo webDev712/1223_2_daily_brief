@@ -1,6 +1,5 @@
 {
   "DailyBrief": {
-    "updating": "Updating…",
     "any_shift": "Any shift",
     "duty_status": "Status",
     "duty_pending": "Pending",
@@ -241,8 +240,6 @@
     "see_and_edit": "See and Edit Problems & Actions"
   },
   "Dashboard": {
-    "load_failed": "Could not load this section.",
-    "updating": "Updating…",
     "display_for": "Display data for:",
     "entire_company": "All departments",
     "department": "Department",
@@ -407,7 +404,7 @@
     "field_day_time": "Time of day",
     "field_shift": "Shift (optional)",
     "field_employee": "Employee",
-    "errors": {"invalid_schedule":"Choose at least one slot with valid days, shift and deadline.","invalid_assignment":"Choose an active employee from the assigned department, or Any employee.","metric_conflict":"A report has an entered result. Its metric cannot be changed. Nothing was saved.","no_departments_selected":"Select at least one department to continue.","invalid_department":"Enter a valid department name.","invalid_report":"Enter a valid report name, source and metric."},
+    "errors": {"invalid_schedule":"Choose at least one slot with valid days, shift and deadline.","invalid_assignment":"Choose an active employee from the assigned department, or Any employee.","metric_conflict":"A report has an entered result. Its metric cannot be changed. Nothing was saved."},
     "confirm_delete_title": "Confirm Deleting this Report?",
     "delete_warning": "After deleting <strong>you will not be able to restore it.</strong>",
     "delete_hidden": "It won't display in leads' Daily Briefs.",
@@ -497,47 +494,7 @@
     "addTitle": "Add New Shift",
     "shiftAdded": "Added new shift \"{name}\"",
     "confirm": "Confirm",
-    "add_shift": "Add Shift",
-    "page_title": "Reports",
-    "page_subtitle": "Configure department reports, schedules, metrics, and primary holders.",
-    "reports_count_badge": "{count, plural, one {# report} other {# reports}}",
-    "departments_count_badge": "{count, plural, one {# department} other {# departments}}",
-    "no_search_matches": "No reports match your search in this department.",
-    "setup": {
-      "open_button": "Starter Library",
-      "step_1_badge": "Step 1 of 2 · Departments",
-      "step_2_badge": "Step 2 of 2 · Suggested Reports",
-      "new_company_badge": "New Company Setup",
-      "step_1_title": "Choose the departments you run",
-      "step_1_subtitle": "Pick from our predefined dry-cleaning departments or create your own. Each starter department includes recommended reports.",
-      "step_2_title": "Select and customize your starter reports",
-      "step_2_subtitle": "Keep the reports you want, edit any source, metric or schedule, or add your own reports from scratch.",
-      "already_added": "Already added",
-      "suggested_count": "{count} suggested reports",
-      "create_own_title": "Create your own",
-      "create_own_subtitle": "Add a custom department name tailored to your operation.",
-      "create_own_placeholder": "Department name",
-      "add_custom_btn": "Add",
-      "duplicate_department": "This department is already in the list.",
-      "no_department_permission": "You don't have permission to create new departments. You can still add reports to existing ones.",
-      "selected_departments_count": "{count, plural, one {# department selected} other {# departments selected}}",
-      "skip_to_reports": "Skip to Reports",
-      "continue_btn": "Continue to Reports",
-      "back_btn": "Back to Departments",
-      "custom_badge": "Custom",
-      "starter_badge": "Starter",
-      "select_all": "Select all",
-      "deselect_all": "Clear",
-      "add_from_scratch": "Add custom report",
-      "custom_empty_hint": "Custom departments start clean. Add a report from scratch or finish setup and add reports later.",
-      "report_name_required": "Please enter a report name.",
-      "summary_ready": "{departments, plural, one {# department} other {# departments}} · {reports, plural, one {# report} other {# reports}}",
-      "saving_btn": "Saving...",
-      "finish_btn": "Create Departments & Reports",
-      "save_success": "Setup complete: {departments, plural, one {# department} other {# departments}} and {reports, plural, one {# report} other {# reports}} ready.",
-      "save_error": "Could not save starter setup. Please try again.",
-      "empty_company_readonly": "No departments or reports are configured yet."
-    }
+    "add_shift": "Add Shift"
   },
   "TeamsAndRoles": {
     "toasts": {
