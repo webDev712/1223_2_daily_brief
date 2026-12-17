@@ -1,0 +1,393 @@
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.rowTwo {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.footerBetween {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+}
+
+.footerEnd {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  width: 100%;
+}
+
+.shiftList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.shiftOption {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 14px;
+  border-radius: var(--db-radius-md);
+  border: 1px solid var(--db-border-subtle);
+  background-color: var(--db-bg-surface);
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.shiftOption:hover {
+  border-color: var(--db-border-strong);
+  background-color: var(--db-bg-page);
+}
+
+.shiftOptionSelected {
+  border-color: var(--db-brand);
+  background-color: var(--db-brand-tint);
+}
+
+.shiftRadio {
+  width: 16px;
+  height: 16px;
+  border-radius: var(--db-radius-pill);
+  border: 1.5px solid var(--db-border-strong);
+  background-color: var(--db-bg-surface);
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.shiftOptionSelected .shiftRadio {
+  border-color: var(--db-brand);
+  border-width: 5px;
+}
+
+.shiftMeta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.shiftName {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--db-text-primary);
+}
+
+.shiftSub {
+  font-size: 12px;
+  color: var(--db-text-secondary);
+}
+
+.infoBanner {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--db-radius-sm);
+  background-color: var(--db-bg-muted);
+  color: var(--db-text-secondary);
+  font-size: 12px;
+  line-height: 17px;
+}
+
+.warningBanner {
+  padding: 10px 12px;
+  border-radius: var(--db-radius-sm);
+  background-color: var(--db-warning-tint);
+  border: 1px solid var(--db-warning-border);
+  color: var(--db-warning-text);
+  font-size: 12.5px;
+  line-height: 18px;
+}
+
+.dangerBanner {
+  padding: 10px 12px;
+  border-radius: var(--db-radius-sm);
+  background-color: var(--db-danger-tint);
+  border: 1px solid var(--db-danger-border);
+  color: var(--db-danger-text);
+  font-size: 12.5px;
+  line-height: 18px;
+}
+
+.reportList {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  font-size: 12.5px;
+  line-height: 19px;
+}
+
+.inlineCard {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  margin-top: 8px;
+  border-radius: var(--db-radius-lg);
+  border: 1px solid var(--db-border-subtle);
+  background-color: var(--db-bg-page);
+}
+
+.inlineRow {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.switchRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 10px;
+  border-radius: var(--db-radius-sm);
+  background-color: var(--db-bg-surface);
+  border: 1px solid var(--db-border-subtle);
+}
+
+.switchLabel {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--db-text-primary);
+  line-height: 18px;
+}
+
+.inlineActions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.uploadRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.taskActions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.taskIconBtn {
+  width: 26px;
+  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--db-radius-sm);
+  border: 1px solid var(--db-border-subtle);
+  background-color: var(--db-bg-surface);
+  color: var(--db-text-secondary);
+  cursor: pointer;
+  padding: 0;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.taskIconBtn:hover {
+  background-color: var(--db-bg-muted);
+  color: var(--db-text-primary);
+  border-color: var(--db-border-strong);
+}
+
+.taskIconBtnDanger:hover {
+  background-color: var(--db-danger-tint);
+  color: var(--db-danger-text);
+  border-color: var(--db-danger-border);
+}
+
+.stepList {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 360px;
+  overflow-y: auto;
+}
+
+.stepItem {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--db-radius-sm);
+  border: 1px solid var(--db-border-subtle);
+  background-color: var(--db-bg-page);
+}
+
+.stepRow {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--db-text-primary);
+}
+
+.stepMetric {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-left: 22px;
+}
+
+.stepMetricLabel {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--db-text-secondary);
+  white-space: nowrap;
+}
+
+.videoFrame {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: var(--db-radius-md);
+  overflow: hidden;
+  background-color: #0a0c10;
+}
+
+.videoFrame iframe {
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
+.modalBodyText {
+  margin: 0;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--db-text-secondary);
+}
+
+.timeOffGroupBar {
+  display: inline-flex;
+  gap: 4px;
+  padding: 3px;
+  border-radius: var(--db-radius-sm);
+  background-color: var(--db-bg-muted);
+  width: fit-content;
+}
+
+.timeOffGroupBtn {
+  border: 0;
+  background: transparent;
+  padding: 6px 12px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--db-text-secondary);
+  cursor: pointer;
+}
+
+.timeOffGroupBtn[aria-pressed="true"] {
+  background-color: var(--db-bg-surface);
+  color: var(--db-text-primary);
+  font-weight: 600;
+  box-shadow: var(--db-shadow-xs);
+}
+
+.timeOffReports {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+.timeOffPeriodCard {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px;
+  border-radius: var(--db-radius-md);
+  border: 1px solid var(--db-border-subtle);
+  background-color: var(--db-bg-page);
+}
+
+.timeOffDayHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: var(--db-radius-sm);
+  background-color: var(--db-bg-muted);
+}
+
+.timeOffDayToggle {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--db-text-primary);
+  cursor: pointer;
+  text-align: left;
+  flex: 1;
+}
+
+.timeOffReportRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--db-border-subtle);
+}
+
+.timeOffReportMeta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--db-text-primary);
+}
+
+.timeOffReportSub {
+  font-size: 11.5px;
+  font-weight: 400;
+  color: var(--db-text-secondary);
+}
+
+.timeOffSelect {
+  min-width: 170px;
+  max-width: 210px;
+}
+
+@media (max-width: 600px) {
+  .rowTwo {
+    grid-template-columns: 1fr;
+  }
+
+  .timeOffPeriodCard,
+  .timeOffDayHeader,
+  .timeOffReportRow {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .timeOffSelect {
+    max-width: 100%;
+    width: 100%;
+  }
+}

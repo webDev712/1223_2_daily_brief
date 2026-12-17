@@ -206,7 +206,18 @@
     },
     "mentionedNotification": "INFO: Te mencionaron en un hallazgo del departamento {department} el {date}: \"{action}...\"",
     "add_finding_modal": "Agregar hallazgo relacionado con el reporte \"{name}\"",
-    "past_deadline_by": "Plazo vencido ({delay} tarde)."
+    "past_deadline_by": "Plazo vencido ({delay} tarde).",
+    "time_off_covers": "Sustituye a <privateName>{name}</privateName>",
+    "finding_responsible": "Responsable",
+    "task_created_by": "Creada por <privateName>{name}</privateName>",
+    "edit_task": "Editar tarea",
+    "save_task": "Guardar",
+    "delete_task": "Eliminar tarea",
+    "confirm_delete_task": "¿Eliminar esta tarea?",
+    "report_finding_tooltip": "Añadir un hallazgo relacionado con este reporte",
+    "report_description": "Descripción del reporte",
+    "join_shift_title": "Unirse al turno de hoy",
+    "join_shift_note": "Podrás tomar reportes cuando te unas. Luego puedes cambiar de turno desde Mi turno."
   },
   "Sidebar": {
     "dashboard": "Panel",
@@ -1137,9 +1148,43 @@
       "groupError": "Error al enviar el mensaje a todos los empleados. Actualiza la página e inténtalo de nuevo",
       "groupSuccess": "¡Listo! Mensaje enviado a {count, plural, one {# usuario} other {# usuarios}}."
     }
+  },
+  "TimeOff": {
+    "title": "Cobertura por ausencia",
+    "schedule": "Programar cobertura",
+    "edit": "Editar cobertura",
+    "employee": "Empleado",
+    "from": "Desde",
+    "through": "Hasta (inclusive)",
+    "no_cover": "Sin sustituto",
+    "unavailable": "Ausente en las fechas seleccionadas",
+    "no_reports": "No hay informes programados para este empleado en estas fechas.",
+    "scope": "Asigne todos los informes arriba, asigne un día completo junto a su fecha o elija un sustituto para un informe individual.",
+    "assign_all": "Asignar todos los informes",
+    "different_assignments": "Asignaciones diferentes",
+    "group_by": "Agrupar por",
+    "group_by_day": "Agrupar por día",
+    "group_by_reports": "Agrupar por informes",
+    "different_by_day": "Diferente según el día",
+    "scope_by_reports": "El empleado seleccionado cubre todos los días programados de este informe durante el período. Use Agrupar por día para asignar empleados distintos según la fecha.",
+    "missing_cover": "{count} informes programados sin sustituto. Sus asignaciones no cambiarán.",
+    "empty": "No hay ausencias actuales ni próximas.",
+    "cancel_period": "Cancelar cobertura",
+    "cancel_confirm": "¿Cancelar este período? Los informes pendientes de hoy volverán a su responsable habitual, salvo los reasignados manualmente.",
+    "save": "Guardar",
+    "saving": "Guardando…",
+    "cancel": "Cancelar",
+    "close": "Cerrar",
+    "loading": "Cargando…",
+    "load_failed": "No se pudieron cargar las ausencias. Inténtelo de nuevo.",
+    "save_failed": "No se pudo guardar la ausencia. Inténtelo de nuevo.",
+    "time_off_past": "Este período ha terminado y no se puede modificar.",
+    "time_off_dates": "Seleccione hoy o fechas futuras. Si el período ya comenzó, conserve su fecha de inicio.",
+    "time_off_overlap": "Este empleado ya tiene una ausencia durante estas fechas.",
+    "time_off_reports": "Los informes del empleado han cambiado. Vuelva a abrir el formulario y revise las asignaciones.",
+    "time_off_unavailable": "Un empleado está ausente o ya cubre a otra persona durante estas fechas. Elija otro empleado u otras fechas.",
+    "invalid_recipient": "Elija un empleado activo distinto del empleado ausente.",
+    "check_before": "Antes de {time}",
+    "protected_report": "Completado, enviado o reasignado manualmente: se conserva la asignación actual."
   }
-
-
-
-  
 }

@@ -206,7 +206,18 @@
     },
     "mentionedNotification": "INFO: You were mentioned in a finding in the {department} department on {date}: \"{action}...\"",
     "add_finding_modal": "Add finding related to report \"{name}\"",
-    "past_deadline_by": "Past Deadline ({delay} late)."
+    "past_deadline_by": "Past Deadline ({delay} late).",
+    "time_off_covers": "Covers <privateName>{name}</privateName>",
+    "finding_responsible": "Responsible",
+    "task_created_by": "Created by <privateName>{name}</privateName>",
+    "edit_task": "Edit task",
+    "save_task": "Save",
+    "delete_task": "Delete task",
+    "confirm_delete_task": "Delete this task?",
+    "report_finding_tooltip": "Add a finding related to this report",
+    "report_description": "Report description",
+    "join_shift_title": "Join today's shift",
+    "join_shift_note": "You'll be able to take reports once you join. You can switch shifts later from My shift."
   },
   "Sidebar": {
     "dashboard": "Dashboard",
@@ -1136,11 +1147,43 @@
       "groupError": "Error while sending message to all employees. Refresh the page and try once more",
       "groupSuccess": "Success! Message sent to {count, plural, one {# user} other {# users}}!"
     }
+  },
+  "TimeOff": {
+    "title": "Time Off Cover",
+    "schedule": "Schedule cover",
+    "edit": "Edit cover",
+    "employee": "Employee",
+    "from": "From",
+    "through": "Through (inclusive)",
+    "no_cover": "No cover",
+    "unavailable": "On time off on selected dates",
+    "no_reports": "No scheduled reports for this employee on these dates.",
+    "scope": "Assign all reports above, assign a whole day next to its date, or choose a replacement for an individual report.",
+    "assign_all": "Assign all reports",
+    "different_assignments": "Different assignments",
+    "group_by": "Group by",
+    "group_by_day": "Group by day",
+    "group_by_reports": "Group by reports",
+    "different_by_day": "Different by day",
+    "scope_by_reports": "The selected employee covers every scheduled day of this report in the period. Use Group by day to assign different employees on different dates.",
+    "missing_cover": "{count} scheduled reports without cover. Their assignments will stay unchanged.",
+    "empty": "No current or upcoming time off.",
+    "cancel_period": "Cancel cover",
+    "cancel_confirm": "Cancel this period? Unfinished reports for today will return to their scheduled owner unless manually reassigned.",
+    "save": "Save",
+    "saving": "Saving…",
+    "cancel": "Cancel",
+    "close": "Close",
+    "loading": "Loading…",
+    "load_failed": "Could not load time off. Please try again.",
+    "save_failed": "Could not save time off. Please try again.",
+    "time_off_past": "This period has ended and cannot be changed.",
+    "time_off_dates": "Choose today or future dates. For a period already started, keep its original start date.",
+    "time_off_overlap": "This employee already has time off during these dates.",
+    "time_off_reports": "The employee’s reports have changed. Reopen the form and check the assignments.",
+    "time_off_unavailable": "An employee is on time off or is already covering someone during these dates. Choose a different employee or different dates.",
+    "invalid_recipient": "Choose an active employee other than the absent employee.",
+    "check_before": "Before {time}",
+    "protected_report": "Completed, submitted or manually assigned — current assignment is protected."
   }
-
-
-
-
-
-
 }

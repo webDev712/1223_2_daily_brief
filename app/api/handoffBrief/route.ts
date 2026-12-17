@@ -165,7 +165,7 @@ export async function PATCH(request: Request) {
 
             await client.query(`
                 UPDATE saved_report
-                SET holder_id = $1, assignment_overridden = true
+                SET holder_id = $1, assignment_overridden = true, is_time_off_cover = false
                 WHERE saved_brief_id = $2 AND holder_id = $3 AND checked IS NOT TRUE AND cancelled_at IS NULL AND transfer_at IS NULL
             `, [user.id, actualBriefId, h.from_user_id]);
 
@@ -279,7 +279,7 @@ export async function PATCH(request: Request) {
 
             const moved = await client.query(`
                 UPDATE saved_report
-                SET holder_id = $1, assignment_overridden = true
+                SET holder_id = $1, assignment_overridden = true, is_time_off_cover = false
                 WHERE saved_brief_id = $2 AND holder_id = $3 AND checked IS NOT TRUE AND cancelled_at IS NULL AND transfer_at IS NULL
             `, [toUser.id, actualBriefId, sourceUserId]);
             if (!moved.rowCount && !fromDuty) {

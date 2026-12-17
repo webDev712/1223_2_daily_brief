@@ -6,8 +6,11 @@ import { useEffect, useState, useRef } from 'react';
 import getColorsFromName from '@/lib/color';
 import { addDays, format, isToday, isYesterday, parse } from "date-fns";
 import { toast } from 'sonner';
-import { Company, Covered, Report, SavedBrief, Shift, User, IdName, DailyLogRow, Department, Finding, Duty } from '@/lib/types';
+import { Company, Covered, Report, SavedBrief, Shift, User, IdName, DailyLogRow, Department, Finding, Duty, Task } from '@/lib/types';
 import './page.css'
+import modalStyles from './dailyBriefModals.module.css';
+import { Button, Field, Input, Modal, Select, Switch, Textarea } from '@/app/src/ui';
+import TimeOffCover from '@/app/src/components/TimeOffCover';
 import { downloadPDF, generateEmailHTML } from '@/lib/documents';
 import SmallLoader from '@/app/src/components/SmallLoader';
 import { useSearchParams } from 'next/navigation';
@@ -84,7 +87,6 @@ export default function DailyBrief() {
   const [findingCursor, setFindingCursor] = useState(0)
   const [findingFocused, setFindingFocused] = useState(false)
   const [mentionedUsers, setMentionedUsers] = useState<string[]>([])
-  const findingTextareaRef = useRef<HTMLTextAreaElement>(null)
 
   const changeBrief = (b: SavedBrief, action: string, values: Record<string, unknown> = {}) => {
     const reportId = ['complete', 'undo', 'transfer', 'remove_transfer'].includes(action) ? Number(values.report_id) : null;
@@ -224,11 +226,25 @@ export default function DailyBrief() {
     const changes: Record<string, unknown> = {id: task.id, text: task.text ?? previous?.text};
     if (task.checked !== previous?.checked) changes.checked = task.checked;
     if (task.roll_to_next_brief !== previous?.roll_to_next_brief) changes.roll_to_next_brief = task.roll_to_next_brief;
-    await changeBrief(b, 'task', {task: changes});
+    if (task.task_type !== undefined && task.task_type !== previous?.task_type) changes.task_type = task.task_type;
+    return await changeBrief(b, 'task', {task: changes});
   };
 
   const addTask = async (b: SavedBrief, task: any) => {
-    if (await changeBrief(b, 'add_task', {task})) setShowAddTask(false);
+    if (await changeBrief(b, 'add_task', {task})) {
+      setShowAddTask(null);
+      setTaskToEdit(null);
+    }
+  };
+
+  const deleteTask = async (b: SavedBrief, taskId: string) => {
+    if (await changeBrief(b, 'delete_task', {task_id: taskId})) {
+      setTaskToDelete(null);
+      if (taskToEdit?.id === taskId) {
+        setShowAddTask(null);
+        setTaskToEdit(null);
+      }
+    }
   };
 
   const changeShift = async (b: SavedBrief, shift: string, user_id?: string) => {
@@ -364,6 +380,10 @@ export default function DailyBrief() {
   const findingFormOpen = showAddFinding || showAddReportFinding;
 
   useEffect(() => {
+    if (!findingFormOpen) findingDraftId.current = null;
+  }, [findingFormOpen]);
+
+  useEffect(() => {
   if (!findingFormOpen || !isInvenassetEquipment) return;
   const controller = new AbortController();
     setInvenassetLoading(true);
@@ -385,7 +405,7 @@ export default function DailyBrief() {
         }
       }).finally(() => {if (!controller.signal.aborted) setInvenassetLoading(false)});
     return () => controller.abort();
-  }, [showAddFinding, isInvenassetEquipment]);
+  }, [findingFormOpen, isInvenassetEquipment]);
   useEffect(() => {
   if (!findingFormOpen || !isInvenassetSupply) return;
     const controller = new AbortController();
@@ -412,7 +432,11 @@ export default function DailyBrief() {
       }).finally(() => {if (!controller.signal.aborted) setInvenassetSupplyLoading(false)});
     return () => controller.abort();
   }, [findingFormOpen, isInvenassetSupply]);
-  const [showAddTask, setShowAddTask] = useState(false)
+  const [showAddTask, setShowAddTask] = useState<number | null>(null)
+  const [taskToEdit, setTaskToEdit] = useState<Task | null>(null)
+  const [taskToDelete, setTaskToDelete] = useState<{brief: SavedBrief; task: Task} | null>(null)
+  const [calloutHolderId, setCalloutHolderId] = useState<string>('NULL')
+  const privateName = (name: React.ReactNode) => <span className="rr-mask">{name}</span>;
   const [shifts, setShifts] = useState<Shift[]>([])
   const [selectedDepartment, setSelectedDepartment] = useState<string | null>(null)
   const [departments, setDepartments] = useState<Department[]>([])
@@ -483,8 +507,17 @@ export default function DailyBrief() {
   const renderReportTitle = (r: Report, b: SavedBrief) => {
     const dueInfo = getInvenassetDueInfo(r, b.date);
     return (
-      <div key={`invenasset_info_${r.id}`}>
-        <div>{r.name}</div>
+      <div className="report-name" key={`invenasset_info_${r.id}`}>
+        <div>
+          {r.name}
+          {r.description && <details className="report-description"
+            onToggle={event => {
+              if (event.currentTarget.open) document.querySelectorAll('.report-description[open]').forEach(node => { if (node !== event.currentTarget) node.removeAttribute('open'); });
+            }}>
+            <summary aria-label={translation('report_description')} aria-describedby={`report-description-${b.id}-${r.id}`} />
+            <span role="tooltip" id={`report-description-${b.id}-${r.id}`}>{r.description}</span>
+          </details>}
+        </div>
         {r.transferred_from && <small className="text-muted d-block">{translation('report_transferred_from', {date: transferDate.format(new Date(r.transferred_from))})}</small>}
         {dueInfo && <div className="invenasset-task-meta">
           <span className="invenasset-due-date">{translation('invenasset_due_date', { date: dueInfo.formattedDate })}</span>
@@ -501,14 +534,10 @@ export default function DailyBrief() {
 
   const renderReportActions = (r: Report, b: SavedBrief) => (
     <div className="report-actions">
-      <button type="button" className="button-w report-finding" disabled={noAccessEdit(b)} onClick={() => addReportFinding(r, b)}>
-        {/* {translation('report_finding')} */}
-      </button>
+      <button type="button" className="button-w report-finding" title={translation('report_finding_tooltip')} aria-label={translation('report_finding_tooltip')} disabled={noAccessEdit(b)} onClick={() => addReportFinding(r, b)} />
       {!r.transfer_at && canRescheduleReport(r, b) && (
-        <button type="button" className="button-w report-reschedule" disabled={savingReports.includes(r.id)}
-          onClick={() => setReportTransfer({briefId: b.id, report: r})}>
-            {/* {translation('transfer_report')} */}
-          </button>
+        <button type="button" className="button-w report-reschedule" title={translation('transfer_report')} aria-label={translation('transfer_report')} disabled={savingReports.includes(r.id)}
+          onClick={() => setReportTransfer({briefId: b.id, report: r})} />
       )}
     </div>
   );
@@ -769,6 +798,229 @@ export default function DailyBrief() {
     if (hour >= 18 && hour < 22) return 'Good evening'
     return 'Good night'
   }
+
+  const resetFindingForm = () => {
+    setSendFindingToTracker(false);
+    setInvenassetTarget('');
+    setFindingCategory(visibleFindingCategories[0]?.name ?? '');
+    setInvenassetEquipment('');
+    setInvenassetType('11');
+    setInvenassetAssignee('');
+    setInvenassetSupplyItems([]);
+    setInvenassetSupplyError('');
+    setFindingText('');
+    setFindingCursor(0);
+    setMentionedUsers([]);
+    setFindingFocused(false);
+    setFindingPhotos([]);
+  };
+
+  const isFindingSubmitDisabled = (targetBrief: SavedBrief) =>
+    savingFinding
+    || (!manager && noAccessEdit(targetBrief))
+    || readOnly(targetBrief)
+    || (isInvenassetEquipment && (invenassetLoading || !!invenassetError || !invenassetOptions || !invenassetEquipment))
+    || (isInvenassetSupply && (invenassetSupplyLoading || !!invenassetSupplyError || !invenassetSupplyOptions || !invenassetSupplyWarehouse || !invenassetSupplyItems.some(it => it.product_id > 0 && (Number(it.qty) || 0) > 0)));
+
+  const submitFindingForm = (targetBrief: SavedBrief, idSuffix: 'inline' | 'modal', descriptionPrefix = '') => {
+    if (isFindingSubmitDisabled(targetBrief)) return;
+    const selectedInvenassetAssignee = invenassetOptions?.assignees.find(a => String(a.id) === invenassetAssignee);
+    const findingPayload: Finding = {
+      type: (document.getElementById(`new_f_type_${targetBrief.id}_${idSuffix}`) as HTMLSelectElement)?.value || '',
+      description: `${descriptionPrefix}${findingText}`,
+      send_to_action_tracker: sendFindingToTracker,
+      category: sendFindingToTracker ? ((isInvenassetEquipment || isInvenassetSupply) ? 'Invenasset' : findingCategory) : undefined,
+      assigned_to_user_id: sendFindingToTracker && !isInvenassetSupply
+        ? (isInvenassetEquipment
+          ? (selectedInvenassetAssignee?.daily_brief_user_id ?? null)
+          : ((document.getElementById(`new_f_assignee_${targetBrief.id}_${idSuffix}`) as HTMLSelectElement)?.value || null))
+        : undefined,
+      invenasset: isInvenassetEquipment ? {
+        equipment: Number(invenassetEquipment),
+        type: Number(invenassetType),
+        assignee: invenassetAssignee,
+        equipment_name: invenassetOptions?.equipments.find(e => e.id === Number(invenassetEquipment))?.name,
+      } : (isInvenassetSupply ? {
+        target: 'supply',
+        warehouse_id: Number(invenassetSupplyWarehouse),
+        warehouse_name: invenassetSupplyOptions?.warehouses.find(w => String(w.id) === invenassetSupplyWarehouse)?.name || '',
+        items: invenassetSupplyItems
+          .map(it => ({ product_id: it.product_id, qty: Number(it.qty) }))
+          .filter(it => it.product_id > 0 && it.qty > 0),
+      } : undefined),
+    };
+    if (findingPhotos.length > 0) {
+      findingPayload.photo = findingPhotos;
+      setFindingPhotos([]);
+    }
+    addFinding(targetBrief, findingPayload);
+  };
+
+  const renderFindingFormFields = (targetBrief: SavedBrief, idSuffix: 'inline' | 'modal') => {
+    if (!user) return null;
+    const formDisabled = (!manager && noAccessEdit(targetBrief)) || readOnly(targetBrief);
+    return (
+      <div className={modalStyles.stack}>
+        <Field label={translation('choose_status')}>
+          <Select disabled={formDisabled} id={`new_f_type_${targetBrief.id}_${idSuffix}`}>
+            <option value='high'>{translation('high')}</option>
+            <option value='moderate'>{translation('moderate')}</option>
+            <option value='info'>{translation('info')}</option>
+          </Select>
+        </Field>
+        {invenassetConnected && (
+          <Field label={translation('invenasset_target')}>
+            <Select
+              disabled={formDisabled}
+              value={invenassetTarget}
+              onChange={e => {
+                const next = e.target.value as '' | 'equipment' | 'supply';
+                setInvenassetTarget(next);
+                if (next === 'equipment' || next === 'supply') setSendFindingToTracker(true);
+              }}
+            >
+              <option value="">{translation('invenasset_target_none')}</option>
+              <option value="equipment">{translation('invenasset_target_equipment')}</option>
+              <option value="supply">{translation('invenasset_target_supply')}</option>
+            </Select>
+          </Field>
+        )}
+        <Field label={isInvenassetSupply ? translation('invenasset_supply_note') : translation('write_description')}>
+          <div className="finding-description-wrapper">
+            <Textarea
+              disabled={formDisabled}
+              id={`new_f_name_${targetBrief.id}_${idSuffix}`}
+              placeholder={translation('anything_the_next_lead_needs_to_know')}
+              value={findingText}
+              onChange={e => {
+                const newText = e.target.value;
+                setFindingText(newText);
+                setFindingCursor(e.target.selectionStart);
+                setMentionedUsers(
+                  leads
+                    .filter(u => !u.archived && newText.includes(`@${u.name}`))
+                    .map(u => u.id)
+                );
+              }}
+              onClick={e => setFindingCursor(e.currentTarget.selectionStart)}
+              onKeyUp={e => setFindingCursor(e.currentTarget.selectionStart)}
+              onSelect={e => setFindingCursor(e.currentTarget.selectionStart)}
+              onFocus={() => setFindingFocused(true)}
+              onBlur={() => setFindingFocused(false)}
+            />
+            <MentionsHelper
+              users={leads.filter(u => !u.archived)}
+              isFocused={findingFocused}
+              value={findingText}
+              cursorPosition={findingCursor}
+              onSelect={(selectedUser, start, end) => {
+                const mention = `@${selectedUser.name} `;
+                const newText = findingText.slice(0, start) + mention + findingText.slice(end);
+                const newCursor = start + mention.length;
+                setFindingText(newText);
+                setFindingCursor(newCursor);
+                setMentionedUsers(prev => prev.includes(selectedUser.id) ? prev : [...prev, selectedUser.id]);
+                requestAnimationFrame(() => {
+                  const textarea = document.getElementById(`new_f_name_${targetBrief.id}_${idSuffix}`) as HTMLTextAreaElement | null;
+                  textarea?.focus();
+                  textarea?.setSelectionRange(newCursor, newCursor);
+                });
+              }}
+            />
+          </div>
+        </Field>
+        <div className={modalStyles.uploadRow}>
+          <ImageUploader send_url_to={(url) => {setFindingPhotos(prev => [...prev, url])}}></ImageUploader>
+          <Gallery imgsURLs={findingPhotos} setImgsURLs={setFindingPhotos}></Gallery>
+        </div>
+        <div className={modalStyles.switchRow}>
+          <span className={modalStyles.switchLabel}>{translation('send_to_action_tracker')}</span>
+          <Switch
+            checked={sendFindingToTracker}
+            disabled={savingFinding}
+            ariaLabel={translation('send_to_action_tracker')}
+            onChange={(checked) => { setSendFindingToTracker(checked); if (!checked) setInvenassetTarget(''); }}
+          />
+        </div>
+        {sendFindingToTracker && (
+          <>
+            {!isInvenassetEquipment && !isInvenassetSupply && (
+              <Field label={translation('category')}>
+                <Select disabled={formDisabled} id={`new_f_category_${targetBrief.id}_${idSuffix}`} value={findingCategory} onChange={e => setFindingCategory(e.target.value)}>
+                  {visibleFindingCategories.map((c: IdName) => (
+                    <option key={c.id} value={c.name}>{c.name}</option>
+                  ))}
+                </Select>
+              </Field>
+            )}
+            {isInvenassetSupply && (
+              <div>
+                {invenassetSupplyLoading && <SmallLoader />}
+                {invenassetSupplyError && <div className={modalStyles.dangerBanner}>{translation('errors.' + invenassetSupplyError)}</div>}
+                {!invenassetSupplyLoading && invenassetSupplyOptions && !invenassetSupplyError && (
+                  <InvenassetSupplyPicker
+                    warehouses={invenassetSupplyOptions.warehouses || []}
+                    products={invenassetSupplyOptions.products || []}
+                    warehouseId={invenassetSupplyWarehouse}
+                    onWarehouseChange={setInvenassetSupplyWarehouse}
+                    items={invenassetSupplyItems}
+                    onItemsChange={setInvenassetSupplyItems}
+                    disabled={formDisabled}
+                  />
+                )}
+              </div>
+            )}
+            {isInvenassetEquipment && (
+              <>
+                {invenassetLoading && <SmallLoader />}
+                {invenassetError && <div className={modalStyles.dangerBanner}>{translation('errors.' + invenassetError)}</div>}
+                {!invenassetLoading && invenassetOptions && !invenassetError && (
+                  <>
+                    <div className={modalStyles.rowTwo}>
+                      <Field label={translation('invenasset_equipment')}>
+                        <Select disabled={formDisabled} value={invenassetEquipment} onChange={e => setInvenassetEquipment(e.target.value)}>
+                          <option value="">{translation('invenasset_choose_equipment')}</option>
+                          {invenassetOptions.equipments.map(e => <option key={e.id} value={e.id}>{[e.name, e.custom_id, e.warehouse].filter(Boolean).join(' · ')}</option>)}
+                        </Select>
+                      </Field>
+                      <Field label={translation('invenasset_issue_type')}>
+                        <Select disabled={formDisabled} value={invenassetType} onChange={e => setInvenassetType(e.target.value)}>
+                          {invenassetOptions.issue_types.map(t => <option key={t.id} value={t.id}>{locale === 'es' ? t.name_es : t.name}</option>)}
+                        </Select>
+                      </Field>
+                    </div>
+                    <Field label={`${translation('assignee')}${invenassetOptions.assignees.find(a => String(a.id) === invenassetAssignee)?.matched ? ` · ✓ ${translation('invenasset_matched_user')}` : ''}`}>
+                      <Select disabled={formDisabled} value={invenassetAssignee} onChange={e => setInvenassetAssignee(e.target.value)}>
+                        <option value="">{translation('dont_assign')}</option>
+                        {invenassetOptions.assignees.map(a => <option key={a.id} value={a.id}>{a.matched ? `✓ ${a.name}` : a.name}</option>)}
+                      </Select>
+                    </Field>
+                  </>
+                )}
+              </>
+            )}
+            {!isInvenassetEquipment && !isInvenassetSupply && (
+              <Field label={translation('assignee')}>
+                <Select disabled={formDisabled} id={`new_f_assignee_${targetBrief.id}_${idSuffix}`} defaultValue={user.id}>
+                  <option value="">{translation('dont_assign')}</option>
+                  <optgroup label={translation('department_employees')}>
+                    {leads.filter(u => !u.archived && u.department_id === targetBrief.department_id).map(u => (
+                      <option key={u.id} value={u.id}>{u.name}</option>
+                    ))}
+                  </optgroup>
+                  <optgroup label={translation('other_employees')}>
+                    {leads.filter(u => !u.archived && u.department_id !== targetBrief.department_id).map(u => (
+                      <option key={u.id} value={u.id}>{u.department ? `${u.name} - ${u.department}` : u.name}</option>
+                    ))}
+                  </optgroup>
+                </Select>
+              </Field>
+            )}
+          </>
+        )}
+      </div>
+    );
+  };
   
   return (
     <div className="daily-brief">
@@ -789,9 +1041,10 @@ export default function DailyBrief() {
             </svg>
             <span>{translation('video_guide')}</span>
           </div>
+          {user && <TimeOffCover userId={user.id} onSaved={() => setReload(previous => previous + 1)} />}
           <div className='button-w email' onClick={() => {generateEmailHTML(briefs.find((b) => b.department_id === selectedDepartment))}} >{translation('copy_for_email')}</div>
           <div className='button-w pdf' onClick={() => {downloadPDF(briefs.find((b) => b.department_id === selectedDepartment))}}>{translation('save_as_pdf')}</div>
-          {!duties.find((d) => user && d.user_id === user.id) && (<div className='button-w' onClick={() => {setPendingHandoff(null); setSelectedShift(""); setShowSelectShift(true)}}>{translation('start_duty')}</div>)}
+          {canStart && user && !((departmentBrief?.duties ?? duties).some((d) => d.user_id === user.id && !d.ended_at)) && (<div className='button-w' onClick={() => {setPendingHandoff(null); setSelectedShift(""); setShowSelectShift(true)}}>{translation('start_duty')}</div>)}
         </div>
       </div>}
       <div>
@@ -811,11 +1064,11 @@ export default function DailyBrief() {
         )}
         {!loading && (<div style={{display: 'flex', justifyContent: 'space-between'}}>
           <div className='duties-filter'>
-            {duties.map((duty) => {
+            {(departmentBrief?.duties ?? duties).map((duty) => {
               return (
                 <div
-                  className={'duty-filter' + (filters.duty && filters.duty.name === duty.name ? " selected" : "")} 
-                  key={`duty-filter-${duty.shift}`} 
+                  className={'duty-filter' + (filters.duty && filters.duty.user_id === duty.user_id ? " selected" : "")} 
+                  key={`duty-filter-${duty.user_id}-${duty.shift_id}`} 
                   onClick={() => (setFilters(prev => {return {...prev, duty: duty}}))}
                 >{duty.shift} · {!isToday(date) || duty.ended_at ? 'Closed' : 'Open'}</div>
               )})}
@@ -828,292 +1081,177 @@ export default function DailyBrief() {
         {loading ?
          (<Loader></Loader>)
          : (<div className='briefs'>
-                {showVideoGuide && (
-                  <div className='confirm video-modal' onClick={() => setShowVideoGuide(false)}>
-                    <div onClick={(e) => e.stopPropagation()}>
-                      <div className='video-modal-header'>
-                        <h1>{translation('video_guide')}</h1>
-                        <div className='button-w-bl video-modal-close' onClick={() => setShowVideoGuide(false)}>{translation('close')}</div>
-                      </div>
-                      <div className='video-modal-frame'>
-                        <iframe
-                          src='https://www.youtube.com/embed/IKRbK0pwmCw?autoplay=1&rel=0'
-                          title={translation('video_guide')}
-                          allow='accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share'
-                          allowFullScreen
-                        />
-                      </div>
-                    </div>
+                <Modal
+                  open={showVideoGuide}
+                  onClose={() => setShowVideoGuide(false)}
+                  title={translation('video_guide')}
+                  footer={<Button variant="secondary" size="md" onClick={() => setShowVideoGuide(false)}>{translation('close')}</Button>}
+                >
+                  <div className={modalStyles.videoFrame}>
+                    <iframe
+                      src='https://www.youtube.com/embed/IKRbK0pwmCw?autoplay=1&rel=0'
+                      title={translation('video_guide')}
+                      allow='accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share'
+                      allowFullScreen
+                    />
                   </div>
-                )}
-                {showSelectShift && (
-                  <div className='confirm select-shift'>
-                    <div>
-                      <h1>{translation('select_your_shift_first')}</h1>
-                      <p>{translation('selecting_shift_is')}</p>
-                      <select className='shift-select input' value={selectedShift} onChange={(e) => {setSelectedShift(e.target.value)}}>
-                        <option value="">Select Shift</option>
-                        {shifts.map((s: Shift) => {
-                          return (<option key={s.id} value={s.id}>{s.name}</option>)
-                        })}
-                      </select>
-                      <div>
-                        <div className='button-w-bl' onClick={() => {setShowSelectShift(false); setPendingHandoff(null)}}>{translation('cancel')}</div>
-                        <div className="button-w-bl" onClick={() => {setShowAddShift(true)}}>{translation('add_shift')}</div>
-                        <div className={selectedShift === "" ? 'button-d-bl d' : 'button-d-bl'} onClick={() => {if (selectedShift !== "") { if (pendingHandoff) handoffBrief(pendingHandoff.brief, 'accept', pendingHandoff.handoff, Number(selectedShift)); else startMyBrief(); }}}>{translation('confirm')}</div>
-                      </div>
-                    </div>
-                  </div>
-                )}
-                {decliningHandoff && (
-                  <div className='confirm'>
-                    <div>
-                      <h1>{translation('decline_handoff')}?</h1>
-                      <input
-                        className='input'
-                        style={{width: '80%', margin: '0 auto'}}
-                        type='text'
-                        value={declineReason}
-                        onChange={(e) => setDeclineReason(e.target.value)}
-                        placeholder={translation('decline_reason')}
-                      />
-                      <div>
-                        <div className='button-w-bl' onClick={() => {setDecliningHandoff(null); setDeclineReason("")}}>{translation('cancel')}</div>
-                        <div className={declineReason.trim() === "" ? 'button-d-bl d' : 'button-d-bl'} onClick={() => {if (declineReason.trim() !== "") handoffBrief(decliningHandoff.brief, 'decline', decliningHandoff.handoff, undefined, declineReason)}}>{translation('confirm')}</div>
+                </Modal>
+                <Modal
+                  open={showSelectShift}
+                  onClose={() => {setShowSelectShift(false); setPendingHandoff(null)}}
+                  title={translation('join_shift_title')}
+                  subtitle={translation('selecting_shift_is')}
+                  footer={
+                    <div className={modalStyles.footerBetween}>
+                      <Button variant="ghost" size="sm" onClick={() => {setShowAddShift(true)}}>+ {translation('add_shift')}</Button>
+                      <div className={modalStyles.inlineActions}>
+                        <Button variant="secondary" size="md" onClick={() => {setShowSelectShift(false); setPendingHandoff(null)}}>{translation('cancel')}</Button>
+                        <Button
+                          variant="primary"
+                          size="md"
+                          disabled={selectedShift === ""}
+                          onClick={() => {
+                            if (selectedShift !== "") {
+                              if (pendingHandoff) handoffBrief(pendingHandoff.brief, 'accept', pendingHandoff.handoff, Number(selectedShift));
+                              else startMyBrief();
+                            }
+                          }}
+                        >
+                          {translation('confirm')}
+                        </Button>
                       </div>
                     </div>
-                  </div>
-                )}
-                {showAddReportFinding && findingBrief && (
-                  <div className='confirm add-report-finding'>
-                    <div>
-                      <h1>{translation('add_finding_modal', {name: findingReport?.name?.trim() || ""})}</h1>
-                      
-
-                        <div className='add-finding' id='add-finding'>
-                            <div>
-                              <span>{translation('choose_status')}</span>
-                              <select disabled={(!manager && noAccessEdit(findingBrief)) || readOnly(findingBrief)} id={`new_f_type_${findingBrief.id}`}>
-                                <option value='high'>{translation('high')}</option>
-                                <option value='moderate'>{translation('moderate')}</option>
-                                <option value='info'>{translation('info')}</option>
-                              </select>
-                            </div>
-                            {invenassetConnected && <div>
-                              <span>{translation('invenasset_target')}</span>
-                              <select
-                                disabled={(!manager && noAccessEdit(findingBrief)) || readOnly(findingBrief)}
-                                value={invenassetTarget}
-                                onChange={e => {
-                                  const next = e.target.value as '' | 'equipment' | 'supply';
-                                  setInvenassetTarget(next);
-                                  if (next === 'equipment' || next === 'supply') setSendFindingToTracker(true);
-                                }}
-                              >
-                                <option value="">{translation('invenasset_target_none')}</option>
-                                <option value="equipment">{translation('invenasset_target_equipment')}</option>
-                                <option value="supply">{translation('invenasset_target_supply')}</option>
-                              </select>
-                            </div>}
-                            <div>
-                              <span>{isInvenassetSupply ? translation('invenasset_supply_note') : translation('write_description')}</span>
-                              <div className="finding-description-wrapper">
-                                <textarea
-                                  ref={findingTextareaRef}
-                                  disabled={(!manager && noAccessEdit(findingBrief)) || readOnly(findingBrief)}
-                                  id={`new_f_name_${findingBrief.id}`}
-                                  placeholder={translation('anything_the_next_lead_needs_to_know')}
-                                  value={findingText}
-                                  onChange={e => {
-                                    const newText = e.target.value;
-
-                                    setFindingText(newText);
-                                    setFindingCursor(e.target.selectionStart);
-
-                                    setMentionedUsers(
-                                      leads
-                                        .filter(u => !u.archived && newText.includes(`@${u.name}`))
-                                        .map(u => u.id)
-                                    );
-                                  }}
-                                  onClick={e => setFindingCursor(e.currentTarget.selectionStart)}
-                                  onKeyUp={e => setFindingCursor(e.currentTarget.selectionStart)}
-                                  onSelect={e => setFindingCursor(e.currentTarget.selectionStart)}
-                                  onFocus={() => setFindingFocused(true)}
-                                  onBlur={() => setFindingFocused(false)}
-                                />
-
-                                <MentionsHelper
-                                  users={leads.filter(u => !u.archived)}
-                                  isFocused={findingFocused}
-                                  value={findingText}
-                                  cursorPosition={findingCursor}
-                                  onSelect={(selectedUser, start, end) => {
-                                    const mention = `@${selectedUser.name} `;
-
-                                    const newText =
-                                      findingText.slice(0, start) +
-                                      mention +
-                                      findingText.slice(end);
-
-                                    const newCursor = start + mention.length;
-
-                                    setFindingText(newText);
-                                    setFindingCursor(newCursor);
-
-                                    setMentionedUsers(prev =>
-                                      prev.includes(selectedUser.id)
-                                        ? prev
-                                        : [...prev, selectedUser.id]
-                                    );
-
-                                    requestAnimationFrame(() => {
-                                      findingTextareaRef.current?.focus();
-                                      findingTextareaRef.current?.setSelectionRange(
-                                        newCursor,
-                                        newCursor
-                                      );
-                                    });
-                                  }}
-                                />
-                                <div className="flex gap-1 h-[55px]">
-                                  <ImageUploader send_url_to={(url) => {setFindingPhotos(prev => [...prev, url])}}></ImageUploader>
-                                  <Gallery imgsURLs={findingPhotos} setImgsURLs={setFindingPhotos}></Gallery>
-                                </div>
-                              </div>
-                            </div>                            
-                            {sendFindingToTracker && (
-                              <>
-                                {!isInvenassetEquipment && !isInvenassetSupply && <div>
-                                  <span>{translation('category')}</span>
-                                  <select disabled={(!manager && noAccessEdit(findingBrief)) || readOnly(findingBrief)} id={`new_f_category_${findingBrief.id}`} value={findingCategory} onChange={e => setFindingCategory(e.target.value)}>
-                                    {visibleFindingCategories.map((c: IdName) => (
-                                      <option key={c.id} value={c.name}>{c.name}</option>
-                                    ))}
-                                  </select>
-                                </div>}
-                                {isInvenassetSupply && (
-                                  <div>
-                                    {invenassetSupplyLoading && <SmallLoader />}
-                                    {invenassetSupplyError && <div>{translation('errors.' + invenassetSupplyError)}</div>}
-                                    {!invenassetSupplyLoading && invenassetSupplyOptions && !invenassetSupplyError && (
-                                      <InvenassetSupplyPicker
-                                        warehouses={invenassetSupplyOptions.warehouses || []}
-                                        products={invenassetSupplyOptions.products || []}
-                                        warehouseId={invenassetSupplyWarehouse}
-                                        onWarehouseChange={setInvenassetSupplyWarehouse}
-                                        items={invenassetSupplyItems}
-                                        onItemsChange={setInvenassetSupplyItems}
-                                        disabled={(!manager && noAccessEdit(findingBrief)) || readOnly(findingBrief)}
-                                      />
-                                    )}
-                                  </div>
-                                )}
-                                {isInvenassetEquipment && <>
-                                  {invenassetLoading && <SmallLoader />}
-                                  {invenassetError && <div>{translation('errors.' + invenassetError)}</div>}
-                                  {!invenassetLoading && invenassetOptions && !invenassetError && <>
-                                    <div style={{ flexDirection: 'row', gap: 10 }}>
-                                      <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0 }}>
-                                        <span style={{ fontSize: 12, color: '#9CA3AF', marginBottom: 5 }}>{translation('invenasset_equipment')}</span>
-                                        <select disabled={(!manager && noAccessEdit(findingBrief)) || readOnly(findingBrief)} value={invenassetEquipment} onChange={e => setInvenassetEquipment(e.target.value)}>
-                                          <option value="">{translation('invenasset_choose_equipment')}</option>
-                                          {invenassetOptions.equipments.map(e => <option key={e.id} value={e.id}>{[e.name, e.custom_id, e.warehouse].filter(Boolean).join(' · ')}</option>)}
-                                        </select>
-                                      </div>
-                                      <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0 }}>
-                                        <span style={{ fontSize: 12, color: '#9CA3AF', marginBottom: 5 }}>{translation('invenasset_issue_type')}</span>
-                                        <select disabled={(!manager && noAccessEdit(findingBrief)) || readOnly(findingBrief)} value={invenassetType} onChange={e => setInvenassetType(e.target.value)}>
-                                          {invenassetOptions.issue_types.map(t => <option key={t.id} value={t.id}>{locale === 'es' ? t.name_es : t.name}</option>)}
-                                        </select>
-                                      </div>
-                                    </div>
-                                    <div>
-                                      <span>{translation('assignee')}{invenassetOptions.assignees.find(a => String(a.id) === invenassetAssignee)?.matched ? ` · ✓ ${translation('invenasset_matched_user')}` : ''}</span>
-                                      <select disabled={(!manager && noAccessEdit(findingBrief)) || readOnly(findingBrief)} value={invenassetAssignee} onChange={e => setInvenassetAssignee(e.target.value)}>
-                                        <option value="">{translation('dont_assign')}</option>
-                                        {invenassetOptions.assignees.map(a => <option key={a.id} value={a.id}>{a.matched ? `✓ ${a.name}` : a.name}</option>)}
-                                      </select>
-                                    </div>
-                                  </>}
-                                </>}
-                                {!isInvenassetEquipment && !isInvenassetSupply && <div>
-                                  <span>{translation('assignee')}</span>
-                                  <select disabled={(!manager && noAccessEdit(findingBrief)) || readOnly(findingBrief)} id={`new_f_assignee_${findingBrief.id}`} defaultValue={user?.id}>
-                                    <option value="">{translation('dont_assign')}</option>
-                                    <optgroup label={translation('department_employees')}>
-                                      {leads.filter(u => !u.archived && u.department_id === findingBrief.department_id).map(u => (
-                                        <option key={u.id} value={u.id}>{u.name}</option>
-                                      ))}
-                                    </optgroup>
-                                    <optgroup label={translation('other_employees')}>
-                                      {leads.filter(u => !u.archived && u.department_id !== findingBrief.department_id).map(u => (
-                                        <option key={u.id} value={u.id}>{u.department ? `${u.name} - ${u.department}` : u.name}</option>
-                                      ))}
-                                    </optgroup>
-                                  </select>
-                                </div>}
-                              </>
-                            )}
-                            <div>
-                              <label className='send-to-action-tracker'>
-                                <span>{translation('send_to_action_tracker')}</span>
-                                <input type="checkbox" id="send-to-action-tracker" disabled={savingFinding} checked={sendFindingToTracker} onChange={(e) => { setSendFindingToTracker(e.target.checked); if (!e.target.checked) setInvenassetTarget(''); }} />
-                              </label>
-                              <div className={savingFinding ? 'cancel d' : 'cancel'} onClick={() => {if (savingFinding) return; setShowAddReportFinding(false); setSendFindingToTracker(false); setInvenassetTarget(''); findingDraftId.current = null; setFindingCategory(visibleFindingCategories[0]?.name ?? ''); setInvenassetEquipment(''); setInvenassetType('11'); setInvenassetAssignee(''); setInvenassetSupplyItems([]); setInvenassetSupplyError(''); setFindingText(''); setFindingCursor(0); setMentionedUsers([]); setFindingFocused(false);}}>{translation('cancel')}</div>
-                              {(() => {
-                                const isAddFindingDisabled = savingFinding || (!manager && noAccessEdit(findingBrief)) || readOnly(findingBrief) || (isInvenassetEquipment && (invenassetLoading || !!invenassetError || !invenassetOptions || !invenassetEquipment)) || (isInvenassetSupply && (invenassetSupplyLoading || !!invenassetSupplyError || !invenassetSupplyOptions || !invenassetSupplyWarehouse || !invenassetSupplyItems.some(it => it.product_id > 0 && (Number(it.qty) || 0) > 0)));
-                                return (
-                                  <button
-                                    type="button"
-                                    className={isAddFindingDisabled ? 'button-w d' : 'button-w'}
-                                    disabled={isAddFindingDisabled}
-                                    style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
-                                    onClick={() => {
-                                      if (isAddFindingDisabled) return;
-                                      const selectedInvenassetAssignee = invenassetOptions?.assignees.find(a => String(a.id) === invenassetAssignee);
-                                      const transFinding: Finding = {
-                                        type: (document.getElementById(`new_f_type_${findingBrief.id}`) as HTMLSelectElement)?.value || '',
-                                        description: `Finding related to report "${findingReport?.name?.trim()}": ${findingText}`,
-                                        send_to_action_tracker: sendFindingToTracker,
-                                        category: sendFindingToTracker ? ((isInvenassetEquipment || isInvenassetSupply) ? 'Invenasset' : findingCategory) : undefined,
-                                        assigned_to_user_id: sendFindingToTracker && !isInvenassetSupply
-                                          ? (isInvenassetEquipment
-                                            ? (selectedInvenassetAssignee?.daily_brief_user_id ?? null)
-                                            : ((document.getElementById(`new_f_assignee_${findingBrief.id}`) as HTMLSelectElement)?.value || null))
-                                          : undefined,
-                                        invenasset: isInvenassetEquipment ? {
-                                          equipment: Number(invenassetEquipment), 
-                                          type: Number(invenassetType),
-                                          assignee: invenassetAssignee,
-                                          equipment_name: invenassetOptions?.equipments.find(e => e.id === Number(invenassetEquipment))?.name,
-                                        } : (isInvenassetSupply ? {
-                                          target: 'supply',
-                                          warehouse_id: Number(invenassetSupplyWarehouse),
-                                          warehouse_name: invenassetSupplyOptions?.warehouses.find(w => String(w.id) === invenassetSupplyWarehouse)?.name || '',
-                                          items: invenassetSupplyItems
-                                            .map(it => ({ product_id: it.product_id, qty: Number(it.qty) }))
-                                            .filter(it => it.product_id > 0 && it.qty > 0),
-                                        } : undefined),
-                                      }
-                                      if (findingPhotos.length > 0) {
-                                        transFinding.photo = findingPhotos;
-                                        setFindingPhotos([]);
-                                      };
-                                      addFinding(findingBrief, transFinding);
-                                    }}
-                                  >
-                                    {savingFinding && <span className="spinner-border" role="status" style={{ width: 14, height: 14, borderWidth: 2 }} />}
-                                    {translation('add_finding')}
-                                  </button>
-                                );
-                              })()}
-                            </div>
-                          </div>
-                      <div></div>
+                  }
+                >
+                  <div className={modalStyles.stack}>
+                    <div className={modalStyles.shiftList}>
+                      {shifts.map((s: Shift) => {
+                        const selected = String(s.id) === String(selectedShift);
+                        return (
+                          <button
+                            type="button"
+                            key={s.id}
+                            onClick={() => setSelectedShift(String(s.id))}
+                            className={`${modalStyles.shiftOption} ${selected ? modalStyles.shiftOptionSelected : ''}`}
+                          >
+                            <span className={modalStyles.shiftRadio} />
+                            <span className={modalStyles.shiftMeta}>
+                              <span className={modalStyles.shiftName}>{s.name}</span>
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <div className={modalStyles.infoBanner}>
+                      <span>{translation('join_shift_note')}</span>
                     </div>
                   </div>
-                )}
+                </Modal>
+                <Modal
+                  open={showAddShift}
+                  onClose={() => setShowAddShift(false)}
+                  title={translation('addTitle')}
+                  footer={
+                    <div className={modalStyles.footerEnd}>
+                      <Button variant="secondary" size="md" onClick={() => setShowAddShift(false)}>{translation('cancel')}</Button>
+                      <Button variant="primary" size="md" disabled={!shiftFrom || !shiftTo} onClick={() => addShift()}>{translation('confirm')}</Button>
+                    </div>
+                  }
+                >
+                  <div className={modalStyles.rowTwo}>
+                    <Field label={translation('from')}>
+                      <Input type="time" value={shiftFrom} onChange={(e) => setShiftFrom(e.target.value)} required />
+                    </Field>
+                    <Field label={translation('to')}>
+                      <Input type="time" value={shiftTo} onChange={(e) => setShiftTo(e.target.value)} required />
+                    </Field>
+                  </div>
+                </Modal>
+                <Modal
+                  open={Boolean(taskToDelete)}
+                  onClose={() => setTaskToDelete(null)}
+                  title={translation('confirm_delete_task')}
+                  footer={
+                    <div className={modalStyles.footerEnd}>
+                      <Button variant="secondary" size="md" onClick={() => setTaskToDelete(null)}>{translation('cancel')}</Button>
+                      <Button variant="danger" size="md" onClick={() => { if (taskToDelete) deleteTask(taskToDelete.brief, taskToDelete.task.id); }}>{translation('delete_task')}</Button>
+                    </div>
+                  }
+                >
+                  {taskToDelete && (
+                    <div className={modalStyles.dangerBanner}>{taskToDelete.task.text}</div>
+                  )}
+                </Modal>
+                <Modal
+                  open={Boolean(decliningHandoff)}
+                  onClose={() => {setDecliningHandoff(null); setDeclineReason("")}}
+                  title={`${translation('decline_handoff')}?`}
+                  footer={
+                    <div className={modalStyles.footerEnd}>
+                      <Button variant="secondary" size="md" onClick={() => {setDecliningHandoff(null); setDeclineReason("")}}>{translation('cancel')}</Button>
+                      <Button
+                        variant="danger"
+                        size="md"
+                        disabled={declineReason.trim() === ""}
+                        onClick={() => {
+                          if (decliningHandoff && declineReason.trim() !== "") {
+                            handoffBrief(decliningHandoff.brief, 'decline', decliningHandoff.handoff, undefined, declineReason);
+                          }
+                        }}
+                      >
+                        {translation('confirm')}
+                      </Button>
+                    </div>
+                  }
+                >
+                  <Field label={translation('reason')}>
+                    <Textarea
+                      value={declineReason}
+                      onChange={(e) => setDeclineReason(e.target.value)}
+                      placeholder={translation('decline_reason')}
+                    />
+                  </Field>
+                </Modal>
+                <Modal
+                  open={Boolean(showAddReportFinding && findingBrief)}
+                  onClose={() => {
+                    if (savingFinding) return;
+                    setShowAddReportFinding(false);
+                    resetFindingForm();
+                  }}
+                  title={translation('add_finding_modal', {name: findingReport?.name?.trim() || ""})}
+                  footer={
+                    findingBrief ? (() => {
+                      const disabled = isFindingSubmitDisabled(findingBrief);
+                      return (
+                        <div className={modalStyles.footerEnd}>
+                          <Button
+                            variant="secondary"
+                            size="md"
+                            disabled={savingFinding}
+                            onClick={() => {
+                              if (savingFinding) return;
+                              setShowAddReportFinding(false);
+                              resetFindingForm();
+                            }}
+                          >
+                            {translation('cancel')}
+                          </Button>
+                          <Button
+                            variant="primary"
+                            size="md"
+                            disabled={disabled}
+                            onClick={() => submitFindingForm(findingBrief, 'modal', `Finding related to report "${findingReport?.name?.trim()}": `)}
+                          >
+                            {translation('add_finding')}
+                          </Button>
+                        </div>
+                      );
+                    })() : null
+                  }
+                >
+                  {findingBrief && renderFindingFormFields(findingBrief, 'modal')}
+                </Modal>
 
             {briefs.length == 0 || !user
               ? (<div></div>) 
@@ -1145,144 +1283,168 @@ export default function DailyBrief() {
               });
                 return (
                   <div className='brief' id={`b-${b.id}`} key={`b-${b.id}`}>
-                    {reportTransfer?.briefId === b.id && !readOnly(b) && (
-                      <form className='confirm' onSubmit={async (event) => {
-                        event.preventDefault();
-                        const transferAt = new FormData(event.currentTarget).get('transfer_at');
-                        if (await changeBrief(b, 'transfer', {report_id: reportTransfer.report.id, transfer_at: transferAt})) setReportTransfer(null);
-                      }}>
-                        <div>
-                          <h1>{translation('transfer_report')}</h1>
-                          <p>{reportTransfer.report.name}</p>
-                          <label>{translation('date')}
-                            <input className='input' name='transfer_at' type='date' required
+                    <Modal
+                      open={Boolean(reportTransfer?.briefId === b.id && !readOnly(b))}
+                      onClose={() => setReportTransfer(null)}
+                      title={translation('transfer_report')}
+                      subtitle={reportTransfer?.report.name}
+                      footer={
+                        <div className={modalStyles.footerEnd}>
+                          <Button variant="secondary" size="md" disabled={reportTransfer ? savingReports.includes(reportTransfer.report.id) : false} onClick={() => setReportTransfer(null)}>{translation('cancel')}</Button>
+                          <Button variant="primary" size="md" type="submit" form={`transfer-report-form-${b.id}`} disabled={reportTransfer ? savingReports.includes(reportTransfer.report.id) : false}>{translation('transfer_report')}</Button>
+                        </div>
+                      }
+                    >
+                      {reportTransfer && (
+                        <form id={`transfer-report-form-${b.id}`} className={modalStyles.stack} onSubmit={async (event) => {
+                          event.preventDefault();
+                          const transferAt = new FormData(event.currentTarget).get('transfer_at');
+                          if (await changeBrief(b, 'transfer', {report_id: reportTransfer.report.id, transfer_at: transferAt})) setReportTransfer(null);
+                        }}>
+                          <Field label={translation('date')}>
+                            <Input name='transfer_at' type='date' required
                               min={format(addDays(parse(b.date, 'yyyy-MM-dd', new Date()), 1), 'yyyy-MM-dd')} />
-                          </label>
-                          <div>
-                            <button type='button' className='button-w-bl' disabled={savingReports.includes(reportTransfer.report.id)} onClick={() => setReportTransfer(null)}>{translation('cancel')}</button>
-                            <button type='submit' className='button-d-bl' disabled={savingReports.includes(reportTransfer.report.id)}>{translation('transfer_report')}</button>
-                          </div>
-                        </div>
-                      </form>
-                    )}
-                    {showSubmit?.briefId === b.id && (
-                      <div className='confirm'>
-                        <div>
-                          <h1>{translation('submit_daily_brief')}?</h1>
-                          {!submitErrors.pending.length && !submitErrors.overdue.length && <p>{translation(b.reports.some(r => r.transfer_at) ? 'submit_transferred_reports' : 'submit_whole_day')}</p>}
-                          <p>{translation('after_submission')} <strong>{translation('read_only')}</strong></p>
-                          <p>{translation('freezed')}</p>
-                          <p>{translation(showSubmit.action === 'remove_transfer' ? 'cancel_submit_transfer_notice' : 'cancel_submit_notice')}</p>
-                          {submitErrors.pending.length > 0 && <div><strong>{translation('pending_reports')}</strong><ul>{submitErrors.pending.map(r => <li key={r.id}>{[r.name, capitalize(r.day_time), r.shift_name].filter(Boolean).join(', ')}</li>)}</ul></div>}
-                          {submitErrors.overdue.length > 0 && <div><strong>{translation('overdue_reports')}</strong><ul>{submitErrors.overdue.map(r => <li key={r.id}>{[r.name, capitalize(r.day_time), r.shift_name, r.check_before].filter(Boolean).join(', ')}</li>)}</ul></div>}
-                          <div>
-                            <div className='button-w-bl' onClick={async () => {
+                          </Field>
+                        </form>
+                      )}
+                    </Modal>
+                    <Modal
+                      open={showSubmit?.briefId === b.id}
+                      onClose={async () => {
+                        if (showSubmit && await changeBrief(b, showSubmit.action, {report_id: showSubmit.reportId})) setShowSubmit(null);
+                      }}
+                      title={`${translation('submit_daily_brief')}?`}
+                      footer={
+                        showSubmit ? (
+                          <div className={modalStyles.footerEnd}>
+                            <Button variant="secondary" size="md" onClick={async () => {
                               if (await changeBrief(b, showSubmit.action, {report_id: showSubmit.reportId})) setShowSubmit(null);
-                            }}>{translation(showSubmit.action === 'remove_transfer' ? 'cancel_submit_transfer' : 'cancel_submit')}</div>
-                            <div className={submitErrors.pending.length || submitErrors.overdue.length ? 'button-d-bl d' : 'button-d-bl'} onClick={() => {if (!submitErrors.pending.length && !submitErrors.overdue.length) submitBrief(b)}}>{translation('submit_brief')}</div>
+                            }}>{translation(showSubmit.action === 'remove_transfer' ? 'cancel_submit_transfer' : 'cancel_submit')}</Button>
+                            <Button
+                              variant="primary"
+                              size="md"
+                              disabled={Boolean(submitErrors.pending.length || submitErrors.overdue.length)}
+                              onClick={() => {if (!submitErrors.pending.length && !submitErrors.overdue.length) submitBrief(b)}}
+                            >
+                              {translation('submit_brief')}
+                            </Button>
                           </div>
-                        </div>
-                      </div>
-                    )}
-                    {handoffConfirm && handoffConfirm.briefId === b.id && (
-                      <div className='confirm'>
-                        <div>
-                          <h1>{translation(handoffConfirm.reportsOnly ? 'transfer_reports' : handoffConfirm.isDirect ? 'transfer_shift' : 'handoff_daily_brief')}?</h1>
-                          <p>{translation(handoffConfirm.reportsOnly ? 'transfer_reports_only' : handoffConfirm.isDirect ? 'transfer_immediate' : 'handoff_same_day')}</p>
-                          <div>
-                            <div className='button-w-bl' onClick={() => setHandoffConfirm(null)}>{translation('cancel')}</div>
-                            <div className='button-d-bl' onClick={() => {
-                              handoffBrief(
-                                b,
-                                handoffConfirm.isDirect ? 'direct_transfer' : 'request',
-                                undefined,
-                                handoffConfirm.shiftId,
-                                undefined,
-                                handoffConfirm.fromUserId,
-                                handoffConfirm.newLeadId,
-                                handoffConfirm.reason,
-                                handoffConfirm.notes,
-                                handoffConfirm.reportsOnly
-                              );
-                              setHandoffConfirm(null);
-                            }}>{translation(handoffConfirm.isDirect ? 'confirm' : 'hand_off_this_brief')}</div>
+                        ) : null
+                      }
+                    >
+                      {showSubmit && (
+                        <div className={modalStyles.stack}>
+                          {!submitErrors.pending.length && !submitErrors.overdue.length && (
+                            <p className={modalStyles.modalBodyText}>{translation(b.reports.some(r => r.transfer_at) ? 'submit_transferred_reports' : 'submit_whole_day')}</p>
+                          )}
+                          <div className={modalStyles.warningBanner}>
+                            <div>{translation('after_submission')} <strong>{translation('read_only')}</strong></div>
+                            <div>{translation('freezed')}</div>
+                            <div>{translation(showSubmit.action === 'remove_transfer' ? 'cancel_submit_transfer_notice' : 'cancel_submit_notice')}</div>
                           </div>
+                          {submitErrors.pending.length > 0 && (
+                            <div className={modalStyles.warningBanner}>
+                              <strong>{translation('pending_reports')}</strong>
+                              <ul className={modalStyles.reportList}>{submitErrors.pending.map(r => <li key={r.id}>{[r.name, capitalize(r.day_time), r.shift_name].filter(Boolean).join(', ')}</li>)}</ul>
+                            </div>
+                          )}
+                          {submitErrors.overdue.length > 0 && (
+                            <div className={modalStyles.dangerBanner}>
+                              <strong>{translation('overdue_reports')}</strong>
+                              <ul className={modalStyles.reportList}>{submitErrors.overdue.map(r => <li key={r.id}>{[r.name, capitalize(r.day_time), r.shift_name, r.check_before].filter(Boolean).join(', ')}</li>)}</ul>
+                            </div>
+                          )}
                         </div>
-                      </div>
-                    )}
-                    {showCallout && (
-                      <div className='confirm callout'>
-                        <div>
-                          <h1>{translation('call_out_report')} "{reportToCallout?.name}"?</h1>
-                          <p>{translation('assign_another')}</p>
-                          <select className='input' style={{width: '50%', margin: '0 auto'}} id='new_holder_id'>
-                            <option value="NULL">{translation('dont_assign')}</option>
-                            {[true, false].map(local => (
-                              <optgroup key={String(local)} label={translation(local ? 'department_employees' : 'other_employees')}>
-                                {leads.filter(u => !u.archived && (u.permissions.update_brief || u.id === company?.main_admin_id)
-                                  && (u.department_id === b.department_id) === local)
-                                  .sort((a, b) => a.name.localeCompare(b.name)).map(u => (
-                                    <option value={u.id} key={u.id}>{u.name}</option>
-                                  ))}
-                              </optgroup>
-                            ))}
-                          </select>
-                          <div>
-                            <div className='button-w-bl' onClick={() => {setShowCallout(false)}}>{translation('cancel')}</div>
-                            <div className='button-d-bl' onClick={async () => {
-                              const holder_id = (document.getElementById('new_holder_id') as HTMLSelectElement).value;
+                      )}
+                    </Modal>
+                    <Modal
+                      open={Boolean(handoffConfirm && handoffConfirm.briefId === b.id)}
+                      onClose={() => setHandoffConfirm(null)}
+                      title={handoffConfirm ? `${translation(handoffConfirm.reportsOnly ? 'transfer_reports' : handoffConfirm.isDirect ? 'transfer_shift' : 'handoff_daily_brief')}?` : ''}
+                      footer={
+                        handoffConfirm ? (
+                          <div className={modalStyles.footerEnd}>
+                            <Button variant="secondary" size="md" onClick={() => setHandoffConfirm(null)}>{translation('cancel')}</Button>
+                            <Button
+                              variant="primary"
+                              size="md"
+                              onClick={() => {
+                                handoffBrief(
+                                  b,
+                                  handoffConfirm.isDirect ? 'direct_transfer' : 'request',
+                                  undefined,
+                                  handoffConfirm.shiftId,
+                                  undefined,
+                                  handoffConfirm.fromUserId,
+                                  handoffConfirm.newLeadId,
+                                  handoffConfirm.reason,
+                                  handoffConfirm.notes,
+                                  handoffConfirm.reportsOnly
+                                );
+                                setHandoffConfirm(null);
+                              }}
+                            >
+                              {translation(handoffConfirm.isDirect ? 'confirm' : 'hand_off_this_brief')}
+                            </Button>
+                          </div>
+                        ) : null
+                      }
+                    >
+                      {handoffConfirm && (
+                        <p className={modalStyles.modalBodyText}>{translation(handoffConfirm.reportsOnly ? 'transfer_reports_only' : handoffConfirm.isDirect ? 'transfer_immediate' : 'handoff_same_day')}</p>
+                      )}
+                    </Modal>
+                    <Modal
+                      open={showCallout}
+                      onClose={() => setShowCallout(false)}
+                      title={`${translation('call_out_report')} "${reportToCallout?.name ?? ''}"?`}
+                      subtitle={translation('assign_another')}
+                      footer={
+                        <div className={modalStyles.footerEnd}>
+                          <Button variant="secondary" size="md" onClick={() => setShowCallout(false)}>{translation('cancel')}</Button>
+                          <Button
+                            variant="primary"
+                            size="md"
+                            onClick={async () => {
                               if (reportToCallout && await changeBrief(b, 'reassign', {
                                 report_id: reportToCallout.id,
-                                holder_id: holder_id === 'NULL' ? null : holder_id
+                                holder_id: calloutHolderId === 'NULL' ? null : calloutHolderId
                               })) setShowCallout(false);
-                            }}>{translation('confirm')}</div>
-                          </div>
+                            }}
+                          >
+                            {translation('confirm')}
+                          </Button>
                         </div>
-                      </div>
-                    )}
-                    {invenassetStepModal && invenassetStepModal.brief.id === b.id && (
-                      <div className='confirm callout invenasset-steps-modal'>
-                        <div>
-                          <h1>{translation('invenasset_complete_task')}</h1>
-                          <p>{invenassetStepModal.report.name}</p>
-                          <p style={{ fontSize: 13, color: '#667085' }}>{translation('invenasset_complete_description')}</p>
-                          <div className='invenasset-steps-list'>
-                            {(invenassetStepModal.report.external_payload?.steps ?? []).map((step, idx) => {
-                              const sid = String(step.step_id);
-                              const hasMeter = Number(step.meter_id) > 0;
-                              return (
-                                <div className='invenasset-step-item' key={`${sid}-${idx}`}>
-                                  <label className='invenasset-step-row'>
-                                    <input type='checkbox' checked readOnly />
-                                    <span>{idx + 1}. {step.text || step.meter_name}</span>
-                                  </label>
-                                  {hasMeter && (
-                                    <div className='invenasset-step-metric'>
-                                      <span>{step.meter_name || 'Metric'}:</span>
-                                      <input
-                                        type='number'
-                                        step='any'
-                                        className='input'
-                                        placeholder='Value'
-                                        value={invenassetStepModal.values[sid] ?? ''}
-                                        onChange={(e) => {
-                                          const val = e.target.value;
-                                          setInvenassetStepModal(prev => prev ? ({
-                                            ...prev,
-                                            values: { ...prev.values, [sid]: val },
-                                          }) : null);
-                                        }}
-                                      />
-                                    </div>
-                                  )}
-                                </div>
-                              );
-                            })}
-                          </div>
-                          <div>
-                            <div className='button-w-bl' onClick={() => setInvenassetStepModal(null)}>{translation('cancel')}</div>
-                            <div
-                              className={savingReports.includes(invenassetStepModal.report.id) ? 'button-d-bl d' : 'button-d-bl'}
+                      }
+                    >
+                      <Field label={translation('assignee')}>
+                        <Select id='new_holder_id' value={calloutHolderId} onChange={(e) => setCalloutHolderId(e.target.value)}>
+                          <option value="NULL">{translation('dont_assign')}</option>
+                          {[true, false].map(local => (
+                            <optgroup key={String(local)} label={translation(local ? 'department_employees' : 'other_employees')}>
+                              {leads.filter(u => !u.archived && (u.permissions.update_brief || u.id === company?.main_admin_id)
+                                && (u.department_id === b.department_id) === local)
+                                .sort((a, b) => a.name.localeCompare(b.name)).map(u => (
+                                  <option value={u.id} key={u.id}>{u.name}</option>
+                                ))}
+                            </optgroup>
+                          ))}
+                        </Select>
+                      </Field>
+                    </Modal>
+                    <Modal
+                      open={Boolean(invenassetStepModal && invenassetStepModal.brief.id === b.id)}
+                      onClose={() => setInvenassetStepModal(null)}
+                      title={translation('invenasset_complete_task')}
+                      subtitle={invenassetStepModal?.report.name}
+                      footer={
+                        invenassetStepModal ? (
+                          <div className={modalStyles.footerEnd}>
+                            <Button variant="secondary" size="md" onClick={() => setInvenassetStepModal(null)}>{translation('cancel')}</Button>
+                            <Button
+                              variant="primary"
+                              size="md"
+                              disabled={savingReports.includes(invenassetStepModal.report.id)}
                               onClick={async () => {
                                 if (savingReports.includes(invenassetStepModal.report.id)) return;
                                 const modal = invenassetStepModal;
@@ -1305,11 +1467,51 @@ export default function DailyBrief() {
                                 });
                                 if (ok) setInvenassetStepModal(null);
                               }}
-                            >{translation('invenasset_confirm_complete')}</div>
+                            >
+                              {translation('invenasset_confirm_complete')}
+                            </Button>
+                          </div>
+                        ) : null
+                      }
+                    >
+                      {invenassetStepModal && (
+                        <div className={modalStyles.stack}>
+                          <p className={modalStyles.modalBodyText}>{translation('invenasset_complete_description')}</p>
+                          <div className={modalStyles.stepList}>
+                            {(invenassetStepModal.report.external_payload?.steps ?? []).map((step, idx) => {
+                              const sid = String(step.step_id);
+                              const hasMeter = Number(step.meter_id) > 0;
+                              return (
+                                <div className={modalStyles.stepItem} key={`${sid}-${idx}`}>
+                                  <label className={modalStyles.stepRow}>
+                                    <input type='checkbox' checked readOnly />
+                                    <span>{idx + 1}. {step.text || step.meter_name}</span>
+                                  </label>
+                                  {hasMeter && (
+                                    <div className={modalStyles.stepMetric}>
+                                      <span className={modalStyles.stepMetricLabel}>{step.meter_name || 'Metric'}:</span>
+                                      <Input
+                                        type='number'
+                                        step='any'
+                                        placeholder='Value'
+                                        value={invenassetStepModal.values[sid] ?? ''}
+                                        onChange={(e) => {
+                                          const val = e.target.value;
+                                          setInvenassetStepModal(prev => prev ? ({
+                                            ...prev,
+                                            values: { ...prev.values, [sid]: val },
+                                          }) : null);
+                                        }}
+                                      />
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            })}
                           </div>
                         </div>
-                      </div>
-                    )}
+                      )}
+                    </Modal>
 
                     
                     <div className='reports'>
@@ -1326,7 +1528,6 @@ export default function DailyBrief() {
                       <div className='progress-container'>
                         <p>My work today</p>
                         <div className='info-count'>
-                          {(() => {console.log(duties); return (<div></div>)})()}
                           <h1>Taken {b.reports.filter((r) => reportPassesFilter(r) && r.holder_id).length} · Done {b.reports.filter((r) => reportPassesFilter(r) && r.checked).length}</h1>
                           <div>· {b.reports.filter((r) => reportPassesFilter(r) && r.holder_id && !r.checked).length} in progress · {b.reports.filter((r) => reportPassesFilter(r) && !r.holder_id).length} not assigned</div>
                         </div>
@@ -1386,8 +1587,9 @@ export default function DailyBrief() {
                             updateReports={updateReports}
                             noAccessEdit={noAccessEdit}
                             addReportFinding={addReportFinding}
+                            openInvenassetStepModal={openInvenassetStepModal}
                             briefTime={briefTime}
-                            setShowCallout={setShowCallout} />
+                            setShowCallout={(open) => { setCalloutHolderId('NULL'); setShowCallout(open); }} />
                           </div>
                         </div>
                         <div className='reports-type-container pending'>
@@ -1418,9 +1620,10 @@ export default function DailyBrief() {
                             updateReports={updateReports}
                             noAccessEdit={noAccessEdit}
                             addReportFinding={addReportFinding}
+                            openInvenassetStepModal={openInvenassetStepModal}
                             briefTime={briefTime}
                             setReportToCallout={setReportToCallout}
-                            setShowCallout={setShowCallout} />
+                            setShowCallout={(open) => { setCalloutHolderId('NULL'); setShowCallout(open); }} />
                         </div>
                         <div className='reports-type-container unassigned'>
                           <label>
@@ -1448,11 +1651,12 @@ export default function DailyBrief() {
                             updateReports={updateReports}
                             noAccessEdit={noAccessEdit}
                             addReportFinding={addReportFinding}
+                            openInvenassetStepModal={openInvenassetStepModal}
                             briefTime={briefTime}
                             translation={translation}
                             setReportToCallout={setReportToCallout}
                             user={user}
-                            setShowCallout={setShowCallout} />
+                            setShowCallout={(open) => { setCalloutHolderId('NULL'); setShowCallout(open); }} />
                       </div>
                       <div className='reports-type-container done'>
                         <label>
@@ -1478,22 +1682,31 @@ export default function DailyBrief() {
                           updateReports={updateReports}
                           noAccessEdit={noAccessEdit}
                           addReportFinding={addReportFinding}
+                          openInvenassetStepModal={openInvenassetStepModal}
                           briefTime={briefTime}
                           getReportMetricLabel={getReportMetricLabel}
                           reportPassesFilter={reportPassesFilter}
                           translation={translation}
                           setReportToCallout={setReportToCallout}
                           user={user}
-                          setShowCallout={setShowCallout} />
+                          setShowCallout={(open) => { setCalloutHolderId('NULL'); setShowCallout(open); }} />
                       </div>
                     </div>
                     <div style={{ display: 'flex', gap: 10 }} className='findings-etc'>
-                      {duties.find((d) => d.user_id === user.id) && (<div className='shift-info'>
+                      {(duties.length > 0 || duties.find((d) => d.user_id === user.id) || hasCoverage || (!readOnly(b) && (b.handoffs.some(h => h.to_user_id === user.id) || !!b.closed_handoff))) && (<div className='shift-info'>
                       <div>
-                        <h1>My shift</h1>
+                        <h1>{translation('shift_info')}</h1>
                       </div>
                       <div>
                         <div style={{display: 'flex', justifyContent: 'left', gap: 10, width: '100%', flexDirection: 'column'}}>
+                        <div>
+                          <span>{translation('lead')}</span>
+                          {duties.map((d, i) => (
+                            <div key={d.user_id} style={{height: 25, lineHeight: '25px', fontSize: 13, fontWeight: 500, color: '#101828', marginBottom: i < duties.length - 1 ? 10 : 0}}>
+                              {privateName(d.name)}
+                            </div>
+                          ))}
+                        </div>
                         <div>
                           <span>{translation('duty_status')}</span>
                           {duties.map((d, i) => {
@@ -1767,228 +1980,40 @@ export default function DailyBrief() {
                               <div>{[userLabel, f.created_at && briefTime.format(new Date(f.created_at))].filter(Boolean).join(', ')}</div>
                             </div>
                           );
-                        }) : (<h3>{!showAddFinding ? translation('no_findings_yet') : ''}</h3>)}
-                          {showAddFinding && <div className='add-finding' id='add-finding'>
-                            <div>
-                              <span>{translation('choose_status')}</span>
-                              <select disabled={(!manager && noAccessEdit(b)) || readOnly(b)} id={`new_f_type_${b.id}`}>
-                                <option value='high'>{translation('high')}</option>
-                                <option value='moderate'>{translation('moderate')}</option>
-                                <option value='info'>{translation('info')}</option>
-                              </select>
-                            </div>
-                            {invenassetConnected && <div>
-                              <span>{translation('invenasset_target')}</span>
-                              <select
-                                disabled={(!manager && noAccessEdit(b)) || readOnly(b)}
-                                value={invenassetTarget}
-                                onChange={e => {
-                                  const next = e.target.value as '' | 'equipment' | 'supply';
-                                  setInvenassetTarget(next);
-                                  if (next === 'equipment' || next === 'supply') setSendFindingToTracker(true);
-                                }}
-                              >
-                                <option value="">{translation('invenasset_target_none')}</option>
-                                <option value="equipment">{translation('invenasset_target_equipment')}</option>
-                                <option value="supply">{translation('invenasset_target_supply')}</option>
-                              </select>
-                            </div>}
-                            <div>
-                              <span>{isInvenassetSupply ? translation('invenasset_supply_note') : translation('write_description')}</span>
-                              <div className="finding-description-wrapper">
-                                <textarea
-                                  ref={findingTextareaRef}
-                                  disabled={(!manager && noAccessEdit(b)) || readOnly(b)}
-                                  id={`new_f_name_${b.id}`}
-                                  placeholder={translation('anything_the_next_lead_needs_to_know')}
-                                  value={findingText}
-                                  onChange={e => {
-                                    const newText = e.target.value;
-
-                                    setFindingText(newText);
-                                    setFindingCursor(e.target.selectionStart);
-
-                                    setMentionedUsers(
-                                      leads
-                                        .filter(u => !u.archived && newText.includes(`@${u.name}`))
-                                        .map(u => u.id)
-                                    );
+                        }) : (!showAddFinding ? <h3>{translation('no_findings_yet')}</h3> : null)}
+                          {showAddFinding && (
+                            <div className={modalStyles.inlineCard} id='add-finding'>
+                              {renderFindingFormFields(b, 'inline')}
+                              <div className={modalStyles.inlineActions}>
+                                <Button
+                                  variant="secondary"
+                                  size="sm"
+                                  disabled={savingFinding}
+                                  onClick={() => {
+                                    if (savingFinding) return;
+                                    setShowAddFinding(false);
+                                    resetFindingForm();
                                   }}
-                                  onClick={e => setFindingCursor(e.currentTarget.selectionStart)}
-                                  onKeyUp={e => setFindingCursor(e.currentTarget.selectionStart)}
-                                  onSelect={e => setFindingCursor(e.currentTarget.selectionStart)}
-                                  onFocus={() => setFindingFocused(true)}
-                                  onBlur={() => setFindingFocused(false)}
-                                />
-
-                                <MentionsHelper
-                                  users={leads.filter(u => !u.archived)}
-                                  isFocused={findingFocused}
-                                  value={findingText}
-                                  cursorPosition={findingCursor}
-                                  onSelect={(selectedUser, start, end) => {
-                                    const mention = `@${selectedUser.name} `;
-
-                                    const newText =
-                                      findingText.slice(0, start) +
-                                      mention +
-                                      findingText.slice(end);
-
-                                    const newCursor = start + mention.length;
-
-                                    setFindingText(newText);
-                                    setFindingCursor(newCursor);
-
-                                    setMentionedUsers(prev =>
-                                      prev.includes(selectedUser.id)
-                                        ? prev
-                                        : [...prev, selectedUser.id]
-                                    );
-
-                                    requestAnimationFrame(() => {
-                                      findingTextareaRef.current?.focus();
-                                      findingTextareaRef.current?.setSelectionRange(
-                                        newCursor,
-                                        newCursor
-                                      );
-                                    });
-                                  }}
-                                />
-                                <div className="flex gap-1 h-[55px]">
-                                  <ImageUploader send_url_to={(url) => {setFindingPhotos(prev => [...prev, url])}}></ImageUploader>
-                                  <Gallery imgsURLs={findingPhotos} setImgsURLs={setFindingPhotos}></Gallery>
-                                </div>
-
+                                >
+                                  {translation('cancel')}
+                                </Button>
+                                <Button
+                                  variant="primary"
+                                  size="sm"
+                                  disabled={isFindingSubmitDisabled(b)}
+                                  onClick={() => submitFindingForm(b, 'inline')}
+                                >
+                                  {translation('add_finding')}
+                                </Button>
                               </div>
                             </div>
-                            {sendFindingToTracker && (
-                              <>
-                                {!isInvenassetEquipment && !isInvenassetSupply && <div>
-                                  <span>{translation('category')}</span>
-                                  <select disabled={(!manager && noAccessEdit(b)) || readOnly(b)} id={`new_f_category_${b.id}`} value={findingCategory} onChange={e => setFindingCategory(e.target.value)}>
-                                    {visibleFindingCategories.map((c: IdName) => (
-                                      <option key={c.id} value={c.name}>{c.name}</option>
-                                    ))}
-                                  </select>
-                                </div>}
-                                {isInvenassetSupply && (
-                                  <div>
-                                    {invenassetSupplyLoading && <SmallLoader />}
-                                    {invenassetSupplyError && <div>{translation('errors.' + invenassetSupplyError)}</div>}
-                                    {!invenassetSupplyLoading && invenassetSupplyOptions && !invenassetSupplyError && (
-                                      <InvenassetSupplyPicker
-                                        warehouses={invenassetSupplyOptions.warehouses || []}
-                                        products={invenassetSupplyOptions.products || []}
-                                        warehouseId={invenassetSupplyWarehouse}
-                                        onWarehouseChange={setInvenassetSupplyWarehouse}
-                                        items={invenassetSupplyItems}
-                                        onItemsChange={setInvenassetSupplyItems}
-                                        disabled={(!manager && noAccessEdit(b)) || readOnly(b)}
-                                      />
-                                    )}
-                                  </div>
-                                )}
-                                {isInvenassetEquipment && <>
-                                  {invenassetLoading && <SmallLoader />}
-                                  {invenassetError && <div>{translation('errors.' + invenassetError)}</div>}
-                                  {!invenassetLoading && invenassetOptions && !invenassetError && <>
-                                    <div style={{ flexDirection: 'row', gap: 10 }}>
-                                      <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0 }}>
-                                        <span style={{ fontSize: 12, color: '#9CA3AF', marginBottom: 5 }}>{translation('invenasset_equipment')}</span>
-                                        <select disabled={(!manager && noAccessEdit(b)) || readOnly(b)} value={invenassetEquipment} onChange={e => setInvenassetEquipment(e.target.value)}>
-                                          <option value="">{translation('invenasset_choose_equipment')}</option>
-                                          {invenassetOptions.equipments.map(e => <option key={e.id} value={e.id}>{[e.name, e.custom_id, e.warehouse].filter(Boolean).join(' · ')}</option>)}
-                                        </select>
-                                      </div>
-                                      <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0 }}>
-                                        <span style={{ fontSize: 12, color: '#9CA3AF', marginBottom: 5 }}>{translation('invenasset_issue_type')}</span>
-                                        <select disabled={(!manager && noAccessEdit(b)) || readOnly(b)} value={invenassetType} onChange={e => setInvenassetType(e.target.value)}>
-                                          {invenassetOptions.issue_types.map(t => <option key={t.id} value={t.id}>{locale === 'es' ? t.name_es : t.name}</option>)}
-                                        </select>
-                                      </div>
-                                    </div>
-                                    <div>
-                                      <span>{translation('assignee')}{invenassetOptions.assignees.find(a => String(a.id) === invenassetAssignee)?.matched ? ` · ✓ ${translation('invenasset_matched_user')}` : ''}</span>
-                                      <select disabled={(!manager && noAccessEdit(b)) || readOnly(b)} value={invenassetAssignee} onChange={e => setInvenassetAssignee(e.target.value)}>
-                                        <option value="">{translation('dont_assign')}</option>
-                                        {invenassetOptions.assignees.map(a => <option key={a.id} value={a.id}>{a.matched ? `✓ ${a.name}` : a.name}</option>)}
-                                      </select>
-                                    </div>
-                                  </>}
-                                </>}
-                                {!isInvenassetEquipment && !isInvenassetSupply && <div>
-                                  <span>{translation('assignee')}</span>
-                                  <select disabled={(!manager && noAccessEdit(b)) || readOnly(b)} id={`new_f_assignee_${b.id}`} defaultValue={user.id}>
-                                    <option value="">{translation('dont_assign')}</option>
-                                    <optgroup label={translation('department_employees')}>
-                                      {leads.filter(u => !u.archived && u.department_id === b.department_id).map(u => (
-                                        <option key={u.id} value={u.id}>{u.name}</option>
-                                      ))}
-                                    </optgroup>
-                                    <optgroup label={translation('other_employees')}>
-                                      {leads.filter(u => !u.archived && u.department_id !== b.department_id).map(u => (
-                                        <option key={u.id} value={u.id}>{u.department ? `${u.name} - ${u.department}` : u.name}</option>
-                                      ))}
-                                    </optgroup>
-                                  </select>
-                                </div>}
-                              </>
-                            )}
-                            <div>
-                              <label className='send-to-action-tracker'>
-                                <span>{translation('send_to_action_tracker')}</span>
-                                <input type="checkbox" id="send-to-action-tracker" disabled={savingFinding} checked={sendFindingToTracker} onChange={(e) => { setSendFindingToTracker(e.target.checked); if (!e.target.checked) setInvenassetTarget(''); }} />
-                              </label>
-                              <div className={savingFinding ? 'cancel d' : 'cancel'} onClick={() => {if (savingFinding) return; setShowAddFinding(false); setSendFindingToTracker(false); setInvenassetTarget(''); findingDraftId.current = null; setFindingCategory(visibleFindingCategories[0]?.name ?? ''); setInvenassetEquipment(''); setInvenassetType('11'); setInvenassetAssignee(''); setInvenassetSupplyItems([]); setInvenassetSupplyError(''); setFindingText(''); setFindingCursor(0); setMentionedUsers([]); setFindingFocused(false);}}>{translation('cancel')}</div>
-                              {(() => {
-                                const isAddFindingDisabled = savingFinding || (!manager && noAccessEdit(b)) || readOnly(b) || (isInvenassetEquipment && (invenassetLoading || !!invenassetError || !invenassetOptions || !invenassetEquipment)) || (isInvenassetSupply && (invenassetSupplyLoading || !!invenassetSupplyError || !invenassetSupplyOptions || !invenassetSupplyWarehouse || !invenassetSupplyItems.some(it => it.product_id > 0 && (Number(it.qty) || 0) > 0)));
-                                return (
-                                  <button
-                                    type="button"
-                                    className={isAddFindingDisabled ? 'button-w d' : 'button-w'}
-                                    disabled={isAddFindingDisabled}
-                                    style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
-                                    onClick={() => {
-                                      if (isAddFindingDisabled) return;
-                                      const selectedInvenassetAssignee = invenassetOptions?.assignees.find(a => String(a.id) === invenassetAssignee);
-                                      addFinding(b, {
-                                        type: (document.getElementById(`new_f_type_${b.id}`) as HTMLSelectElement)?.value || '',
-                                        description: findingText,
-                                        send_to_action_tracker: sendFindingToTracker,
-                                        category: sendFindingToTracker ? ((isInvenassetEquipment || isInvenassetSupply) ? 'Invenasset' : findingCategory) : undefined,
-                                        assigned_to_user_id: sendFindingToTracker && !isInvenassetSupply
-                                          ? (isInvenassetEquipment
-                                            ? (selectedInvenassetAssignee?.daily_brief_user_id ?? null)
-                                            : ((document.getElementById(`new_f_assignee_${b.id}`) as HTMLSelectElement)?.value || null))
-                                          : undefined,
-                                        invenasset: isInvenassetEquipment ? {
-                                          equipment: Number(invenassetEquipment), type: Number(invenassetType), assignee: invenassetAssignee,
-                                          equipment_name: invenassetOptions?.equipments.find(e => e.id === Number(invenassetEquipment))?.name,
-                                        } : (isInvenassetSupply ? {
-                                          target: 'supply',
-                                          warehouse_id: Number(invenassetSupplyWarehouse),
-                                          warehouse_name: invenassetSupplyOptions?.warehouses.find(w => String(w.id) === invenassetSupplyWarehouse)?.name || '',
-                                          items: invenassetSupplyItems
-                                            .map(it => ({ product_id: it.product_id, qty: Number(it.qty) }))
-                                            .filter(it => it.product_id > 0 && it.qty > 0),
-                                        } : undefined),
-                                        photo: findingPhotos ?? [],
-                                      });
-                                    }}
-                                  >
-                                    {savingFinding && <span className="spinner-border" role="status" style={{ width: 14, height: 14, borderWidth: 2 }} />}
-                                    {translation('add_finding')}
-                                  </button>
-                                );
-                              })()}
-                            </div>
-                          </div>}
+                          )}
                         </div>
                       </div>
                       <div className='tasks'>
                         <div>
                           <h1>{translation('tasks')}</h1>
-                          <div className={(!manager && noAccessEdit(b)) || readOnly(b) ? 'd button-w' : 'button-w'} onClick={() => {if((manager || !noAccessEdit(b)) && !readOnly(b)) setShowAddTask(true)}}>+ {translation('add_task')}</div>
+                          <div className={(!manager && noAccessEdit(b)) || readOnly(b) ? 'd button-w' : 'button-w'} onClick={() => {if((manager || !noAccessEdit(b)) && !readOnly(b)) { setTaskToEdit(null); setShowAddTask(b.id); }}}>+ {translation('add_task')}</div>
                         </div>
                         <div>
                           {b.tasks && b.tasks?.length > 0 ? b.tasks.map(t => (
@@ -2007,85 +2032,115 @@ export default function DailyBrief() {
                                 });
                               }}></div>
                               <div key={`${t.id}-task-text`}>{t.text}</div>
-                              <div key={`${t.id}-task-type`}>{t.task_type}</div>
-                            </label>)) : (<h3>{!showAddTask ? translation('no_tasks_yet') : ""}</h3>)
+                              <div key={`${t.id}-task-type`} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                                <span>
+                                  {t.task_type}
+                                  {t.author_name ? <> · {translation.rich('task_created_by', { name: t.author_name, privateName })}</> : null}
+                                </span>
+                                {!readOnly(b) && (manager || (!noAccessEdit(b) && t.user_id === user.id)) && (
+                                  <span className={modalStyles.taskActions} onClick={(e) => { e.preventDefault(); e.stopPropagation(); }}>
+                                    <button
+                                      type="button"
+                                      className={modalStyles.taskIconBtn}
+                                      title={translation('edit_task')}
+                                      aria-label={translation('edit_task')}
+                                      onClick={(e) => {
+                                        e.preventDefault();
+                                        e.stopPropagation();
+                                        setTaskToEdit(t);
+                                        setShowAddTask(b.id);
+                                      }}
+                                    >
+                                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                        <path d="M12 20h9" />
+                                        <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+                                      </svg>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className={`${modalStyles.taskIconBtn} ${modalStyles.taskIconBtnDanger}`}
+                                      title={translation('delete_task')}
+                                      aria-label={translation('delete_task')}
+                                      onClick={(e) => {
+                                        e.preventDefault();
+                                        e.stopPropagation();
+                                        setTaskToDelete({ brief: b, task: t });
+                                      }}
+                                    >
+                                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                        <polyline points="3 6 5 6 21 6" />
+                                        <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+                                        <path d="M10 11v6" />
+                                        <path d="M14 11v6" />
+                                        <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
+                                      </svg>
+                                    </button>
+                                  </span>
+                                )}
+                              </div>
+                            </label>)) : (showAddTask !== b.id ? <h3>{translation('no_tasks_yet')}</h3> : null)
                           }
                         </div>
-                        {showAddTask && (<div className='add-task'>
-                            <div>
-                              <span>{translation('task_name')}</span>
-                              <textarea disabled={(!manager && noAccessEdit(b)) || readOnly(b)} id={`new_t_name_${b.id}`} placeholder={translation('task_description')} className='input' />
-                            </div>
-                            <div>
-                              <span>{translation('action')}</span>
-                              <select disabled={(!manager && noAccessEdit(b)) || readOnly(b)} id={`new_t_type_${b.id}`}>
+                        {showAddTask === b.id && (
+                          <div className={modalStyles.inlineCard} key={taskToEdit ? `edit-${taskToEdit.id}` : `new-${b.id}`}>
+                            <Field label={translation('task_name')}>
+                              <Textarea
+                                disabled={(!manager && noAccessEdit(b)) || readOnly(b)}
+                                id={`new_t_name_${b.id}`}
+                                defaultValue={taskToEdit?.text ?? ''}
+                                placeholder={translation('task_description')}
+                              />
+                            </Field>
+                            <Field label={translation('action')}>
+                              <Select
+                                disabled={(!manager && noAccessEdit(b)) || readOnly(b)}
+                                id={`new_t_type_${b.id}`}
+                                defaultValue={taskToEdit?.task_type ?? 'Report follow-up'}
+                              >
                                 <option value='Report follow-up'>{translation('report_follow_up')}</option>
                                 <option value='Site visit'>{translation('site_visit')}</option>
                                 <option value='Shop / vehicle'>{translation('shop_vehicle')}</option>
                                 <option value='Admin'>{translation('admin')}</option>
                                 <option value='Other'>{translation('other')}</option>
-                              </select>
-                            </div>
-                            <div className='flex btns'>
-                              <div className='cancel' onClick={() => {setShowAddTask(false)}}>Cancel</div>
-                              <input disabled={(!manager && noAccessEdit(b)) || readOnly(b)} type="button" value="Add task" className='button-w' onClick={() => {
-                                const custom_id = safeUUID();
-                                addTask(b, {
-                                  id: custom_id,
-                                  custom_id: custom_id,
-                                  task_type: (document.getElementById(`new_t_type_${b.id}`) as HTMLTextAreaElement)?.value || '',
-                                  text: (document.getElementById(`new_t_name_${b.id}`) as HTMLTextAreaElement)?.value || '',
-                                });
-                              }}/>
-                            </div>
-
-                          </div>
-                        )}
-                        {showAddShift && (
-                          <div className="confirm add-shift">
-                            <div>
-                              <h1>{translation('addTitle')}</h1>
-
-                              <div>
-                                <div>
-                                  <span>{translation('from')}</span>
-                                  <input
-                                    type="time"
-                                    className="input"
-                                    value={shiftFrom}
-                                    onChange={(e) => setShiftFrom(e.target.value)}
-                                    required
-                                  />
-                                </div>
-
-                                <div>
-                                  <span>{translation('to')}</span>
-                                  <input
-                                    type="time"
-                                    className="input"
-                                    value={shiftTo}
-                                    onChange={(e) => setShiftTo(e.target.value)}
-                                    required
-                                  />
-                                </div>
-                              </div>
-                              <div>
-                                <div
-                                  className="button-w-bl"
-                                  onClick={() => setShowAddShift(false)}
-                                >
-                                  {translation('cancel')}
-                                </div>
-
-                                <div
-                                  className="button-d-bl"
-                                  onClick={() => {
-                                    addShift();
-                                  }}
-                                >
-                                  {translation('confirm')}
-                                </div>
-                              </div>
+                              </Select>
+                            </Field>
+                            <div className={modalStyles.inlineActions}>
+                              <Button
+                                variant="secondary"
+                                size="sm"
+                                onClick={() => {
+                                  setShowAddTask(null);
+                                  setTaskToEdit(null);
+                                }}
+                              >
+                                {translation('cancel')}
+                              </Button>
+                              <Button
+                                variant="primary"
+                                size="sm"
+                                disabled={(!manager && noAccessEdit(b)) || readOnly(b)}
+                                onClick={async () => {
+                                  const text = (document.getElementById(`new_t_name_${b.id}`) as HTMLTextAreaElement)?.value || '';
+                                  const taskType = (document.getElementById(`new_t_type_${b.id}`) as HTMLSelectElement)?.value || '';
+                                  if (taskToEdit) {
+                                    const ok = await changeTask(b, { ...taskToEdit, text, task_type: taskType });
+                                    if (ok) {
+                                      setShowAddTask(null);
+                                      setTaskToEdit(null);
+                                    }
+                                    return;
+                                  }
+                                  const custom_id = safeUUID();
+                                  addTask(b, {
+                                    id: custom_id,
+                                    custom_id: custom_id,
+                                    task_type: taskType,
+                                    text,
+                                  });
+                                }}
+                              >
+                                {translation(taskToEdit ? 'save_task' : 'add_task')}
+                              </Button>
                             </div>
                           </div>
                         )}

@@ -1,10 +1,8 @@
 "use client";
 
 import {
-  InputHTMLAttributes,
+  ComponentPropsWithRef,
   ReactNode,
-  SelectHTMLAttributes,
-  TextareaHTMLAttributes,
 } from "react";
 import styles from "./Input.module.css";
 
@@ -31,7 +29,7 @@ export function Field({
 export function Input({
   className = "",
   ...props
-}: InputHTMLAttributes<HTMLInputElement>) {
+}: ComponentPropsWithRef<"input">) {
   return <input className={`${styles.control} ${className}`} {...props} />;
 }
 
@@ -39,7 +37,7 @@ export function Select({
   className = "",
   children,
   ...props
-}: SelectHTMLAttributes<HTMLSelectElement>) {
+}: ComponentPropsWithRef<"select">) {
   return (
     <select className={`${styles.control} ${styles.select} ${className}`} {...props}>
       {children}
@@ -50,7 +48,7 @@ export function Select({
 export function Textarea({
   className = "",
   ...props
-}: TextareaHTMLAttributes<HTMLTextAreaElement>) {
+}: ComponentPropsWithRef<"textarea">) {
   return (
     <textarea
       className={`${styles.control} ${styles.textarea} ${className}`}
