@@ -586,7 +586,7 @@ export default function StarterReportsWizard({
         )}
 
         {loadingTemplates ? (
-          <Loader />
+          <Loader block />
         ) : setupStep === "departments" ? (
           <>
             <div className={styles.deptGrid}>

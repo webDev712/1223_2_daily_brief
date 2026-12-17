@@ -962,7 +962,7 @@ return (
         </div>
       )}
 
-      {loading ? (<Loader></Loader>) : showSetupView ? (
+      {loading ? (<div className="route-loading" style={{ padding: 0 }}><Loader block small /><Loader block /><Loader block /></div>) : showSetupView ? (
         <StarterReportsWizard
           departments={departments}
           shifts={shifts}
