@@ -151,6 +151,8 @@ body > .sidebar + div > div:last-child{
   width: max-content;
   background-color: white;
   height: max-content;
+  text-wrap-mode: nowrap;
+  width: max-content;
 }
 
 .button-w:hover {
@@ -413,16 +415,16 @@ div .progress-bar{
 }
 
 .red-background::after{
-    content: attr(data-deadline-label);
-    opacity: .9;
-    font-style: italic;
-    font-weight: 600;
-    display: block;
-    position: absolute;
-    bottom: 10px;
-    right: 10px;
-  color: #F04438;
-
+  content: attr(data-deadline-label);
+  opacity: .9;
+  color: #f04438;
+  font-style: italic;
+  font-weight: 600;
+  display: block;
+  position: absolute;
+  bottom: 10px;
+  left: 25px;
+  font-size: 12px;
 }
 
 .orange-background{
