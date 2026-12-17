@@ -1,0 +1,657 @@
+{
+  "departments": [
+    {
+      "key": "front-of-house",
+      "name": "Front of House",
+      "description": "Customer-facing counter, order intake, payments, and lobby readiness.",
+      "reports": [
+        {
+          "key": "foh-rush-undetected",
+          "name": "Rush & undetailing orders due today",
+          "source": "SMRT",
+          "metric": "Count",
+          "metric_range_from": 0,
+          "metric_range_to": 100,
+          "schedules": [{ "once_per": "day", "weekday_mask": null, "month_day": null, "day_time": "opening", "check_before": "9 AM" }]
+        },
+        {
+          "key": "foh-customer-messages",
+          "name": "Customer messages, voicemails & chats answered",
+          "source": "SMRT",
+          "metric": "Yes/No",
+          "metric_range_from": 0,
+          "metric_range_to": 100,
+          "schedules": [{ "once_per": "day", "weekday_mask": null, "month_day": null, "day_time": "ongoing", "check_before": null }]
+        },
+        {
+          "key": "foh-ticket-errors",
+          "name": "Ticket errors from previous day",
+          "source": "SMRT",
+          "metric": "Count",
+          "metric_range_from": 0,
+          "metric_range_to": 100,
+          "schedules": [{ "once_per": "day", "weekday_mask": null, "month_day": null, "day_time": "opening", "check_before": "10 AM" }]
+        },
+        {
+          "key": "foh-kiosk-lockers",
+          "name": "Kiosk & locker tickets inventory",
+          "source": "SMRT",
+          "metric": "Count",
+          "metric_range_from": 0,
+          "metric_range_to": 100,
+          "schedules": [{ "once_per": "day", "weekday_mask": null, "month_day": null, "day_time": "opening", "check_before": "9 AM" }]
+        },
+        {
+          "key": "foh-punp",
+          "name": "Picked up, not paid (PUNP)",
+          "source": "SMRT",
+          "metric": "Count",
+          "metric_range_from": 0,
+          "metric_range_to": 100,
+          "schedules": [{ "once_per": "week", "weekday_mask": 2, "month_day": null, "day_time": "opening", "check_before": "11 AM" }]
+        },
+        {
+          "key": "foh-will-calls",
+          "name": "Ready, not picked up > 14 days (will-calls)",
+          "source": "SMRT",
+          "metric": "Count",
+          "metric_range_from": 0,
+          "metric_range_to": 100,
+          "schedules": [{ "once_per": "week", "weekday_mask": 8, "month_day": null, "day_time": "opening", "check_before": null }]
+        },
+        {
+          "key": "foh-new-customer-cards",
+          "name": "New customer profiles checked for preferences",
+          "source": "SMRT",
+          "metric": "Count",
+          "metric_range_from": 0,
+          "metric_range_to": 100,
+          "schedules": [{ "once_per": "day", "weekday_mask": null, "month_day": null, "day_time": "midday", "check_before": null }]
+        },
+        {
+          "key": "foh-lobby-clean",
+          "name": "Lobby clean, stocked & no hazards",
+          "source": "Daily Brief",
+          "metric": "Yes/No",
+          "metric_range_from": 0,
+          "metric_range_to": 100,
+          "schedules": [{ "once_per": "day", "weekday_mask": null, "month_day": null, "day_time": "opening", "check_before": "8 AM" }]
+        },
+        {
+          "key": "foh-redos-claims",
+          "name": "Redos & claims logged with photo",
+          "source": "SMRT",
+          "metric": "Count",
+          "metric_range_from": 0,
+          "metric_range_to": 100,
+          "schedules": [{ "once_per": "day", "weekday_mask": null, "month_day": null, "day_time": "closing", "check_before": null }]
+        }
+      ]
+    },
+    {
+      "key": "mark-in",
+      "name": "Mark-In",
+      "description": "Receiving, tagging, detailing, and stain/damage documentation.",
+      "reports": [
+        {
+          "key": "mi-ppoh",
+          "name": "Pieces per operator hour (PPOH) by mark-in station",
+          "source": "SMRT",
+          "metric": "Count",
+          "metric_range_from": 0,
+          "metric_range_to": 100,
+          "schedules": [{ "once_per": "day", "weekday_mask": null, "month_day": null, "day_time": "closing", "check_before": null }]
+        },
+        {
+          "key": "mi-error-report",
+          "name": "Mark-in error report (wrong detail, missing tags)",
+          "source": "SMRT",
+          "metric": "Count",
+          "metric_range_from": 0,
+          "metric_range_to": 100,
+          "schedules": [{ "once_per": "day", "weekday_mask": null, "month_day": null, "day_time": "ongoing", "check_before": null }]
+        },
+        {
+          "key": "mi-orphan-bags",
+          "name": "No-name / orphan bags investigated",
+          "source": "SMRT",
+          "metric": "Count",
+          "metric_range_from": 0,
+          "metric_range_to": 100,
+          "schedules": [{ "once_per": "day", "weekday_mask": null, "month_day": null, "day_time": "ongoing", "check_before": null }]
+        },
+        {
+          "key": "mi-couture-orders",
+          "name": "Couture & specialty orders checked in",
+          "source": "SMRT",
+          "metric": "Count",
+          "metric_range_from": 0,
+          "metric_range_to": 100,
+          "schedules": [{ "once_per": "day", "weekday_mask": null, "month_day": null, "day_time": "closing", "check_before": null }]
+        },
+        {
+          "key": "mi-special-accounts",
+          "name": "Special-account orders flagged",
+          "source": "SMRT",
+          "metric": "Count",
+          "metric_range_from": 0,
+          "metric_range_to": 100,
+          "schedules": [{ "once_per": "day", "weekday_mask": null, "month_day": null, "day_time": "ongoing", "check_before": null }]
+        },
+        {
+          "key": "mi-redos-marked",
+          "name": "Redo orders marked in correctly",
+          "source": "SMRT",
+          "metric": "Yes/No",
+          "metric_range_from": 0,
+          "metric_range_to": 100,
+          "schedules": [{ "once_per": "day", "weekday_mask": null, "month_day": null, "day_time": "ongoing", "check_before": null }]
+        },
+        {
+          "key": "mi-job-codes",
+          "name": "Staff clocked to correct job cost code",
+          "source": "Paycom",
+          "metric": "Yes/No",
+          "metric_range_from": 0,
+          "metric_range_to": 100,
+          "schedules": [{ "once_per": "day", "weekday_mask": null, "month_day": null, "day_time": "opening", "check_before": "10 AM" }]
+        },
+        {
+          "key": "mi-stations-clean",
+          "name": "Stations cleaned & equipment off at close",
+          "source": "Daily Brief",
+          "metric": "Yes/No",
+          "metric_range_from": 0,
+          "metric_range_to": 100,
+          "schedules": [{ "once_per": "day", "weekday_mask": null, "month_day": null, "day_time": "closing", "check_before": null }]
+        }
+      ]
+    },
+    {
+      "key": "production",
+      "name": "Production",
+      "description": "Cleaning, spotting, pressing, finishing, and machine checks.",
+      "reports": [
+        {
+          "key": "prod-throughput",
+          "name": "Pieces cleaned vs. pieces marked in",
+          "source": "SMRT",
+          "metric": "Count",
+          "metric_range_from": 0,
+          "metric_range_to": 100,
+          "schedules": [{ "once_per": "day", "weekday_mask": null, "month_day": null, "day_time": "closing", "check_before": null }]
+        },
+        {
+          "key": "prod-reclean-spotting",
+          "name": "Items sent back to spotting after inspection",
+          "source": "SMRT",
+          "metric": "Count",
+          "metric_range_from": 0,
+          "metric_range_to": 100,
+          "schedules": [{ "once_per": "day", "weekday_mask": null, "month_day": null, "day_time": "closing", "check_before": null }]
+        },
+        {
+          "key": "prod-redo-rate",
+          "name": "Redo rate (% of cleaned pieces)",
+          "source": "SMRT",
+          "metric": "Metric",
+          "metric_range_from": 0,
+          "metric_range_to": 100,
+          "schedules": [{ "once_per": "week", "weekday_mask": 32, "month_day": null, "day_time": "closing", "check_before": null }]
+        },
+        {
+          "key": "prod-dc-machine-checks",
+          "name": "Dry-clean machine checks (clarity, button trap, pressure)",
+          "source": "Invenasset",
+          "metric": "Yes/No",
+          "metric_range_from": 0,
+          "metric_range_to": 100,
+          "schedules": [{ "once_per": "day", "weekday_mask": null, "month_day": null, "day_time": "opening", "check_before": "8 AM" }]
+        },
+        {
+          "key": "prod-press-ppoh",
+          "name": "PPOH by press station",
+          "source": "SMRT",
+          "metric": "Count",
+          "metric_range_from": 0,
+          "metric_range_to": 100,
+          "schedules": [{ "once_per": "day", "weekday_mask": null, "month_day": null, "day_time": "closing", "check_before": null }]
+        },
+        {
+          "key": "prod-rush-on-time",
+          "name": "Date-specific & rush orders finished on time",
+          "source": "SMRT",
+          "metric": "Count",
+          "metric_range_from": 0,
+          "metric_range_to": 100,
+          "schedules": [{ "once_per": "day", "weekday_mask": null, "month_day": null, "day_time": "midday", "check_before": "12 PM" }]
+        },
+        {
+          "key": "prod-boiler-pads",
+          "name": "Steam, boiler & press pads checked",
+          "source": "Daily Brief",
+          "metric": "Yes/No",
+          "metric_range_from": 0,
+          "metric_range_to": 100,
+          "schedules": [{ "once_per": "day", "weekday_mask": null, "month_day": null, "day_time": "opening", "check_before": "8 AM" }]
+        },
+        {
+          "key": "prod-solvent-usage",
+          "name": "Solvent added & still/filter maintenance",
+          "source": "Invenasset",
+          "metric": "Count",
+          "metric_range_from": 0,
+          "metric_range_to": 100,
+          "schedules": [{ "once_per": "week", "weekday_mask": 2, "month_day": null, "day_time": "opening", "check_before": null }]
+        },
+        {
+          "key": "prod-supply-order",
+          "name": "Production supply stock checked (hangers, poly, chemicals)",
+          "source": "Invenasset",
+          "metric": "Yes/No",
+          "metric_range_from": 0,
+          "metric_range_to": 100,
+          "schedules": [{ "once_per": "week", "weekday_mask": 16, "month_day": null, "day_time": "opening", "check_before": null }]
+        }
+      ]
+    },
+    {
+      "key": "production-lead",
+      "name": "Production Lead",
+      "description": "Plant pacing, labor efficiency, safety compliance, and cross-station oversight.",
+      "reports": [
+        {
+          "key": "pl-hourly-pace",
+          "name": "Plant piece pace vs. daily plan",
+          "source": "SMRT",
+          "metric": "Metric",
+          "metric_range_from": 0,
+          "metric_range_to": 100,
+          "schedules": [
+            { "once_per": "day", "weekday_mask": null, "month_day": null, "day_time": "midday", "check_before": "12 PM" },
+            { "once_per": "day", "weekday_mask": null, "month_day": null, "day_time": "closing", "check_before": null }
+          ]
+        },
+        {
+          "key": "pl-time-cards",
+          "name": "Production time cards & job codes reviewed",
+          "source": "Paycom",
+          "metric": "Yes/No",
+          "metric_range_from": 0,
+          "metric_range_to": 100,
+          "schedules": [{ "once_per": "day", "weekday_mask": null, "month_day": null, "day_time": "opening", "check_before": "10 AM" }]
+        },
+        {
+          "key": "pl-overdue-orders",
+          "name": "Orders at risk of missing promise date",
+          "source": "SMRT",
+          "metric": "Count",
+          "metric_range_from": 0,
+          "metric_range_to": 100,
+          "schedules": [{ "once_per": "day", "weekday_mask": null, "month_day": null, "day_time": "opening", "check_before": "9 AM" }]
+        },
+        {
+          "key": "pl-equipment-pm",
+          "name": "Equipment preventive maintenance due",
+          "source": "Invenasset",
+          "metric": "Count",
+          "metric_range_from": 0,
+          "metric_range_to": 100,
+          "schedules": [{ "once_per": "week", "weekday_mask": 2, "month_day": null, "day_time": "opening", "check_before": null }]
+        },
+        {
+          "key": "pl-ppe-safety",
+          "name": "PPE, eyewash, spill kit & safety walk",
+          "source": "Daily Brief",
+          "metric": "Yes/No",
+          "metric_range_from": 0,
+          "metric_range_to": 100,
+          "schedules": [{ "once_per": "week", "weekday_mask": 2, "month_day": null, "day_time": "opening", "check_before": null }]
+        },
+        {
+          "key": "pl-tardies-callouts",
+          "name": "Attendance, tardies & call-outs summary",
+          "source": "Paycom",
+          "metric": "Free-text",
+          "metric_range_from": 0,
+          "metric_range_to": 100,
+          "schedules": [{ "once_per": "day", "weekday_mask": null, "month_day": null, "day_time": "opening", "check_before": "9 AM" }]
+        },
+        {
+          "key": "pl-open-findings",
+          "name": "Open plant findings & issues older than 3 days",
+          "source": "Daily Brief",
+          "metric": "Count",
+          "metric_range_from": 0,
+          "metric_range_to": 100,
+          "schedules": [{ "once_per": "day", "weekday_mask": null, "month_day": null, "day_time": "opening", "check_before": null }]
+        },
+        {
+          "key": "pl-schedule-posted",
+          "name": "Next week production schedule posted",
+          "source": "Paycom",
+          "metric": "Yes/No",
+          "metric_range_from": 0,
+          "metric_range_to": 100,
+          "schedules": [{ "once_per": "week", "weekday_mask": 16, "month_day": null, "day_time": "closing", "check_before": null }]
+        }
+      ]
+    },
+    {
+      "key": "iab",
+      "name": "Inspection, Assembly, Bagging (IAB)",
+      "description": "Quality inspection, conveyor assembly, bagging, and lot control.",
+      "reports": [
+        {
+          "key": "iab-due-today",
+          "name": "Orders due today not yet assembled",
+          "source": "SMRT",
+          "metric": "Count",
+          "metric_range_from": 0,
+          "metric_range_to": 100,
+          "schedules": [{ "once_per": "day", "weekday_mask": null, "month_day": null, "day_time": "opening", "check_before": "9 AM" }]
+        },
+        {
+          "key": "iab-carryover-todo",
+          "name": "Pieces to-do carried over from yesterday",
+          "source": "SMRT",
+          "metric": "Count",
+          "metric_range_from": 0,
+          "metric_range_to": 100,
+          "schedules": [{ "once_per": "day", "weekday_mask": null, "month_day": null, "day_time": "opening", "check_before": null }]
+        },
+        {
+          "key": "iab-store-not-racked",
+          "name": "Store orders not racked",
+          "source": "SMRT",
+          "metric": "Count",
+          "metric_range_from": 0,
+          "metric_range_to": 100,
+          "schedules": [{ "once_per": "day", "weekday_mask": null, "month_day": null, "day_time": "midday", "check_before": null }]
+        },
+        {
+          "key": "iab-route-racked-pct",
+          "name": "Route orders racked & bagged (%)",
+          "source": "SMRT",
+          "metric": "Metric",
+          "metric_range_from": 0,
+          "metric_range_to": 100,
+          "schedules": [{ "once_per": "day", "weekday_mask": null, "month_day": null, "day_time": "midday", "check_before": null }]
+        },
+        {
+          "key": "iab-tag-mismatch",
+          "name": "Orders missing invoice or tag mismatch",
+          "source": "SMRT",
+          "metric": "Count",
+          "metric_range_from": 0,
+          "metric_range_to": 100,
+          "schedules": [{ "once_per": "day", "weekday_mask": null, "month_day": null, "day_time": "ongoing", "check_before": null }]
+        },
+        {
+          "key": "iab-conveyor-aging",
+          "name": "Conveyor / lot aging — orders over 7 days",
+          "source": "SMRT",
+          "metric": "Count",
+          "metric_range_from": 0,
+          "metric_range_to": 100,
+          "schedules": [{ "once_per": "day", "weekday_mask": null, "month_day": null, "day_time": "closing", "check_before": null }]
+        },
+        {
+          "key": "iab-time-clocks",
+          "name": "Assembly time clocks reviewed",
+          "source": "Paycom",
+          "metric": "Yes/No",
+          "metric_range_from": 0,
+          "metric_range_to": 100,
+          "schedules": [{ "once_per": "day", "weekday_mask": null, "month_day": null, "day_time": "midday", "check_before": null }]
+        },
+        {
+          "key": "iab-eod-lot",
+          "name": "End-of-day lot management complete",
+          "source": "SMRT",
+          "metric": "Yes/No",
+          "metric_range_from": 0,
+          "metric_range_to": 100,
+          "schedules": [{ "once_per": "day", "weekday_mask": null, "month_day": null, "day_time": "closing", "check_before": null }]
+        }
+      ]
+    },
+    {
+      "key": "route-prep",
+      "name": "Route Prep",
+      "description": "Staging, scanning, manifest verification, and pre-dispatch checks.",
+      "reports": [
+        {
+          "key": "rp-manifests-ready",
+          "name": "Next-day route manifests pulled & verified",
+          "source": "SMRT",
+          "metric": "Yes/No",
+          "metric_range_from": 0,
+          "metric_range_to": 100,
+          "schedules": [{ "once_per": "day", "weekday_mask": null, "month_day": null, "day_time": "closing", "check_before": null }]
+        },
+        {
+          "key": "rp-orders-staged",
+          "name": "Route orders staged by stop sequence",
+          "source": "SMRT",
+          "metric": "Metric",
+          "metric_range_from": 0,
+          "metric_range_to": 100,
+          "schedules": [{ "once_per": "day", "weekday_mask": null, "month_day": null, "day_time": "opening", "check_before": "7 AM" }]
+        },
+        {
+          "key": "rp-unpaid-route",
+          "name": "Route orders due today, not paid",
+          "source": "SMRT",
+          "metric": "Count",
+          "metric_range_from": 0,
+          "metric_range_to": 100,
+          "schedules": [{ "once_per": "day", "weekday_mask": null, "month_day": null, "day_time": "opening", "check_before": "8 AM" }]
+        },
+        {
+          "key": "rp-missing-items",
+          "name": "Missing or split route orders resolved",
+          "source": "SMRT",
+          "metric": "Count",
+          "metric_range_from": 0,
+          "metric_range_to": 100,
+          "schedules": [{ "once_per": "day", "weekday_mask": null, "month_day": null, "day_time": "opening", "check_before": "8 AM" }]
+        },
+        {
+          "key": "rp-new-signups",
+          "name": "New route signups awaiting first pickup",
+          "source": "SMRT",
+          "metric": "Count",
+          "metric_range_from": 0,
+          "metric_range_to": 100,
+          "schedules": [{ "once_per": "day", "weekday_mask": null, "month_day": null, "day_time": "opening", "check_before": null }]
+        },
+        {
+          "key": "rp-bags-supplies",
+          "name": "Driver bags, door hangers & supplies stocked",
+          "source": "Daily Brief",
+          "metric": "Yes/No",
+          "metric_range_from": 0,
+          "metric_range_to": 100,
+          "schedules": [{ "once_per": "day", "weekday_mask": null, "month_day": null, "day_time": "closing", "check_before": null }]
+        },
+        {
+          "key": "rp-special-instructions",
+          "name": "Gate codes & delivery notes updated",
+          "source": "SMRT",
+          "metric": "Yes/No",
+          "metric_range_from": 0,
+          "metric_range_to": 100,
+          "schedules": [{ "once_per": "day", "weekday_mask": null, "month_day": null, "day_time": "ongoing", "check_before": null }]
+        },
+        {
+          "key": "rp-hotel-accounts",
+          "name": "Commercial / hotel account orders reconciled",
+          "source": "Google Sheets",
+          "metric": "Count",
+          "metric_range_from": 0,
+          "metric_range_to": 100,
+          "schedules": [{ "once_per": "day", "weekday_mask": null, "month_day": null, "day_time": "midday", "check_before": null }]
+        }
+      ]
+    },
+    {
+      "key": "routes",
+      "name": "Routes",
+      "description": "Pickup & delivery execution, vehicle inspections, and route efficiency.",
+      "reports": [
+        {
+          "key": "rt-missed-stops",
+          "name": "Previous-day missed stops",
+          "source": "SMRT",
+          "metric": "Count",
+          "metric_range_from": 0,
+          "metric_range_to": 100,
+          "schedules": [{ "once_per": "day", "weekday_mask": null, "month_day": null, "day_time": "opening", "check_before": "8 AM" }]
+        },
+        {
+          "key": "rt-repeat-missed",
+          "name": "Repeated missed stops (same customer, 2+ this week)",
+          "source": "SMRT",
+          "metric": "Count",
+          "metric_range_from": 0,
+          "metric_range_to": 100,
+          "schedules": [{ "once_per": "week", "weekday_mask": 32, "month_day": null, "day_time": "opening", "check_before": null }]
+        },
+        {
+          "key": "rt-not-scanned",
+          "name": "Orders not scanned by driver (%)",
+          "source": "SMRT",
+          "metric": "Metric",
+          "metric_range_from": 0,
+          "metric_range_to": 100,
+          "schedules": [{ "once_per": "week", "weekday_mask": 20, "month_day": null, "day_time": "ongoing", "check_before": null }]
+        },
+        {
+          "key": "rt-driver-callouts",
+          "name": "Driver call-outs & late arrivals",
+          "source": "Paycom",
+          "metric": "Free-text",
+          "metric_range_from": 0,
+          "metric_range_to": 100,
+          "schedules": [{ "once_per": "day", "weekday_mask": null, "month_day": null, "day_time": "opening", "check_before": "8 AM" }]
+        },
+        {
+          "key": "rt-vehicle-inspections",
+          "name": "Vehicle inspections completed (previous day)",
+          "source": "Fleetio",
+          "metric": "Count",
+          "metric_range_from": 0,
+          "metric_range_to": 100,
+          "schedules": [{ "once_per": "day", "weekday_mask": null, "month_day": null, "day_time": "opening", "check_before": "9 AM" }]
+        },
+        {
+          "key": "rt-fuel-service",
+          "name": "Fuel history & vehicle service reminders",
+          "source": "Fleetio",
+          "metric": "Count",
+          "metric_range_from": 0,
+          "metric_range_to": 100,
+          "schedules": [{ "once_per": "week", "weekday_mask": 2, "month_day": null, "day_time": "opening", "check_before": null }]
+        },
+        {
+          "key": "rt-sprh",
+          "name": "Stops per paid route hour (SPRH) by route",
+          "source": "SMRT",
+          "metric": "Count",
+          "metric_range_from": 0,
+          "metric_range_to": 100,
+          "schedules": [{ "once_per": "week", "weekday_mask": 32, "month_day": null, "day_time": "closing", "check_before": null }]
+        },
+        {
+          "key": "rt-mop-up",
+          "name": "Time-frame & mop-up messages checked",
+          "source": "SMRT",
+          "metric": "Yes/No",
+          "metric_range_from": 0,
+          "metric_range_to": 100,
+          "schedules": [{ "once_per": "day", "weekday_mask": null, "month_day": null, "day_time": "ongoing", "check_before": null }]
+        }
+      ]
+    },
+    {
+      "key": "alterations",
+      "name": "Alterations",
+      "description": "Tailoring, fittings, store transfers, and specialty garment lead times.",
+      "reports": [
+        {
+          "key": "alt-due-today-tomorrow",
+          "name": "Alterations due today & tomorrow",
+          "source": "SMRT",
+          "metric": "Count",
+          "metric_range_from": 0,
+          "metric_range_to": 100,
+          "schedules": [{ "once_per": "day", "weekday_mask": null, "month_day": null, "day_time": "opening", "check_before": "9 AM" }]
+        },
+        {
+          "key": "alt-fittings-today",
+          "name": "Fittings scheduled today",
+          "source": "SMRT",
+          "metric": "Count",
+          "metric_range_from": 0,
+          "metric_range_to": 100,
+          "schedules": [{ "once_per": "day", "weekday_mask": null, "month_day": null, "day_time": "opening", "check_before": "9 AM" }]
+        },
+        {
+          "key": "alt-aging-7d",
+          "name": "Pieces in house over 7 days",
+          "source": "SMRT",
+          "metric": "Count",
+          "metric_range_from": 0,
+          "metric_range_to": 100,
+          "schedules": [{ "once_per": "week", "weekday_mask": 2, "month_day": null, "day_time": "opening", "check_before": null }]
+        },
+        {
+          "key": "alt-transfers",
+          "name": "Pieces transferred between locations",
+          "source": "Daily Brief",
+          "metric": "Count",
+          "metric_range_from": 0,
+          "metric_range_to": 100,
+          "schedules": [{ "once_per": "day", "weekday_mask": null, "month_day": null, "day_time": "opening", "check_before": null }]
+        },
+        {
+          "key": "alt-wedding-formal",
+          "name": "Wedding & formal rail checked and routed",
+          "source": "Daily Brief",
+          "metric": "Yes/No",
+          "metric_range_from": 0,
+          "metric_range_to": 100,
+          "schedules": [{ "once_per": "day", "weekday_mask": null, "month_day": null, "day_time": "ongoing", "check_before": null }]
+        },
+        {
+          "key": "alt-fit-complaints",
+          "name": "Redo / fit complaints",
+          "source": "SMRT",
+          "metric": "Count",
+          "metric_range_from": 0,
+          "metric_range_to": 100,
+          "schedules": [{ "once_per": "week", "weekday_mask": 32, "month_day": null, "day_time": "closing", "check_before": null }]
+        },
+        {
+          "key": "alt-rev-per-hour",
+          "name": "Alterations revenue per labor hour",
+          "source": "SMRT",
+          "metric": "Count",
+          "metric_range_from": 0,
+          "metric_range_to": 100,
+          "schedules": [{ "once_per": "week", "weekday_mask": 32, "month_day": null, "day_time": "closing", "check_before": null }]
+        },
+        {
+          "key": "alt-supplies",
+          "name": "Supplies checked (thread, zippers, buttons)",
+          "source": "Invenasset",
+          "metric": "Yes/No",
+          "metric_range_from": 0,
+          "metric_range_to": 100,
+          "schedules": [{ "once_per": "week", "weekday_mask": 8, "month_day": null, "day_time": "opening", "check_before": null }]
+        }
+      ]
+    }
+  ]
+}

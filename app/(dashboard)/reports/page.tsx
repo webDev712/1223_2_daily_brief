@@ -14,6 +14,8 @@ import { format } from "date-fns";
 import { toast } from "sonner";
 import './page.css'
 import UserCircle from "@/app/src/components/UserCircle";
+import StarterReportsWizard, { SparklesIcon } from "./StarterReportsWizard";
+import wizardStyles from "./StarterReportsWizard.module.css";
 
 // 12 AM, 1 AM, ... 11 PM (the values are in the database)
 const CHECK_BEFORE_HOURS = Array.from({ length: 24 }, (_, h) => `${h % 12 || 12} ${h < 12 ? 'AM' : 'PM'}`);
@@ -45,6 +47,8 @@ export default function Reports() {
   const [showAddShift, setShowAddShift] = useState(false);
   const [shiftFrom, setShiftFrom] = useState('08:00');
   const [shiftTo, setShiftTo] = useState('16:00');
+  const [setupOpen, setSetupOpen] = useState(false);
+  const [setupDismissed, setSetupDismissed] = useState(false);
 
   type Holder = { id: string; name: string };
 
@@ -76,6 +80,22 @@ export default function Reports() {
   const result_types = useMemo(
     () => [...new Set(reports.map((r) => {if (r.metric) return r.metric}))],
     [reports]);
+
+  const canEditReports = Boolean(
+    user && (user.id === user.main_admin_id || user.permissions.edit_reports)
+  );
+  const canManageDepartments = Boolean(
+    user &&
+      (user.id === user.main_admin_id ||
+        user.role?.toLowerCase() === "manager" ||
+        user.permissions.manage_configuration ||
+        user.permissions.edit_app_settings ||
+        user.permissions.reasign_reports ||
+        (user.permissions.see_all_briefs && user.permissions.update_brief))
+  );
+  const isCompanyEmpty = departments.length === 0 || reports.length === 0;
+  const showSetupView =
+    setupOpen || (!loading && canEditReports && isCompanyEmpty && !setupDismissed);
 
 
   const weekDays = getWeekDays().map((d: { full: string; small: string }) => ({
@@ -942,8 +962,23 @@ return (
         </div>
       )}
 
-      {loading ? (<Loader></Loader>) :
-        (<div>
+      {loading ? (<Loader></Loader>) : showSetupView ? (
+        <StarterReportsWizard
+          departments={departments}
+          shifts={shifts}
+          isCompanyEmpty={isCompanyEmpty}
+          canManageDepartments={canManageDepartments}
+          onCancel={() => {
+            setSetupOpen(false);
+            setSetupDismissed(true);
+          }}
+          onCompleted={() => {
+            setSetupOpen(false);
+            setSetupDismissed(true);
+            setReload((prev) => prev + 1);
+          }}
+        />
+      ) : (<div>
           <div className="report-header">
             <div>
               <div>
@@ -959,12 +994,22 @@ return (
               value={reportSearch}
               onChange={(e) => setReportSearch(e.target.value)}
             />
+            {canEditReports && (
+              <button
+                type="button"
+                className={wizardStyles.openWizardBtn}
+                onClick={() => setSetupOpen(true)}
+              >
+                <SparklesIcon />
+                {t("setup.open_button")}
+              </button>
+            )}
             <div className="button-d-bl-sm add-report" onClick={() => {
               if (!user?.permissions.edit_reports){
                 toast.error(t("no_permission"))
                 return;
               }
-              setReportToAdd({...reportToAddRef.current, id: 0, name: '', source: getReportsTypes()[0], metric: 'No Metric', metric_range_from: 0, metric_range_to: 100, department_id: undefined, schedules: [newSchedule()], assigned_to: {all: {assigned: false, list: [],}, person: {assigned: false, list: [], }, department: { assigned: true, list: departments[0].id ? [departments[0].id] : [], }, } })
+              setReportToAdd({...reportToAddRef.current, id: 0, name: '', source: getReportsTypes()[0], metric: 'No Metric', metric_range_from: 0, metric_range_to: 100, department_id: undefined, schedules: [newSchedule()], assigned_to: {all: {assigned: false, list: [],}, person: {assigned: false, list: [], }, department: { assigned: true, list: departments[0]?.id ? [departments[0].id] : [], }, } })
               setReportDepartmentId('');
               setShowAssignedReport({...reportToAddRef.current, assigned_to: {all: {assigned: false, list: [],}, person: {assigned: false, list: [], }, department: { assigned: true, list: [], }, } });
               setShowAddReport(true);
@@ -1001,7 +1046,23 @@ return (
             </select>
             <div className="button-w b" onClick={() => setFilters(default_filters)}>Expand all</div>
           </div>
-          {departmentsTable}
+          {departments.length === 0 ? (
+            <div className={wizardStyles.emptyDepartment}>
+              {t("setup.empty_company_readonly")}
+              {canEditReports && (
+                <button
+                  type="button"
+                  className={wizardStyles.openWizardBtn}
+                  onClick={() => setSetupOpen(true)}
+                >
+                  <SparklesIcon />
+                  {t("setup.open_button")}
+                </button>
+              )}
+            </div>
+          ) : (
+            departmentsTable
+          )}
         </div>)
       }
     </div>
