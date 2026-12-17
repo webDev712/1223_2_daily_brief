@@ -174,10 +174,13 @@
     display: flex;
 }
 
-.daily-brief .report > :nth-child(6) input,
+.daily-brief .report > :nth-child(6) input:not([type="checkbox"]),
 .daily-brief .report > :nth-child(6) textarea {
     font-family: inherit;
     font-size: 14px;
+    width: 100%;
+    min-width: 85px;
+    max-width: 150px;
 }
 
 .daily-brief .report-actions {
@@ -1804,6 +1807,8 @@
     width: max-content !important;
     display: flex !important;
     flex-direction: row !important;
+    align-items: center;
+    gap: 6px;
 }
 
 .report > :nth-child(6) > *:not(.button-w) {
