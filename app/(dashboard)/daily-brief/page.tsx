@@ -265,9 +265,11 @@ export default function DailyBrief() {
         : !previous.holder_id && r.holder_id === user?.id ? 'take' : 'reassign')
       : 'value';
     if (!send || action === 'value') {
-      setBriefs((briefs: SavedBrief[]) => briefs.map(brief => brief.id === b.id
+      const updateText = (list: SavedBrief[]) => list.map(brief => brief.id === b.id
         ? {...brief, reports: brief.reports.map(report => report.id === r.id ? {...report, text: r.text} : report)}
-        : brief));
+        : brief);
+      setBriefs(updateText);
+      setAllBriefs(updateText);
       if (!send) return;
     }
     await changeBrief(b, action, {report_id: r.id, text: r.text ?? '', holder_id: r.holder_id});
@@ -631,8 +633,10 @@ export default function DailyBrief() {
     setActiveBriefId(param_brief_id);
   }, [param_brief_id]);
   
+  const [initialLoading, setInitialLoading] = useState(true)
   const [loading, setLoading] = useState(true)
   const [updating, setUpdating] = useState(false)
+  const hasSelectedDepartment = Boolean(selectedDepartment);
   useEffect(() => {
     if (!loading && param_finding_id && briefs.length > 0) {
       setTimeout(() => scrollToElement(`finding_div_${param_finding_id}`), 150);
@@ -668,14 +672,30 @@ export default function DailyBrief() {
       } catch {
         toast.error(translation('load_failed'));
         setLoading(false);
+      } finally {
+        setInitialLoading(false);
       }
     }
     load();
   }, []);
 
   useEffect(() => {
-    if (!selectedDepartment) return;
-    if (activeBriefId && briefs.some(b => b.id === Number(activeBriefId) && b.date !== dateString)) {
+    if (activeBriefId) {
+      setBriefs(allBriefs);
+      return;
+    }
+    if (!selectedDepartment) {
+      setBriefs([]);
+      return;
+    }
+    const departmentBriefs = allBriefs.filter(b => b.department_id === selectedDepartment);
+    const journals = departmentBriefs.filter(b => b.is_department_journal);
+    setBriefs(journals.length ? journals : departmentBriefs);
+  }, [allBriefs, selectedDepartment, activeBriefId]);
+
+  useEffect(() => {
+    if (!hasSelectedDepartment) return;
+    if (activeBriefId && allBriefs.some(b => b.id === Number(activeBriefId) && b.date !== dateString)) {
       setActiveBriefId(null);
       return;
     }
@@ -693,9 +713,10 @@ export default function DailyBrief() {
           const deptData = (await deptRes.json()).filter((d: Department) => d.is_main);
           if (active) {
             setDepartments(deptData);
-            if (deptData.length && selectedDepartment && !deptData.some((d: Department) => d.id === selectedDepartment)) {
-              setSelectedDepartment(deptData[0].id);
-              return;
+            if (deptData.length) {
+              setSelectedDepartment(current =>
+                current && deptData.some((d: Department) => d.id === current) ? current : deptData[0].id
+              );
             }
           }
         }
@@ -709,13 +730,8 @@ export default function DailyBrief() {
           || document.activeElement?.matches('input, textarea, select, [contenteditable="true"]'))) return;
         setAllBriefs(data);
         if (activeBriefId) {
-          if (data[0]?.department_id && data[0].department_id !== selectedDepartment) setSelectedDepartment(data[0].department_id);
+          if (data[0]?.department_id) setSelectedDepartment(current => current === data[0].department_id ? current : data[0].department_id);
           if (data[0]?.date && !param_date && data[0].date !== dateString) setDate(parse(data[0].date, "yyyy-MM-dd", new Date()));
-          setBriefs(data);
-        } else {
-          const departmentBriefs = data.filter(b => b.department_id === selectedDepartment);
-          const journals = departmentBriefs.filter(b => b.is_department_journal);
-          setBriefs(journals.length ? journals : departmentBriefs);
         }
         return true;
       } catch {
@@ -746,7 +762,7 @@ export default function DailyBrief() {
       window.removeEventListener('focus', refresh);
       document.removeEventListener('visibilitychange', refresh);
     };
-  }, [date, selectedDepartment, reload, activeBriefId, todayString]);
+  }, [hasSelectedDepartment, date, reload, activeBriefId, todayString]);
 
     useEffect(() => {
       async function load() {
@@ -1033,7 +1049,7 @@ export default function DailyBrief() {
   
   return (
     <div className="daily-brief">
-      {!loading && <div className='db-header flex _1'>
+      {!initialLoading && <div className='db-header flex _1'>
         <div>
           <div className='flex _2'>
             <h1>{departments.find((dep) => dep.id === selectedDepartment)?.name ?? "Daily work"} <span style={{ color: '#98A2B3' }}>— Daily Brief</span></h1>
@@ -1062,7 +1078,7 @@ export default function DailyBrief() {
         </div>
       </div>}
       <div>
-        {!loading && departments_to_display.length > 0 && (
+        {!initialLoading && departments_to_display.length > 0 && (
           <div className="leads" style={{display: departments_to_display.length > 0 ? "flex" : "none", gap: "10px"}}>
             <div className='choose'>
               <span>{translation('choose_department')}</span>
