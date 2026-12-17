@@ -238,17 +238,13 @@ export default function DailyBrief() {
   const addTask = async (b: SavedBrief, task: any) => {
     if (await changeBrief(b, 'add_task', {task})) {
       setShowAddTask(null);
-      setTaskToEdit(null);
+      setEditingTask(null);
     }
   };
 
   const deleteTask = async (b: SavedBrief, taskId: string) => {
     if (await changeBrief(b, 'delete_task', {task_id: taskId})) {
-      setTaskToDelete(null);
-      if (taskToEdit?.id === taskId) {
-        setShowAddTask(null);
-        setTaskToEdit(null);
-      }
+      setEditingTask(null);
     }
   };
 
@@ -434,8 +430,7 @@ export default function DailyBrief() {
     return () => controller.abort();
   }, [findingFormOpen, isInvenassetSupply]);
   const [showAddTask, setShowAddTask] = useState<number | null>(null)
-  const [taskToEdit, setTaskToEdit] = useState<Task | null>(null)
-  const [taskToDelete, setTaskToDelete] = useState<{brief: SavedBrief; task: Task} | null>(null)
+  const [editingTask, setEditingTask] = useState<{id: string; text: string; taskType: string; confirmingDelete?: boolean} | null>(null)
   const [calloutHolderId, setCalloutHolderId] = useState<string>('NULL')
   const privateName = (name: React.ReactNode) => <span className="rr-mask">{name}</span>;
   const [shifts, setShifts] = useState<Shift[]>([])
@@ -1165,21 +1160,6 @@ export default function DailyBrief() {
                       <Input type="time" value={shiftTo} onChange={(e) => setShiftTo(e.target.value)} required />
                     </Field>
                   </div>
-                </Modal>
-                <Modal
-                  open={Boolean(taskToDelete)}
-                  onClose={() => setTaskToDelete(null)}
-                  title={translation('confirm_delete_task')}
-                  footer={
-                    <div className={modalStyles.footerEnd}>
-                      <Button variant="secondary" size="md" onClick={() => setTaskToDelete(null)}>{translation('cancel')}</Button>
-                      <Button variant="danger" size="md" onClick={() => { if (taskToDelete) deleteTask(taskToDelete.brief, taskToDelete.task.id); }}>{translation('delete_task')}</Button>
-                    </div>
-                  }
-                >
-                  {taskToDelete && (
-                    <div className={modalStyles.dangerBanner}>{taskToDelete.task.text}</div>
-                  )}
                 </Modal>
                 <Modal
                   open={Boolean(coverModal)}
@@ -2033,10 +2013,91 @@ export default function DailyBrief() {
                       <div className='tasks'>
                         <div>
                           <h1>{translation('tasks')}</h1>
-                          <div className={(!manager && noAccessEdit(b)) || readOnly(b) ? 'd button-w' : 'button-w'} onClick={() => {if((manager || !noAccessEdit(b)) && !readOnly(b)) { setTaskToEdit(null); setShowAddTask(b.id); }}}>+ {translation('add_task')}</div>
+                          <div className={(!manager && noAccessEdit(b)) || readOnly(b) ? 'd button-w' : 'button-w'} onClick={() => {if((manager || !noAccessEdit(b)) && !readOnly(b)) { setEditingTask(null); setShowAddTask(b.id); }}}>+ {translation('add_task')}</div>
                         </div>
                         <div>
                           {b.tasks && b.tasks?.length > 0 ? b.tasks.map(t => (
+                            editingTask?.id === t.id ? (
+                              <div className={modalStyles.inlineCard} key={`edit_${t.id}`} style={{ marginTop: 4, marginBottom: 8 }}>
+                                {editingTask.confirmingDelete && (
+                                  <div className={modalStyles.dangerBanner}>{translation('confirm_delete_task')}</div>
+                                )}
+                                <Field label={translation('task_name')}>
+                                  <Textarea
+                                    disabled={Boolean(editingTask.confirmingDelete) || (!manager && noAccessEdit(b)) || readOnly(b)}
+                                    value={editingTask.text}
+                                    onChange={(e) => setEditingTask(prev => prev ? { ...prev, text: e.target.value } : prev)}
+                                    placeholder={translation('task_description')}
+                                  />
+                                </Field>
+                                <Field label={translation('action')}>
+                                  <Select
+                                    disabled={Boolean(editingTask.confirmingDelete) || (!manager && noAccessEdit(b)) || readOnly(b)}
+                                    value={editingTask.taskType}
+                                    onChange={(e) => setEditingTask(prev => prev ? { ...prev, taskType: e.target.value } : prev)}
+                                  >
+                                    <option value='Report follow-up'>{translation('report_follow_up')}</option>
+                                    <option value='Site visit'>{translation('site_visit')}</option>
+                                    <option value='Shop / vehicle'>{translation('shop_vehicle')}</option>
+                                    <option value='Admin'>{translation('admin')}</option>
+                                    <option value='Other'>{translation('other')}</option>
+                                  </Select>
+                                </Field>
+                                {editingTask.confirmingDelete ? (
+                                  <div className={modalStyles.inlineActions}>
+                                    <Button
+                                      variant="secondary"
+                                      size="sm"
+                                      onClick={() => setEditingTask(prev => prev ? { ...prev, confirmingDelete: false } : prev)}
+                                    >
+                                      {translation('cancel')}
+                                    </Button>
+                                    <Button
+                                      variant="danger"
+                                      size="sm"
+                                      onClick={() => deleteTask(b, t.id)}
+                                    >
+                                      {translation('delete_task')}
+                                    </Button>
+                                  </div>
+                                ) : (
+                                  <div className={modalStyles.footerBetween}>
+                                    <Button
+                                      variant="danger"
+                                      size="sm"
+                                      disabled={(!manager && noAccessEdit(b)) || readOnly(b)}
+                                      onClick={() => setEditingTask(prev => prev ? { ...prev, confirmingDelete: true } : prev)}
+                                    >
+                                      {translation('delete_task')}
+                                    </Button>
+                                    <div className={modalStyles.inlineActions}>
+                                      <Button
+                                        variant="secondary"
+                                        size="sm"
+                                        onClick={() => setEditingTask(null)}
+                                      >
+                                        {translation('cancel')}
+                                      </Button>
+                                      <Button
+                                        variant="primary"
+                                        size="sm"
+                                        disabled={!editingTask.text.trim() || (!manager && noAccessEdit(b)) || readOnly(b)}
+                                        onClick={async () => {
+                                          const ok = await changeTask(b, {
+                                            ...t,
+                                            text: editingTask.text,
+                                            task_type: editingTask.taskType,
+                                          });
+                                          if (ok) setEditingTask(null);
+                                        }}
+                                      >
+                                        {translation('save_task')}
+                                      </Button>
+                                    </div>
+                                  </div>
+                                )}
+                              </div>
+                            ) : (
                             <label key={`task_label_${t.id || safeUUID()}`} id={`task_label_${t.id || safeUUID()}`} className={(!manager && noAccessEdit(b)) || readOnly(b) ? 'task d' : 'task'}>
                               <input key={`${t.id}-task-input`} type='checkbox' checked={t.checked ?? false} disabled={(!manager && noAccessEdit(b)) || readOnly(b)} onChange={() => { if ((manager || !noAccessEdit(b)) && !readOnly(b)) changeTask(b, {
                                     ...t,
@@ -2059,111 +2120,86 @@ export default function DailyBrief() {
                                 </span>
                                 {!readOnly(b) && (manager || (!noAccessEdit(b) && t.user_id === user.id)) && (
                                   <span className={modalStyles.taskActions} onClick={(e) => { e.preventDefault(); e.stopPropagation(); }}>
-                                    <button
-                                      type="button"
-                                      className={modalStyles.taskIconBtn}
+                                    <Button
+                                      variant="ghost"
+                                      size="iconSm"
                                       title={translation('edit_task')}
                                       aria-label={translation('edit_task')}
                                       onClick={(e) => {
                                         e.preventDefault();
                                         e.stopPropagation();
-                                        setTaskToEdit(t);
-                                        setShowAddTask(b.id);
+                                        setShowAddTask(null);
+                                        setEditingTask({
+                                          id: t.id,
+                                          text: t.text,
+                                          taskType: t.task_type || 'Report follow-up',
+                                          confirmingDelete: false,
+                                        });
                                       }}
                                     >
-                                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                                         <path d="M12 20h9" />
                                         <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
                                       </svg>
-                                    </button>
-                                    <button
-                                      type="button"
-                                      className={`${modalStyles.taskIconBtn} ${modalStyles.taskIconBtnDanger}`}
-                                      title={translation('delete_task')}
-                                      aria-label={translation('delete_task')}
-                                      onClick={(e) => {
-                                        e.preventDefault();
-                                        e.stopPropagation();
-                                        setTaskToDelete({ brief: b, task: t });
-                                      }}
-                                    >
-                                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                                        <polyline points="3 6 5 6 21 6" />
-                                        <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
-                                        <path d="M10 11v6" />
-                                        <path d="M14 11v6" />
-                                        <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
-                                      </svg>
-                                    </button>
+                                    </Button>
                                   </span>
                                 )}
                               </div>
-                            </label>)) : (showAddTask !== b.id ? <h3>{translation('no_tasks_yet')}</h3> : null)
+                            </label>)
+                          )) : (showAddTask !== b.id ? <h3>{translation('no_tasks_yet')}</h3> : null)
                           }
-                        </div>
-                        {showAddTask === b.id && (
-                          <div className={modalStyles.inlineCard} key={taskToEdit ? `edit-${taskToEdit.id}` : `new-${b.id}`}>
-                            <Field label={translation('task_name')}>
-                              <Textarea
-                                disabled={(!manager && noAccessEdit(b)) || readOnly(b)}
-                                id={`new_t_name_${b.id}`}
-                                defaultValue={taskToEdit?.text ?? ''}
-                                placeholder={translation('task_description')}
-                              />
-                            </Field>
-                            <Field label={translation('action')}>
-                              <Select
-                                disabled={(!manager && noAccessEdit(b)) || readOnly(b)}
-                                id={`new_t_type_${b.id}`}
-                                defaultValue={taskToEdit?.task_type ?? 'Report follow-up'}
-                              >
-                                <option value='Report follow-up'>{translation('report_follow_up')}</option>
-                                <option value='Site visit'>{translation('site_visit')}</option>
-                                <option value='Shop / vehicle'>{translation('shop_vehicle')}</option>
-                                <option value='Admin'>{translation('admin')}</option>
-                                <option value='Other'>{translation('other')}</option>
-                              </Select>
-                            </Field>
-                            <div className={modalStyles.inlineActions}>
-                              <Button
-                                variant="secondary"
-                                size="sm"
-                                onClick={() => {
-                                  setShowAddTask(null);
-                                  setTaskToEdit(null);
-                                }}
-                              >
-                                {translation('cancel')}
-                              </Button>
-                              <Button
-                                variant="primary"
-                                size="sm"
-                                disabled={(!manager && noAccessEdit(b)) || readOnly(b)}
-                                onClick={async () => {
-                                  const text = (document.getElementById(`new_t_name_${b.id}`) as HTMLTextAreaElement)?.value || '';
-                                  const taskType = (document.getElementById(`new_t_type_${b.id}`) as HTMLSelectElement)?.value || '';
-                                  if (taskToEdit) {
-                                    const ok = await changeTask(b, { ...taskToEdit, text, task_type: taskType });
-                                    if (ok) {
-                                      setShowAddTask(null);
-                                      setTaskToEdit(null);
-                                    }
-                                    return;
-                                  }
-                                  const custom_id = safeUUID();
-                                  addTask(b, {
-                                    id: custom_id,
-                                    custom_id: custom_id,
-                                    task_type: taskType,
-                                    text,
-                                  });
-                                }}
-                              >
-                                {translation(taskToEdit ? 'save_task' : 'add_task')}
-                              </Button>
+                          {showAddTask === b.id && (
+                            <div className={modalStyles.inlineCard} key={`new-${b.id}`}>
+                              <Field label={translation('task_name')}>
+                                <Textarea
+                                  disabled={(!manager && noAccessEdit(b)) || readOnly(b)}
+                                  id={`new_t_name_${b.id}`}
+                                  placeholder={translation('task_description')}
+                                />
+                              </Field>
+                              <Field label={translation('action')}>
+                                <Select
+                                  disabled={(!manager && noAccessEdit(b)) || readOnly(b)}
+                                  id={`new_t_type_${b.id}`}
+                                  defaultValue='Report follow-up'
+                                >
+                                  <option value='Report follow-up'>{translation('report_follow_up')}</option>
+                                  <option value='Site visit'>{translation('site_visit')}</option>
+                                  <option value='Shop / vehicle'>{translation('shop_vehicle')}</option>
+                                  <option value='Admin'>{translation('admin')}</option>
+                                  <option value='Other'>{translation('other')}</option>
+                                </Select>
+                              </Field>
+                              <div className={modalStyles.inlineActions}>
+                                <Button
+                                  variant="secondary"
+                                  size="sm"
+                                  onClick={() => setShowAddTask(null)}
+                                >
+                                  {translation('cancel')}
+                                </Button>
+                                <Button
+                                  variant="primary"
+                                  size="sm"
+                                  disabled={(!manager && noAccessEdit(b)) || readOnly(b)}
+                                  onClick={() => {
+                                    const text = (document.getElementById(`new_t_name_${b.id}`) as HTMLTextAreaElement)?.value || '';
+                                    const taskType = (document.getElementById(`new_t_type_${b.id}`) as HTMLSelectElement)?.value || '';
+                                    const custom_id = safeUUID();
+                                    addTask(b, {
+                                      id: custom_id,
+                                      custom_id: custom_id,
+                                      task_type: taskType,
+                                      text,
+                                    });
+                                  }}
+                                >
+                                  {translation('add_task')}
+                                </Button>
+                              </div>
                             </div>
-                          </div>
-                        )}
+                          )}
+                        </div>
                       </div>
                                           {(manager || (user.permissions.update_brief && user.permissions.handoff_brief)) && (() => {
                       const dutyUserIds = b.duties.filter(d => !d.ended_at).map(d => d.user_id);
