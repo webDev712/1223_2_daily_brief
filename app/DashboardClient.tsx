@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { usePathname } from "next/navigation";
+import type { User } from "@/lib/types";
 
 import Sidebar from "./src/components/Sidebar";
 import Header from "./src/components/Header";
@@ -13,17 +14,20 @@ import { SIDEBAR_LEGACY_UI } from "./src/components/sidebarConfig";
 import { REDESIGNED_ROUTES } from "./src/components/redesignRoutes";
 import shellStyles from "./src/components/css/DashboardShell.module.css";
 
+const NO_LEGACY_HEADER_ROUTES = new Set(["dashboard", "daily-brief", "reports"]);
+
 export default function DashboardClient({
   user,
   children,
 }: {
-  user: any;
+  user: User;
   children: React.ReactNode;
 }) {
   const [openChat, setOpenChat] = useState(false);
   const pathname = usePathname();
   const segment = pathname.split("/")[1] || "";
   const isRedesigned = (REDESIGNED_ROUTES as readonly string[]).includes(segment);
+  const hideLegacyHeader = isRedesigned || NO_LEGACY_HEADER_ROUTES.has(segment);
 
   return (
     <UserProvider user={user}>
@@ -31,7 +35,7 @@ export default function DashboardClient({
         <Sidebar user={user} />
 
         <div className={`${shellStyles.main} ${isRedesigned ? shellStyles.mainRedesigned : ""}`}>
-          {!isRedesigned && (
+          {!hideLegacyHeader && (
             <Header
               user_name={user.name}
               user_role={user.role}
