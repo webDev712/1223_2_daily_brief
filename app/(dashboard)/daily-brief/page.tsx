@@ -550,9 +550,7 @@ export default function DailyBrief() {
           disabled={savingReports.includes(r.id)} onClick={() => void changeBrief(b, 'remove_transfer', {report_id: r.id})}>×</button>
       )}
     </div>
-  ) : (
-    <span className={r.timestamp ? translation('done') : translation('pending')}>{r.timestamp ? briefTime.format(new Date(r.timestamp)) : b.freezed === true ? 'Not Done' : 'Pending'}</span>
-  );
+  ) : null;
 
   const getReportMetricLabel = (r: Report) => {
     if (r.external_source === 'invenasset') {

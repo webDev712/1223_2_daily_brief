@@ -171,7 +171,6 @@
     font-family: inherit;
     color: #9CA3AF;
     text-wrap-mode: wrap;
-    line-break: anywhere;
     display: flex;
 }
 
@@ -1822,6 +1821,7 @@
     font-weight: 400;
     height: min-content;
     margin: auto 0;
+    white-space: nowrap;
 }
 .report > :nth-child(6) > .report-actions{
     flex-direction: row;
