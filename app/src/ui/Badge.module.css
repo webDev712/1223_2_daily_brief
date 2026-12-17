@@ -1,0 +1,81 @@
+.badge {
+  font-family: var(--db-font-sans);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  border-radius: var(--db-radius-pill);
+  font-size: 10.5px;
+  line-height: 1;
+  font-weight: 700;
+  white-space: nowrap;
+  text-box: trim-both cap alphabetic;
+}
+
+.neutral {
+  background-color: var(--db-bg-muted);
+  color: var(--db-text-secondary);
+}
+
+.brand {
+  background-color: var(--db-brand-tint);
+  color: var(--db-brand);
+}
+
+.success {
+  background-color: var(--db-success-tint);
+  color: var(--db-success-text);
+}
+
+.warning {
+  background-color: var(--db-warning-tint);
+  color: var(--db-warning-text);
+}
+
+.danger {
+  background-color: var(--db-danger-tint);
+  color: var(--db-danger-text);
+}
+
+.purple {
+  background-color: var(--db-purple-tint);
+  color: var(--db-purple);
+}
+
+.statusLabel {
+  font-family: var(--db-font-sans);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--db-text-primary);
+}
+
+.dot {
+  width: 7px;
+  height: 7px;
+  min-width: 7px;
+  border-radius: var(--db-radius-pill);
+}
+
+.dotSuccess {
+  background-color: var(--db-success);
+}
+
+.dotWarning {
+  background-color: var(--db-warning);
+}
+
+.dotDanger {
+  background-color: var(--db-danger);
+}
+
+.dotBrand {
+  background-color: var(--db-brand);
+}
+
+.dotNeutral {
+  background-color: var(--db-text-muted);
+}

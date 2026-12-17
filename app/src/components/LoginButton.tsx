@@ -12,7 +12,7 @@ export function LoginButton() {
       {
         setLoading(true);
         signIn("google", {
-          callbackUrl: "/daily-brief",
+          callbackUrl: "/",
         });
         setLoading(false);
       }

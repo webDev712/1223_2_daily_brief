@@ -43,6 +43,37 @@ export async function getCurrentUser(): Promise<User | null> {
     return users[0] as User;
 }
 
+export async function companyNeedsReportsSetup(
+    user: Pick<User, "id" | "main_admin_id" | "company_id" | "permissions">
+): Promise<boolean> {
+    const canConfigureReports =
+        user.id === user.main_admin_id ||
+        (user.permissions?.edit_reports === true && user.permissions?.see_reports_page !== false);
+
+    if (!canConfigureReports) {
+        return false;
+    }
+
+    const rows = await sql`
+        SELECT (
+            NOT EXISTS (
+                SELECT 1
+                FROM department
+                WHERE company_id = ${user.company_id}
+                  AND is_main IS TRUE
+            )
+            OR NOT EXISTS (
+                SELECT 1
+                FROM report
+                WHERE company_id = ${user.company_id}
+                  AND archived IS NOT TRUE
+            )
+        ) AS needs_setup;
+    `;
+
+    return Boolean(rows[0]?.needs_setup);
+}
+
 export async function getUserCompanyId(id: string | undefined): Promise<String> {
     if (!id) return 'error';
     const user = await sql`

@@ -1,5 +1,6 @@
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { getCurrentUser } from "@/lib/auth";
+import { companyNeedsReportsSetup, getCurrentUser } from "@/lib/auth";
 
 import DashboardClient from "../DashboardClient";
 
@@ -12,6 +13,11 @@ export default async function DashboardLayout({
 
   if (!user) {
     redirect("/landing");
+  }
+
+  const pathname = (await headers()).get("x-pathname") || "";
+  if (pathname === "/daily-brief" && (await companyNeedsReportsSetup(user))) {
+    redirect("/reports");
   }
 
   return (

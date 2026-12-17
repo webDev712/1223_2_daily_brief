@@ -1,0 +1,670 @@
+.page :where(*) {
+  transition: none;
+}
+
+.page {
+  font-family: var(--db-font-sans);
+  padding: 28px 32px 48px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  max-width: 1280px;
+  width: 100%;
+  box-sizing: border-box;
+  color: var(--db-text-primary);
+}
+
+.splitLayout {
+  display: flex;
+  align-items: flex-start;
+  gap: 24px;
+  width: 100%;
+}
+
+.departmentsCard {
+  width: 300px;
+  min-width: 300px;
+  padding: 10px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.departmentsHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 10px 6px 12px;
+}
+
+.overline {
+  font-size: 9px;
+  line-height: 14px;
+  font-weight: 700;
+  letter-spacing: 0.0667em;
+  text-transform: uppercase;
+  color: var(--db-text-muted);
+}
+
+.deptRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px 8px 12px;
+  border-radius: var(--db-radius-sm);
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.deptRow:hover {
+  background-color: var(--db-bg-page);
+}
+
+.deptRowActive {
+  background-color: var(--db-brand-tint);
+}
+
+.deptRowActive:hover {
+  background-color: var(--db-brand-tint);
+}
+
+.deptSelectBtn {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background-color: transparent;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-family: var(--db-font-sans);
+}
+
+.deptName {
+  font-size: 12.5px;
+  line-height: 19px;
+  font-weight: 500;
+  color: var(--db-text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.deptRowActive .deptName {
+  color: var(--db-brand);
+  font-weight: 600;
+}
+
+.deptMeta {
+  font-size: 11px;
+  line-height: 17px;
+  font-weight: 400;
+  color: var(--db-text-muted);
+}
+
+.deptDeleteBtn {
+  width: 26px;
+  height: 26px;
+  min-width: 26px;
+  border: 0;
+  border-radius: 6px;
+  background-color: transparent;
+  color: var(--db-text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+}
+
+.deptRow:hover .deptDeleteBtn,
+.deptRowActive .deptDeleteBtn,
+.deptDeleteBtn:focus-visible {
+  opacity: 1;
+}
+
+.deptDeleteBtn:hover {
+  background-color: var(--db-danger-tint);
+  color: var(--db-danger-text);
+}
+
+.detailColumn {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.detailTitleRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.detailTitle {
+  margin: 0;
+  font-size: 14px;
+  line-height: 21px;
+  font-weight: 700;
+  color: var(--db-text-primary);
+}
+
+.caption {
+  margin: 0;
+  font-size: 11px;
+  line-height: 17px;
+  font-weight: 400;
+  color: var(--db-text-muted);
+}
+
+.captionSecondary {
+  margin: 0;
+  font-size: 11px;
+  line-height: 17px;
+  font-weight: 400;
+  color: var(--db-text-secondary);
+}
+
+.sectionCard {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.cardHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.cardHeaderText {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.cardTitle {
+  margin: 0;
+  font-size: 14px;
+  line-height: 21px;
+  font-weight: 700;
+  color: var(--db-text-primary);
+}
+
+.tableColumns {
+  display: grid;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 12px;
+  background-color: var(--db-bg-muted);
+  border-radius: var(--db-radius-sm);
+}
+
+.shiftsGrid {
+  grid-template-columns: minmax(110px, 1fr) minmax(150px, 1.3fr) minmax(210px, 1.6fr) minmax(80px, 0.7fr) 100px;
+}
+
+.daysOffGrid {
+  grid-template-columns: minmax(180px, 1.3fr) minmax(160px, 1.2fr) minmax(200px, 1.8fr) 100px;
+}
+
+.tableRow {
+  display: grid;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--db-border-subtle);
+}
+
+.rowTitle {
+  font-size: 12.5px;
+  line-height: 19px;
+  font-weight: 600;
+  color: var(--db-text-primary);
+}
+
+.rowText {
+  font-size: 12.5px;
+  line-height: 19px;
+  font-weight: 400;
+  color: var(--db-text-primary);
+}
+
+.rowMeta {
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 400;
+  color: var(--db-text-secondary);
+}
+
+.rowActions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.daysRow {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.dayPill {
+  width: 24px;
+  height: 24px;
+  min-width: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--db-font-sans);
+  font-size: 11px;
+  line-height: 1;
+  font-weight: 600;
+  text-box: trim-both cap alphabetic;
+  background-color: var(--db-bg-muted);
+  color: var(--db-text-muted);
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.dayPillLg {
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
+  font-size: 12px;
+}
+
+.dayPillActive {
+  background-color: var(--db-brand);
+  color: var(--db-text-inverse);
+}
+
+.dayPill:disabled {
+  cursor: default;
+}
+
+.workingDaysRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.autoCloseNote {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--db-radius-sm);
+  background-color: var(--db-brand-tint);
+  color: var(--db-text-primary);
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 400;
+}
+
+.autoCloseIcon {
+  color: var(--db-brand);
+  flex-shrink: 0;
+}
+
+.toggleBox {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--db-border-subtle);
+  border-radius: var(--db-radius-sm);
+}
+
+.toggleTitle {
+  font-size: 12.5px;
+  line-height: 19px;
+  font-weight: 500;
+  color: var(--db-text-primary);
+}
+
+.personRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 4px;
+  border-bottom: 1px solid var(--db-border-subtle);
+}
+
+.personAvatar {
+  width: 30px;
+  height: 30px;
+  min-width: 30px;
+  border-radius: var(--db-radius-pill);
+  background-color: var(--db-brand-tint);
+  color: var(--db-brand);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.personInfo {
+  display: flex;
+  flex-direction: column;
+  min-width: 140px;
+}
+
+.personName {
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--db-text-primary);
+}
+
+.personSchedule {
+  flex: 1;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--db-text-primary);
+}
+
+.showMoreBtn {
+  align-self: flex-start;
+  border: 0;
+  background-color: transparent;
+  padding: 4px 0 0;
+  font-family: var(--db-font-sans);
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--db-brand);
+  cursor: pointer;
+}
+
+.showMoreBtn:hover {
+  text-decoration: underline;
+}
+
+.dateCell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.emptyState {
+  padding: 20px 12px;
+  text-align: center;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--db-text-secondary);
+}
+
+.modalRow {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.checklistGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  max-height: 180px;
+  overflow-y: auto;
+  padding: 10px;
+  border: 1px solid var(--db-border-subtle);
+  border-radius: var(--db-radius-sm);
+  background-color: var(--db-bg-page);
+}
+
+.checkOption {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--db-text-primary);
+  cursor: pointer;
+}
+
+.userListLink {
+  display: block;
+  font-size: 12.5px;
+  line-height: 20px;
+  font-weight: 600;
+  color: var(--db-brand);
+  text-decoration: none;
+}
+
+.userListLink:hover {
+  text-decoration: underline;
+}
+
+.tabStack {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  width: 100%;
+}
+
+.formGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.profileHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.profileIdentity {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  flex: 1;
+}
+
+.profileAvatar {
+  width: 48px;
+  height: 48px;
+  min-width: 48px;
+  border-radius: var(--db-radius-pill);
+  background-color: var(--db-brand-tint);
+  color: var(--db-brand);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  line-height: 1;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.profileMeta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.profileNameRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.profileName {
+  margin: 0;
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: var(--db-text-primary);
+}
+
+.iconTile {
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  border-radius: var(--db-radius-md);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.iconTileBrand {
+  background-color: var(--db-brand-tint);
+  color: var(--db-brand);
+}
+
+.iconTileDanger {
+  background-color: var(--db-danger-tint);
+  color: var(--db-danger-text);
+}
+
+.cardLeadGroup {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+  flex: 1;
+}
+
+.cardTitleRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ownerBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border-radius: var(--db-radius-md);
+  background-color: var(--db-bg-page);
+  border: 1px solid var(--db-border-subtle);
+}
+
+.ownerIdentity {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.dangerCard {
+  border-color: var(--db-danger-border);
+  background-color: var(--db-bg-surface);
+}
+
+.dangerBanner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.radioList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 280px;
+  overflow-y: auto;
+}
+
+.radioOption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--db-border-subtle);
+  border-radius: var(--db-radius-md);
+  background-color: var(--db-bg-surface);
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.radioOption:hover {
+  border-color: var(--db-border-strong);
+  background-color: var(--db-bg-page);
+}
+
+.radioOptionActive {
+  border-color: var(--db-brand);
+  background-color: var(--db-brand-tint);
+}
+
+.radioOptionLeft {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.radioInput {
+  accent-color: var(--db-brand);
+  cursor: pointer;
+}
+
+@media (max-width: 960px) {
+  .splitLayout {
+    flex-direction: column;
+  }
+
+  .departmentsCard {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .shiftsGrid {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+
+  .daysOffGrid {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+
+  .tableColumns {
+    display: none;
+  }
+}
+
+@media (max-width: 500px) {
+  .page {
+    padding: 20px 16px 40px;
+    gap: 16px;
+  }
+
+  .modalRow,
+  .checklistGrid,
+  .formGrid {
+    grid-template-columns: 1fr;
+  }
+}

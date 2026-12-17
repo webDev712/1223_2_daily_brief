@@ -1,408 +1,1549 @@
-'use client';
+"use client";
 
-import Loader from "@/app/src/components/Loader";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import { format, parse } from "date-fns";
 import { es, enUS } from "date-fns/locale";
-import './page.css'
-import UserCircle from "@/app/src/components/UserCircle";
-import { Department, Finding, SavedBrief, Task, User } from "@/lib/types";
 import { useLocale, useTranslations } from "next-intl";
-import { useDate } from "@/app/src/components/DateContext";
-import Link from "next/link";
+import Loader from "@/app/src/components/Loader";
+import UserCircle from "@/app/src/components/UserCircle";
 import Gallery from "@/app/src/components/Gallery";
+import { useDate } from "@/app/src/components/DateContext";
+import { Department, Finding, SavedBrief, Task, User } from "@/lib/types";
+import { Button, Modal, PageHeader, Badge } from "@/app/src/ui";
+import { BRIEF_HISTORY_LEGACY_UI } from "./briefHistoryConfig";
+import styles from "./briefHistory.module.css";
 
+function getInitials(name?: string | null): string {
+  const clean = (name || "").trim();
+  if (!clean) return "U";
+  const parts = clean.split(/\s+/);
+  if (parts.length === 1) return parts[0].charAt(0).toUpperCase();
+  return `${parts[0].charAt(0)}${parts[parts.length - 1].charAt(0)}`.toUpperCase();
+}
+
+function csvCell(value: string | number): string {
+  const str = String(value ?? "");
+  return `"${str.replace(/"/g, '""')}"`;
+}
+
+function DownloadIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+      <path
+        d="M15.75 11.25V14.25C15.75 14.6478 15.592 15.0294 15.3107 15.3107C15.0294 15.592 14.6478 15.75 14.25 15.75H3.75C3.35218 15.75 2.97064 15.592 2.68934 15.3107C2.40804 15.0294 2.25 14.6478 2.25 14.25V11.25M5.25 7.5L9 11.25M9 11.25L12.75 7.5M9 11.25V2.25"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function SearchIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+      <path
+        d="M8.25 14.25C11.5637 14.25 14.25 11.5637 14.25 8.25C14.25 4.93629 11.5637 2.25 8.25 2.25C4.93629 2.25 2.25 4.93629 2.25 8.25C2.25 11.5637 4.93629 14.25 8.25 14.25Z"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M15.75 15.75L12.4875 12.4875"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function DocumentIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+      <path
+        d="M10.5 1.5H4.5C4.10218 1.5 3.72064 1.65804 3.43934 1.93934C3.15804 2.22064 3 2.60218 3 3V15C3 15.3978 3.15804 15.7794 3.43934 16.0607C3.72064 16.342 4.10218 16.5 4.5 16.5H13.5C13.8978 16.5 14.2794 16.342 14.5607 16.0607C14.842 15.7794 15 15.3978 15 15V6L10.5 1.5Z"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path d="M10.5 1.5V6H15" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function CheckCircleIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+      <path
+        d="M16.5 8.31V9C16.4991 10.6173 15.9754 12.191 15.007 13.4864C14.0386 14.7817 12.6775 15.7294 11.1265 16.1879C9.57557 16.6465 7.91794 16.5914 6.40085 16.0309C4.88376 15.4704 3.58849 14.4346 2.70822 13.0778C1.82795 11.721 1.40984 10.116 1.51626 8.50223C1.62267 6.88842 2.24791 5.35224 3.29873 4.12281C4.34955 2.89338 5.76956 2.03654 7.34714 1.68011C8.92472 1.32368 10.5753 1.48675 12.0525 2.145"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path d="M16.5 3L9 10.5075L6.75 8.2575" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function ClockIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+      <path
+        d="M9 16.5C13.1421 16.5 16.5 13.1421 16.5 9C16.5 4.85786 13.1421 1.5 9 1.5C4.85786 1.5 1.5 4.85786 1.5 9C1.5 13.1421 4.85786 16.5 9 16.5Z"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path d="M9 4.5V9L12 10.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function AlertIcon({ size = 16 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 18 18" fill="none" aria-hidden="true">
+      <path
+        d="M7.7175 2.89501L1.365 13.5C1.23402 13.7268 1.16472 13.984 1.16399 14.2459C1.16326 14.5078 1.23112 14.7654 1.36083 14.9929C1.49054 15.2205 1.67758 15.4099 1.90335 15.5425C2.12912 15.675 2.38575 15.7461 2.6475 15.7485H15.3525C15.6142 15.7461 15.8709 15.675 16.0966 15.5425C16.3224 15.4099 16.5095 15.2205 16.6392 14.9929C16.7689 14.7654 16.8367 14.5078 16.836 14.2459C16.8353 13.984 16.766 13.7268 16.635 13.5L10.2825 2.89501C10.1488 2.67458 9.96054 2.49235 9.73589 2.36587C9.51124 2.2394 9.25779 2.17294 9 2.17294C8.74221 2.17294 8.48876 2.2394 8.26411 2.36587C8.03946 2.49235 7.85119 2.67458 7.7175 2.89501Z"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path d="M9 6.75V9.75" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+      <path d="M9 12.75H9.0075" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function ChevronIcon({ down = false }: { down?: boolean }) {
+  return (
+    <svg
+      width="14"
+      height="14"
+      viewBox="0 0 18 18"
+      fill="none"
+      aria-hidden="true"
+      style={down ? { transform: "rotate(90deg)" } : undefined}
+    >
+      <path
+        d="M6.75 4.5L11.25 9L6.75 13.5"
+        stroke="currentColor"
+        strokeWidth="1.7"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
 
 export default function BriefHistory() {
-  const t = useTranslations('BriefHistory');
+  const router = useRouter();
+  const t = useTranslations("BriefHistory");
   const locale = useLocale();
-  const dfLocale = locale.startsWith('es') ? es : enUS;
+  const dfLocale = locale.startsWith("es") ? es : enUS;
   const { today: todayString, timezone } = useDate();
-  const briefTime = new Intl.DateTimeFormat(locale, { timeZone: timezone, hour: '2-digit', minute: '2-digit' });
+  const briefTime = useMemo(
+    () =>
+      new Intl.DateTimeFormat(locale, {
+        timeZone: timezone,
+        hour: "2-digit",
+        minute: "2-digit",
+      }),
+    [locale, timezone]
+  );
 
-  const [loading, setLoading] = useState(true)
-  const [briefs, setBriefs] = useState<SavedBrief[]>([]);
-  const [allBriefs, setAllBriefs] = useState<SavedBrief[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [rawBriefs, setRawBriefs] = useState<SavedBrief[]>([]);
   const [leads, setLeads] = useState<User[]>([]);
   const [departments, setDepartments] = useState<Department[]>([]);
-  const [selectedDepartment, setSelectedDepartment] = useState('');
-  const [selectedLead, setSelectedLead] = useState('');
-  const [days, setDays] = useState('7');
-  const [status, setStatus] = useState('');
-  const [leadsCount, setLeadsCount] = useState(0);
+  const [selectedDepartment, setSelectedDepartment] = useState("");
+  const [selectedLead, setSelectedLead] = useState("");
+  const [days, setDays] = useState("7");
+  const [status, setStatus] = useState("");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
   const [showOnlyFindings, setShowOnlyFindings] = useState(false);
 
+  const dateBounds = useMemo(() => {
+    const baseDate = parse(todayString, "yyyy-MM-dd", new Date());
+    const daysAgo = new Date(baseDate);
+    if (days !== "all") {
+      daysAgo.setDate(daysAgo.getDate() - parseInt(days, 10));
+    }
+    return {
+      baseDate,
+      daysAgo,
+      from: format(daysAgo, "yyyy-MM-dd"),
+      to: todayString,
+    };
+  }, [days, todayString]);
+
   useEffect(() => {
-      async function load() {
-        setLoading(true)
-        const baseDate = parse(todayString, "yyyy-MM-dd", new Date());
-        const daysAgo = new Date(baseDate);
-        if (days !== 'all') {
-          daysAgo.setDate(daysAgo.getDate() - parseInt(days));
-        }
+    let active = true;
+    async function load() {
+      setLoading(true);
+      const [briefsRes, usersRes, departmentsRes] = await Promise.all([
+        fetch(
+          days === "all"
+            ? "/api/brief_history"
+            : `/api/brief_history?date_from=${dateBounds.from}&date_to=${dateBounds.to}`
+        ),
+        fetch("/api/users"),
+        fetch("/api/departments"),
+      ]);
 
-        let dateStringFrom = format(daysAgo, "yyyy-MM-dd");
-        let dateStringTo = todayString;
+      if (!active) return;
 
-        const [briefs_res, users_res, departments_res] = await Promise.all([
-          fetch(days === 'all' ? `/api/brief_history` : `/api/brief_history?date_from=${dateStringFrom}&date_to=${dateStringTo}`),
-          fetch(`/api/users`),
-          fetch(`/api/departments`)
-        ]);
-
-        if (!briefs_res.ok) {
-          console.error("Failed to load brief history");
-          setLoading(false)
-          return;
-        }
-        if (!users_res.ok) {
-          console.error("Failed to load leads");
-          setLoading(false)
-          return;
-        }
-        let leads_data = await users_res.json();
-        setLeads(leads_data);
-        if (departments_res.ok) {
-          const departments_data = (await departments_res.json()).filter((d: Department) => d.is_main);
-          setDepartments(departments_data);
-        }
-
-        let briefs_data = await briefs_res.json();
-        briefs_data = briefs_data.filter((b: SavedBrief) => {
-          if (selectedDepartment !== '') {
-            const deptId = b.department_id || leads_data.find((u: User) => u.id === b.lead_id)?.department_id;
-            if (deptId !== selectedDepartment) return false;
-          }
-          if (selectedLead !== '' && b.lead_id !== selectedLead && b.original_lead_id !== selectedLead && !b.duties?.some(d => d.user_id === selectedLead)) return false;
-          if (days !== 'all') {
-            if (!b.date || b.date < dateStringFrom || b.date > dateStringTo) return false;
-          }
-          return true;
-        });
-        setAllBriefs(briefs_data);
-        briefs_data = briefs_data.filter((b: SavedBrief) => {
-          const isToday = b.date === todayString;
-          const notStarted = !b.freezed && b.is_department_journal && b.duty_count === 0;
-          if (status !== ''){
-            if (status === 'progress'){
-              if (!isToday || b.freezed || notStarted) return false;
-            }
-            if (status === 'submitted'){
-              if (!b.freezed) return false;
-            }
-            if (status === 'incomplete'){
-              if (!b.date || b.date >= todayString || b.freezed || notStarted) return false;
-            }
-            if (status === 'not_started' && !notStarted) return false;
-          }
-          return true;
-        })
-        setBriefs(briefs_data)
-        const unique_leads: string[] = [];
-        briefs_data.forEach((brief: SavedBrief) => {
-          const ids = brief.is_department_journal && brief.duties?.length
-            ? brief.duties.map(d => d.user_id)
-            : [brief.lead_id];
-          ids.forEach(id => {
-            if (id && unique_leads.indexOf(id) === -1) unique_leads.push(id);
-          });
-        })
-        setLeadsCount(unique_leads.length)
-        setLoading(false)
+      if (!briefsRes.ok || !usersRes.ok) {
+        setLoading(false);
+        return;
       }
-      load();
-    }, [status, days, selectedLead, selectedDepartment, todayString]);
-  const briefs_submitted = briefs.filter((b: SavedBrief) => { return b.freezed === true }).length
-  const briefs_incomplete = briefs.filter((b: SavedBrief) => { 
-    return b.freezed === false && b.date && b.date < todayString
-      && (!b.is_department_journal || b.duty_count > 0) }).length
-  const briefs_in_progress = briefs.filter(b => !b.freezed && b.date === todayString
-    && (!b.is_department_journal || b.duty_count > 0)).length;
-  const startedBriefs = allBriefs.filter(b => b.freezed || !b.is_department_journal || b.duty_count > 0);
+
+      const leadsData = await usersRes.json();
+      setLeads(leadsData);
+
+      if (departmentsRes.ok) {
+        const departmentsData = (await departmentsRes.json())
+          .filter((d: Department) => d.is_main)
+          .sort((a: Department, b: Department) => a.name.localeCompare(b.name));
+        setDepartments(departmentsData);
+      }
+
+      const briefsData = await briefsRes.json();
+      setRawBriefs(Array.isArray(briefsData) ? briefsData : []);
+      setLoading(false);
+    }
+    load();
+    return () => {
+      active = false;
+    };
+  }, [dateBounds.from, dateBounds.to, days]);
+
+  const getDepartmentName = (b: SavedBrief) =>
+    b.department_name ||
+    leads.find((el) => el.id === b.original_lead_id)?.department ||
+    leads.find((el) => el.id === b.lead_id)?.department ||
+    "-";
+
+  const getPeopleList = (
+    b: SavedBrief
+  ): { id: string; name: string; covering: boolean; shift?: string | null }[] => {
+    if (b.is_department_journal && b.duties?.length) {
+      return b.duties.map((d) => ({
+        id: d.user_id,
+        name: d.handed_to ? `${d.name} → ${d.handed_to}` : d.name,
+        covering: d.driving === true,
+        shift: d.shift,
+      }));
+    }
+    if (b.is_department_journal) return [];
+    const list: { id: string; name: string; covering: boolean; shift?: string | null }[] = [];
+    if (b.lead_id !== b.original_lead_id && b.original_lead_id) {
+      const orig = leads.find((u) => u.id === b.original_lead_id)?.name || "Lead";
+      list.push({ id: b.original_lead_id, name: orig, covering: false, shift: b.shift });
+    }
+    const current =
+      leads.find((u) => u.id === b.lead_id)?.name || b.lead_name || "Lead";
+    list.push({
+      id: b.lead_id || current,
+      name: current,
+      covering: b.driving === true,
+      shift: b.shift,
+    });
+    return list;
+  };
+
+  const getBriefStatus = (
+    b: SavedBrief
+  ): "submitted" | "progress" | "incomplete" | "not_started" => {
+    const notStarted = !b.freezed && b.is_department_journal && b.duty_count === 0;
+    if (b.freezed) return "submitted";
+    if (notStarted) return "not_started";
+    if (b.date === todayString) return "progress";
+    return "incomplete";
+  };
+
+  const allBriefs = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    return rawBriefs.filter((b) => {
+      if (selectedDepartment !== "") {
+        const deptId =
+          b.department_id ||
+          leads.find((u) => u.id === b.lead_id)?.department_id;
+        if (String(deptId || "") !== selectedDepartment) return false;
+      }
+      if (
+        selectedLead !== "" &&
+        b.lead_id !== selectedLead &&
+        b.original_lead_id !== selectedLead &&
+        !b.duties?.some((d) => d.user_id === selectedLead)
+      ) {
+        return false;
+      }
+      if (days !== "all") {
+        if (!b.date || b.date < dateBounds.from || b.date > dateBounds.to) {
+          return false;
+        }
+      }
+      if (query) {
+        const dept = getDepartmentName(b).toLowerCase();
+        const people = getPeopleList(b)
+          .map((p) => p.name.toLowerCase())
+          .join(" ");
+        const shiftText =
+          b.is_department_journal && b.duties?.length
+            ? b.duties.map((d) => d.shift || "").join(" ").toLowerCase()
+            : (b.shift || "").toLowerCase();
+        const reportsText = (b.reports || [])
+          .map((r) => r.name.toLowerCase())
+          .join(" ");
+        const findingsText = (b.findings || [])
+          .map((f) => f.description.toLowerCase())
+          .join(" ");
+        const tasksText = (b.tasks || [])
+          .map((task) => task.text.toLowerCase())
+          .join(" ");
+        const haystack = `${dept} ${people} ${shiftText} ${reportsText} ${findingsText} ${tasksText}`;
+        if (!haystack.includes(query)) return false;
+      }
+      return true;
+    });
+  }, [rawBriefs, selectedDepartment, selectedLead, days, dateBounds, searchQuery, leads]);
+
+  const briefs = useMemo(() => {
+    if (!status) return allBriefs;
+    return allBriefs.filter((b) => getBriefStatus(b) === status);
+  }, [allBriefs, status, todayString]);
+
+  const leadsCount = useMemo(() => {
+    const unique: string[] = [];
+    allBriefs.forEach((brief) => {
+      const ids =
+        brief.is_department_journal && brief.duties?.length
+          ? brief.duties.map((d) => d.user_id)
+          : [brief.lead_id];
+      ids.forEach((id) => {
+        if (id && !unique.includes(id)) unique.push(id);
+      });
+    });
+    return unique.length;
+  }, [allBriefs]);
+
+  const submittedCount = useMemo(
+    () => allBriefs.filter((b) => getBriefStatus(b) === "submitted").length,
+    [allBriefs, todayString]
+  );
+  const inProgressCount = useMemo(
+    () => allBriefs.filter((b) => getBriefStatus(b) === "progress").length,
+    [allBriefs, todayString]
+  );
+  const incompleteCount = useMemo(
+    () => allBriefs.filter((b) => getBriefStatus(b) === "incomplete").length,
+    [allBriefs, todayString]
+  );
+
+  const startedBriefs = useMemo(
+    () =>
+      allBriefs.filter(
+        (b) => b.freezed || !b.is_department_journal || b.duty_count > 0
+      ),
+    [allBriefs]
+  );
   const completionRate = startedBriefs.length
-    ? (startedBriefs.filter(b => b.freezed).length / startedBriefs.length * 100).toFixed(0) : '0';
-                  
+    ? (
+        (startedBriefs.filter((b) => b.freezed).length / startedBriefs.length) *
+        100
+      ).toFixed(0)
+    : "0";
+  const incompleteRate = allBriefs.length
+    ? ((incompleteCount / allBriefs.length) * 100).toFixed(0)
+    : "0";
+
+  const groupedByDate = useMemo(() => {
+    const groups = new Map<string, SavedBrief[]>();
+    const sorted = [...briefs].sort((a, b) =>
+      (b.date || "").localeCompare(a.date || "")
+    );
+    sorted.forEach((b) => {
+      const key = b.date || "unknown";
+      const current = groups.get(key) || [];
+      current.push(b);
+      groups.set(key, current);
+    });
+    return Array.from(groups.entries());
+  }, [briefs]);
+
+  const toggleExpand = (id: number) => {
+    const key = String(id);
+    setExpandedIds((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
+
+  const handleExportCsv = () => {
+    const headers = [
+      "Date",
+      "Department",
+      "Shift",
+      "People",
+      "Reports Done",
+      "Reports Total",
+      "Findings",
+      "Tasks",
+      "Carried Over",
+      "Status",
+    ];
+    const rows = briefs.map((b) => {
+      const done = b.reports.filter((r) => r.checked).length;
+      const carried = (b.tasks || []).filter(
+        (task) => task.roll_to_next_brief && !task.checked
+      ).length;
+      const shiftText =
+        b.is_department_journal && b.duties?.length
+          ? b.duties.map((d) => d.shift || "-").join("; ")
+          : b.shift || "-";
+      const peopleText = getPeopleList(b)
+        .map((p) => p.name)
+        .join("; ");
+      const st = getBriefStatus(b);
+      return [
+        csvCell(b.date || ""),
+        csvCell(getDepartmentName(b)),
+        csvCell(shiftText),
+        csvCell(peopleText || "-"),
+        csvCell(done),
+        csvCell(b.reports.length),
+        csvCell(b.findings?.length || 0),
+        csvCell(b.tasks?.length || 0),
+        csvCell(carried),
+        csvCell(st),
+      ].join(",");
+    });
+    const csv = [headers.map(csvCell).join(","), ...rows].join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `brief-history-${todayString}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleShowEarlierDays = () => {
+    if (days === "7") setDays("30");
+    else if (days === "30") setDays("90");
+    else setDays("all");
+  };
+
+  const periodRangeText =
+    days === "all"
+      ? t("all_history")
+      : `${format(dateBounds.daysAgo, "MMM d", { locale: dfLocale })} – ${format(
+          dateBounds.baseDate,
+          "MMM d",
+          { locale: dfLocale }
+        )}`;
+
   return (
-    <div className="brief-history">
-      {showOnlyFindings && !loading && (
-        <div className="confirm">
-          <div>
-            <span className="x" onClick={() => {setShowOnlyFindings(false)}}>x</span>
-            <h1>{t('list_of_findings')}</h1>
-            <div className="filters">
-              <select value={selectedDepartment} onChange={(e) => setSelectedDepartment(e.target.value)}>
-                    <option value="">{t("all_departments")}</option>
-                    {departments.map((d: Department) => (<option key={d.id} value={d.id}>{d.name}</option>))}
-                  </select>
-                  <select value={selectedLead} onChange={(e) => setSelectedLead(e.target.value)}>
-                    <option value="">{t("all_leads")}</option>
-                    {leads.map((l: User) => (<option key={l.id} value={l.id}>{l.name}</option>))}
-                  </select>
-                  <select value={status} onChange={(e) => setStatus(e.target.value)}>
-                    <option value="">{t("all_statuses")}</option>
-                    <option value="submitted">{t("status_submitted")}</option>
-                    <option value="progress">{t("status_in_progress")}</option>
-                    <option value="incomplete">{t("status_incomplete")}</option>
-                    <option value="not_started">{t("status_not_started")}</option>
-                  </select>
-                  <select value={days} onChange={(e) => setDays(e.target.value)} style={{marginLeft: "0px"}}>
-                    <option value="7">{t("last_days", { days: 7 })}</option>
-                    <option value="30">{t("last_days", { days: 30 })}</option>
-                    <option value="90">{t("last_days", { days: 90 })}</option>
-                    <option value="all">{t("all_history")}</option>
-                  </select>
-            </div>
-            <div>
-              {briefs.map((brief: SavedBrief) => {
-                if (brief.findings && brief.findings.length > 0) {
-                  return brief.findings.map((finding: Finding) => {
-                    let user: User | undefined;
-                    if (leads) user = leads.find((user: User) => user.id === finding.user_id);
+    <div className={styles.page}>
+      <PageHeader
+        title={t("v2.title")}
+        subtitle={t("v2.subtitle")}
+        controls={
+          <>
+            {BRIEF_HISTORY_LEGACY_UI.showOnlyFindingsButton && (
+              <Button
+                variant="secondary"
+                size="md"
+                onClick={() => setShowOnlyFindings(true)}
+              >
+                <span>{t("v2.showOnlyFindings")}</span>
+              </Button>
+            )}
+            <Button
+              variant="secondary"
+              size="md"
+              onClick={handleExportCsv}
+              disabled={loading || briefs.length === 0}
+            >
+              <DownloadIcon />
+              <span>{t("v2.exportCsv")}</span>
+            </Button>
+          </>
+        }
+      />
 
-                    if (!selectedLead || finding.user_id === selectedLead)
-                      return (
-                        <div key={finding.id} className="finding-list-finding">
-                          <div>
-                            {t('created_by')}
-                            <div className="flex gap-1">{user && <UserCircle user_name={user.name} size={20} />}
-                            {user ? user.name : 'user'}</div> ({t('department')} {brief.department_name}) {t('at')} {finding.created_at && format(new Date(finding.created_at), 'dd-MM-yyyy hh:mm aa')}:
-                          </div>
-                          <div><b>{finding.description}</b></div>
-                        </div>
-                      );
-                  });
-                }
-              })}
+      <div className={styles.filtersRow}>
+        <select
+          className={styles.filterSelect}
+          value={selectedDepartment}
+          onChange={(e) => setSelectedDepartment(e.target.value)}
+          aria-label={t("all_departments")}
+        >
+          <option value="">{t("all_departments")}</option>
+          {departments.map((d) => (
+            <option key={d.id} value={d.id}>
+              {d.name}
+            </option>
+          ))}
+        </select>
 
-              {!briefs.some(brief =>
-                brief.findings?.some(finding =>
-                  !selectedLead || finding.user_id === selectedLead
-                )
-              ) && <div>No findings</div>}
-            </div>
-          </div>
+        <select
+          className={styles.filterSelect}
+          value={days}
+          onChange={(e) => setDays(e.target.value)}
+          aria-label={t("all_history")}
+        >
+          <option value="7">{t("last_days", { days: 7 })}</option>
+          <option value="30">{t("last_days", { days: 30 })}</option>
+          <option value="90">{t("last_days", { days: 90 })}</option>
+          <option value="all">{t("all_history")}</option>
+        </select>
+
+        <select
+          className={styles.filterSelect}
+          value={selectedLead}
+          onChange={(e) => setSelectedLead(e.target.value)}
+          aria-label={t("all_leads")}
+        >
+          <option value="">{t("all_leads")}</option>
+          {leads.map((l) => (
+            <option key={l.id} value={l.id}>
+              {l.name}
+            </option>
+          ))}
+        </select>
+
+        {BRIEF_HISTORY_LEGACY_UI.showStatusDropdown && (
+          <select
+            className={styles.filterSelect}
+            value={status}
+            onChange={(e) => setStatus(e.target.value)}
+            aria-label={t("all_statuses")}
+          >
+            <option value="">{t("all_statuses")}</option>
+            <option value="submitted">{t("status_submitted")}</option>
+            <option value="progress">{t("status_in_progress")}</option>
+            <option value="incomplete">{t("status_incomplete")}</option>
+            <option value="not_started">{t("status_not_started")}</option>
+          </select>
+        )}
+
+        <div className={styles.filtersSpacer} />
+
+        <div className={styles.searchWrap}>
+          <span className={styles.searchIcon}>
+            <SearchIcon />
+          </span>
+          <input
+            type="search"
+            className={styles.searchInput}
+            placeholder={t("v2.searchPlaceholder")}
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+          />
         </div>
-      )}
-      {loading ?
-        (<Loader></Loader>) : (
-          <div>
-              <div>
-                <div className="four-block">
-                  <div img-id="document" onClick={() => setStatus('')}>
-                    <h1>{briefs.length}</h1>
-                    <div>{t("total_briefs")}</div>
-                    <span>{days === 'all' ? t("all_history") : t("last_days_leads", { days, leads: leadsCount })}</span>
-                  </div>
-                  <div img-id="done" onClick={() => setStatus('submitted')}>
-                    <h1>{briefs_submitted}</h1>
-                    <div>{t("card_submitted")}</div>
-                    <span>{t("completion_rate", { percent: completionRate })}</span>
-                  </div>
-                  <div img-id="clock" onClick={() => setStatus('progress')}>
-                    <h1>{briefs_in_progress}</h1>
-                    <div>{t("card_in_progress")}</div>
-                    <span>{t("awaiting_submission")}</span>
-                  </div>
-                  <div img-id="error" onClick={() => setStatus('incomplete')}>
-                    <h1>{briefs_incomplete}</h1>
-                    <div>{t("card_incomplete")}</div>
-                    <span>{t("percent_of_all", { percent: allBriefs.length ? (briefs_incomplete / allBriefs.length * 100).toFixed(0) : '0' })}</span>
-                  </div>
-                </div>
-                <div className="filters">
-                  <select value={selectedDepartment} name="departments" id="departments" onChange={(e) => setSelectedDepartment(e.target.value)}>
-                    <option value="">{t("all_departments")}</option>
-                    {departments.map((d: Department) => (<option key={d.id} value={d.id}>{d.name}</option>))}
-                  </select>
-                  <select value={selectedLead} name="leads" id="leads" onChange={(e) => setSelectedLead(e.target.value)}>
-                    <option value="">{t("all_leads")}</option>
-                    {leads.map((l: User) => (<option key={l.id} value={l.id}>{l.name}</option>))}
-                  </select>
-                  <select name="status" id="status" value={status} onChange={(e) => setStatus(e.target.value)}>
-                    <option value="">{t("all_statuses")}</option>
-                    <option value="submitted">{t("status_submitted")}</option>
-                    <option value="progress">{t("status_in_progress")}</option>
-                    <option value="incomplete">{t("status_incomplete")}</option>
-                    <option value="not_started">{t("status_not_started")}</option>
-                  </select>
-                  <select name="days" id="days" value={days} onChange={(e) => setDays(e.target.value)}>
-                    <option value="7">{t("last_days", { days: 7 })}</option>
-                    <option value="30">{t("last_days", { days: 30 })}</option>
-                    <option value="90">{t("last_days", { days: 90 })}</option>
-                    <option value="all">{t("all_history")}</option>
-                  </select>
-                  <div className="button-d-bl" onClick={() => {setShowOnlyFindings(true)}}>Show Only Findings</div>
-                </div>
-              </div>
-              <div></div>
-              <div className="table-wrapper">
-                <div className="table">
-                  <label>
-                    <div>{t("col_date")}</div>
-                    <div>{t("col_department")}</div>
-                    <div>{t("col_employee")}</div>
-                    <div>{t("col_shift")}</div>
-                    <div>{t("col_work_status")}</div>
-                    <div>{t("col_reports")}</div>
-                    <div>{t("col_findings")}</div>
-                    <div>{t("col_tasks")}</div>
-                    <div>{t("col_status")}</div>
-                  </label>
-                  {briefs.map((b: SavedBrief) => {
-                    const briefDate = b.date ? parse(b.date, "yyyy-MM-dd", new Date()) : null;
-                    const isToday = b.date === todayString;
-                    const notStarted = !b.freezed && b.is_department_journal && b.duty_count === 0;
-                    const reportsPercentage = b.reports.length === 0 ? '100%' : b.reports.filter((r: any) => r.checked === true).length / b.reports.length * 100;
-                    const timeValue = notStarted ? null : b.started_at || b.created_at;
-                    const departmentName = b.department_name
-                      || leads.find((el: User) => el.id === b.original_lead_id)?.department
-                      || leads.find((el: User) => el.id === b.lead_id)?.department
-                      || '-';
-                    return (
-                      <label key={b.id}>
-                        {/* 1 date */}
-                        <div className="flex">
-                          <div className="mobile">{t("col_date")}</div>
-                          <div>
-                            <div>{briefDate ? (isToday ? t("today") : format(briefDate, t.raw("date_short"), { locale: dfLocale })) : t("unknown_date")} {timeValue && briefTime.format(new Date(timeValue))}</div>
-                            <span className={briefDate && isToday ? 'today' : ''}>{briefDate ? format(briefDate, t.raw("date_long"), { locale: dfLocale }) : '-'}</span>
-                          </div>
-                        </div>
-                        {/* 2 department */}
-                        <div className="flex">
-                          <div className="mobile">{t("col_department")}</div>
-                          <div>{departmentName}</div>
-                        </div>
-                        {/* 3 employees */}
-                        <div className={b.is_department_journal && b.duties?.length ? "duty-employees flex" : "flex"}>
-                          <div className="mobile">{t("col_employee")}</div>
-                          <div>
-                            {b.is_department_journal && b.duties?.length ? (
-                              b.duties.map(d => (
-                                <div key={d.user_id} className="duty-employee-item">
-                                  <UserCircle user_name={d.name} size={25} />
-                                  <div>{d.name}{d.handed_to ? ` → ${d.handed_to}` : ''}</div>
-                                </div>
-                              ))
-                            ) : b.is_department_journal ? '-' : (
-                              <>
-                                {b.lead_id !== b.original_lead_id && (
-                                  <div>
-                                    <UserCircle user_name={leads.find((el: User) => el.id === b.original_lead_id)?.['name'] || 's'} size={25} />
-                                    <div>{leads.find((el: User) => el.id === b.original_lead_id)?.['name'] || 's'}</div>
-                                  </div>
-                                )}
-                                {b.lead_id !== b.original_lead_id && (<div>{'🢃'}</div>)}
-                                <div>
-                                  <UserCircle user_name={leads.find((el: User) => el.id === b.lead_id)?.['name'] || b.lead_name || 's'} size={25} />
-                                  <div>{leads.find((el: User) => el.id === b.lead_id)?.['name'] || b.lead_name || 's'}</div>
-                                </div>
-                              </>
-                            )}
-                          </div>
-                        </div>
-                        {/* 4 shift */}
-                        <div>
-                          <div className="mobile">{t("col_shift")}</div>
-                          <div>
-                            {b.is_department_journal && b.duties?.length ? (
-                              b.duties.map(d => <div key={d.user_id}>{d.shift || "-"}</div>)
-                            ) : (
-                              b.shift || "-"
-                            )}
-                          </div>
-                        </div>
-                        {/* 5 WORK STATUS */}
-                        <div style={!b.is_department_journal ? {color: (b.driving === true ? '#4361EE' : '')} : undefined} className="flex">
-                          <div className="mobile">{t("col_work_status")}</div>
-                          <div>
-                            {b.is_department_journal && b.duties?.length ? (
-                              b.duties.map(d => (
-                                <div key={d.user_id} style={{color: (d.driving === true ? '#4361EE' : '')}}>
-                                  {d.driving === true ? t("work_driving") : t("work_floor")}
-                                </div>
-                              ))
-                            ) : (
-                              b.is_department_journal ? '-' : b.driving === true ? t("work_driving") : t("work_floor")
-                            )}
-                          </div>
-                        </div>
-                        {/* 6 REPORTS */}
-                        <div className="flex">
-                          <div className="mobile">{t("col_reports")}</div>
-                          <div>
-                            <div style={{color: (reportsPercentage === 100 || b.reports.length === 0  ? '#12B76A' : '')}}>{b.reports.filter(r => r.checked === true).length}/{b.reports.length}</div>
-                            <div className="progress-bar">
-                              <span style={{ width: reportsPercentage + "%", backgroundColor: (reportsPercentage === 100 || b.reports.length === 0  ? '#12B76A' : '') }}></span>
-                            </div>
-                          </div>
-                        </div>
-                        {/* 7 FINDINGS */}
-                        <div className={'flex'}>
-                            <div className="mobile">{t("col_findings")}</div>
-                            <div className={(b.findings ? (b.findings.length > 1 ? 'red' : 'yellow') : '')}>
-                              {b.findings ? b.findings.length : t("none")}
-                            </div>
-                        </div>
-                        {/* 8 TASKS */}
-                        <div className="flex">
-                          <div className="mobile">{t("col_tasks")}</div>
-                          <div>{b.tasks.length}</div>
-                        </div>
-                        {/* 9 STATUS */}
-                        <div className="flex">
-                          <div className="mobile">{t("col_status")}</div>
-                          <div style={{color: (b.freezed ? '#12B76A' : notStarted ? '#98A2B3' :
-                                                  (isToday ? '#F79009' : '#f70909'))}}>
-                            ● {b.freezed ? t("status_submitted") : notStarted ? t("status_not_started") :
-                                                  (isToday ? t("status_in_progress") : t("status_incomplete"))}
-                          </div>
-                        </div>
-                        <input type="checkbox" />
-                        <b>
-                          <div>{t("findings_label")}</div>
-                          <div>{b.findings && b.findings?.length > 0 ? b.findings.map((finding: Finding) => (
-                            <div key={`finding_show_${finding.id}`}>
-                              <div className={finding.type}></div>
-                              <div>
-                                {finding.description}
-                              {finding.photo && finding.photo.length > 0 && <div>
-                                <Gallery imgsURLs={finding.photo} canDelete={false}></Gallery>
-                              </div>}
-                              </div>
-                              
-                              <div>{finding.created_at ? briefTime.format(new Date(finding.created_at)) : ''}</div>
+      </div>
 
-                            </div>
-                          )) : (
-                            <h1>{t("no_findings")}</h1>
-                          )}</div>
-                          <div>{t("tasks_label")}</div>
-                          <div>{b.tasks && b.tasks?.length > 0 ? b.tasks.map((task: Task) => (
-                            <div key={`task_show_${task.id}`} className={task.checked ? 'checked' : ''}>
-                              <div className={task.roll_to_next_brief === true ? 'roll-next-brief' : 'do-not-roll-next-brief'}></div>
-                              <div>{task.text}</div>
-                              <div>{task.task_type}</div>
-                            </div>
-                          )) : (
-                            <h1>{t("no_tasks")}</h1>
-                          )}</div>
-                          <div>
-                            <Link
-                              href={`/daily-brief?brief_id=${b.id}${briefDate ? `&date=${format(briefDate, 'dd-MM-yyyy')}` : ''}${b.department_id ? `&department_id=${b.department_id}` : ''}`}
-                              className="button-d-bl-sm view-brief-link"
-                            >
-                              {t("view_brief")}
-                            </Link>
+      <div className={styles.periodCaption}>
+        <span className={styles.periodOverline}>
+          {days === "all"
+            ? t("v2.allHistoryCaps")
+            : t("v2.lastDaysCaps", { days })}
+        </span>
+        <span className={styles.periodHint}>
+          {periodRangeText} · {t("v2.periodCaption")}
+        </span>
+      </div>
+
+      <div className={styles.kpiGrid}>
+        <button
+          type="button"
+          onClick={() => setStatus("")}
+          className={`${styles.kpiCard} ${
+            status === "" ? styles.kpiCardActive : ""
+          }`}
+        >
+          <span className={`${styles.kpiIconTile} ${styles.tileBrand}`}>
+            <DocumentIcon />
+          </span>
+          <span className={styles.kpiText}>
+            <span className={styles.kpiTop}>
+              <span className={styles.kpiValue}>{allBriefs.length}</span>
+              <span
+                className={`${styles.kpiLabel} ${
+                  status === "" ? styles.kpiLabelActive : ""
+                }`}
+              >
+                {t("v2.allBriefs")}
+              </span>
+            </span>
+            <span className={styles.kpiSub}>
+              {days === "all"
+                ? t("all_history")
+                : t("last_days_leads", { days, leads: leadsCount })}
+            </span>
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() =>
+            setStatus((prev) => (prev === "submitted" ? "" : "submitted"))
+          }
+          className={`${styles.kpiCard} ${
+            status === "submitted" ? styles.kpiCardActive : ""
+          }`}
+        >
+          <span className={`${styles.kpiIconTile} ${styles.tileSuccess}`}>
+            <CheckCircleIcon />
+          </span>
+          <span className={styles.kpiText}>
+            <span className={styles.kpiTop}>
+              <span className={`${styles.kpiValue} ${styles.kpiValueSuccess}`}>
+                {submittedCount}
+              </span>
+              <span
+                className={`${styles.kpiLabel} ${
+                  status === "submitted" ? styles.kpiLabelActive : ""
+                }`}
+              >
+                {t("card_submitted")}
+              </span>
+            </span>
+            <span className={styles.kpiSub}>
+              {t("completion_rate", { percent: completionRate })}
+            </span>
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() =>
+            setStatus((prev) => (prev === "progress" ? "" : "progress"))
+          }
+          className={`${styles.kpiCard} ${
+            status === "progress" ? styles.kpiCardActive : ""
+          }`}
+        >
+          <span className={`${styles.kpiIconTile} ${styles.tileWarning}`}>
+            <ClockIcon />
+          </span>
+          <span className={styles.kpiText}>
+            <span className={styles.kpiTop}>
+              <span className={`${styles.kpiValue} ${styles.kpiValueWarning}`}>
+                {inProgressCount}
+              </span>
+              <span
+                className={`${styles.kpiLabel} ${
+                  status === "progress" ? styles.kpiLabelActive : ""
+                }`}
+              >
+                {t("card_in_progress")}
+              </span>
+            </span>
+            <span className={styles.kpiSub}>{t("awaiting_submission")}</span>
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() =>
+            setStatus((prev) => (prev === "incomplete" ? "" : "incomplete"))
+          }
+          className={`${styles.kpiCard} ${
+            status === "incomplete" ? styles.kpiCardActive : ""
+          }`}
+        >
+          <span className={`${styles.kpiIconTile} ${styles.tileDanger}`}>
+            <AlertIcon />
+          </span>
+          <span className={styles.kpiText}>
+            <span className={styles.kpiTop}>
+              <span className={`${styles.kpiValue} ${styles.kpiValueDanger}`}>
+                {incompleteCount}
+              </span>
+              <span
+                className={`${styles.kpiLabel} ${
+                  status === "incomplete" ? styles.kpiLabelActive : ""
+                }`}
+              >
+                {t("card_incomplete")}
+              </span>
+            </span>
+            <span className={styles.kpiSub}>
+              {t("percent_of_all", { percent: incompleteRate })}
+            </span>
+          </span>
+        </button>
+      </div>
+
+      {loading ? (
+        <Loader />
+      ) : groupedByDate.length === 0 ? (
+        <div className={styles.tableCard}>
+          <div className={styles.emptyState}>{t("v2.emptyBriefs")}</div>
+        </div>
+      ) : (
+        <>
+          <div className={styles.tableCard}>
+            <div className={styles.tableHeader}>
+              <span className={styles.overline}>{t("col_department")}</span>
+              <span className={styles.overline}>{t("col_shift")}</span>
+              <span className={styles.overline}>{t("v2.colPeople")}</span>
+              <span className={styles.overline}>{t("col_reports")}</span>
+              <span className={styles.overline}>{t("col_findings")}</span>
+              <span className={styles.overline}>{t("col_tasks")}</span>
+              <span className={styles.overline}>{t("v2.colCarriedOver")}</span>
+              <span className={styles.overline}>{t("col_status")}</span>
+              <span className={styles.overline} />
+            </div>
+
+            {groupedByDate.map(([dateKey, dayBriefs]) => {
+              const parsedDay =
+                dateKey !== "unknown"
+                  ? parse(dateKey, "yyyy-MM-dd", new Date())
+                  : null;
+              const isTodayDay = dateKey === todayString;
+              const dayLabel = parsedDay
+                ? isTodayDay
+                  ? `${t("today")} · ${format(parsedDay, "EEE, MMM d", {
+                      locale: dfLocale,
+                    })}`
+                  : format(parsedDay, "EEE, MMM d", { locale: dfLocale })
+                : t("unknown_date");
+              const dayInProgress = dayBriefs.filter(
+                (item) => getBriefStatus(item) === "progress"
+              ).length;
+              const daySubmitted = dayBriefs.filter(
+                (item) => getBriefStatus(item) === "submitted"
+              ).length;
+
+              return (
+                <div key={`day-group-${dateKey}`}>
+                  <div className={styles.dayDivider}>
+                    <span className={styles.dayDividerTitle}>{dayLabel}</span>
+                    <span className={styles.dayDividerMeta}>
+                      {t("v2.daySummary", {
+                        inProgress: dayInProgress,
+                        submitted: daySubmitted,
+                      })}
+                    </span>
+                  </div>
+
+                  {dayBriefs.map((b) => {
+                    const isExpanded = Boolean(expandedIds[String(b.id)]);
+                    const st = getBriefStatus(b);
+                    const notStarted = st === "not_started";
+                    const timeValue = notStarted
+                      ? null
+                      : b.started_at || b.created_at;
+                    const people = getPeopleList(b);
+                    const doneReports = b.reports.filter((r) => r.checked).length;
+                    const totalReports = b.reports.length;
+                    const pct =
+                      totalReports === 0
+                        ? 100
+                        : Math.round((doneReports / totalReports) * 100);
+                    const allDone = totalReports === 0 || doneReports === totalReports;
+                    const findingsCount = b.findings?.length || 0;
+                    const tasksCount = b.tasks?.length || 0;
+                    const carriedCount = (b.tasks || []).filter(
+                      (task) => task.roll_to_next_brief && !task.checked
+                    ).length;
+                    const missedReportsCount = Math.max(
+                      0,
+                      totalReports - doneReports
+                    );
+                    const briefUrl = `/daily-brief?brief_id=${b.id}${
+                      parsedDay
+                        ? `&date=${format(parsedDay, "dd-MM-yyyy")}`
+                        : ""
+                    }${b.department_id ? `&department_id=${b.department_id}` : ""}`;
+
+                    const shiftSummary =
+                      b.is_department_journal && b.duties?.length
+                        ? Array.from(
+                            new Set(
+                              b.duties
+                                .map((d) => d.shift)
+                                .filter((s): s is string => Boolean(s))
+                            )
+                          ).join(", ") || "-"
+                        : b.shift || "-";
+
+                    return (
+                      <div
+                        key={`brief-row-${b.id}`}
+                        className={`${styles.rowGroup} ${
+                          isExpanded ? styles.rowGroupExpanded : ""
+                        }`}
+                      >
+                        <div
+                          className={styles.tableRow}
+                          onClick={() => toggleExpand(b.id)}
+                          role="button"
+                          tabIndex={0}
+                          aria-expanded={isExpanded}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" || e.key === " ") {
+                              e.preventDefault();
+                              toggleExpand(b.id);
+                            }
+                          }}
+                        >
+                          <div className={styles.deptCell}>
+                            <span className={styles.deptName}>
+                              {getDepartmentName(b)}
+                            </span>
                           </div>
-                        </b>
-                      </label>
-                    )
+
+                          <div className={styles.shiftCell}>
+                            <span className={styles.cellText}>{shiftSummary}</span>
+                            {timeValue && (
+                              <span className={styles.cellCaption}>
+                                {t("v2.openedAt", {
+                                  time: briefTime.format(new Date(timeValue)),
+                                })}
+                              </span>
+                            )}
+                          </div>
+
+                          <div className={styles.peopleCell}>
+                            {people.length > 0 ? (
+                              <>
+                                <div className={styles.avatarStack}>
+                                  {people.slice(0, 3).map((person) => (
+                                    <span
+                                      key={`${b.id}-person-${person.id}`}
+                                      className={styles.miniAvatar}
+                                      title={person.name}
+                                    >
+                                      {getInitials(person.name)}
+                                    </span>
+                                  ))}
+                                </div>
+                                <span className={styles.cellCaptionSecondary}>
+                                  {people.length === 1
+                                    ? people[0].name
+                                    : t("v2.peopleSubmitted", {
+                                        count: people.length,
+                                      })}
+                                </span>
+                                {people.some((p) => p.covering) && (
+                                  <Badge tone="brand">{t("v2.coverBadge")}</Badge>
+                                )}
+                              </>
+                            ) : (
+                              <span className={styles.cellCaption}>—</span>
+                            )}
+                          </div>
+
+                          <div className={styles.reportsCell}>
+                            <span
+                              className={`${styles.reportsCount} ${
+                                allDone ? styles.reportsCountDone : ""
+                              }`}
+                            >
+                              {doneReports} / {totalReports}
+                            </span>
+                            <div className={styles.progressTrack}>
+                              <div
+                                className={`${styles.progressFill} ${
+                                  allDone
+                                    ? styles.progressFillDone
+                                    : st === "incomplete"
+                                      ? styles.progressFillIncomplete
+                                      : ""
+                                }`}
+                                style={{ width: `${pct}%` }}
+                              />
+                            </div>
+                          </div>
+
+                          <div
+                            className={`${styles.countCell} ${
+                              findingsCount > 1
+                                ? styles.countDanger
+                                : findingsCount === 1
+                                  ? styles.countWarn
+                                  : styles.countMuted
+                            }`}
+                          >
+                            {findingsCount > 0 ? (
+                              <>
+                                <AlertIcon size={13} />
+                                <span>{findingsCount}</span>
+                              </>
+                            ) : (
+                              <span>—</span>
+                            )}
+                          </div>
+
+                          <div
+                            className={`${styles.countCell} ${
+                              tasksCount === 0 ? styles.countMuted : ""
+                            }`}
+                          >
+                            <span>{tasksCount > 0 ? tasksCount : "—"}</span>
+                          </div>
+
+                          <div
+                            className={`${styles.countCell} ${
+                              carriedCount > 0 ? styles.countWarn : styles.countMuted
+                            }`}
+                          >
+                            <span>{carriedCount > 0 ? carriedCount : "—"}</span>
+                          </div>
+
+                          <div
+                            className={`${styles.statusCell} ${
+                              st === "submitted"
+                                ? styles.statusSubmitted
+                                : st === "progress"
+                                  ? styles.statusProgress
+                                  : st === "incomplete"
+                                    ? styles.statusIncomplete
+                                    : styles.statusNotStarted
+                            }`}
+                          >
+                            <span
+                              className={`${styles.statusDot} ${
+                                st === "submitted"
+                                  ? styles.dotSubmitted
+                                  : st === "progress"
+                                    ? styles.dotProgress
+                                    : st === "incomplete"
+                                      ? styles.dotIncomplete
+                                      : styles.dotNotStarted
+                              }`}
+                            />
+                            <span>
+                              {st === "submitted"
+                                ? t("status_submitted")
+                                : st === "progress"
+                                  ? t("status_in_progress")
+                                  : st === "incomplete"
+                                    ? t("status_incomplete")
+                                    : t("status_not_started")}
+                            </span>
+                          </div>
+
+                          <button
+                            type="button"
+                            className={styles.detailsBtn}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              toggleExpand(b.id);
+                            }}
+                          >
+                            <span>
+                              {isExpanded ? t("v2.hide") : t("v2.details")}
+                            </span>
+                            <ChevronIcon down={isExpanded} />
+                          </button>
+                        </div>
+
+                        {isExpanded && (
+                          <div className={styles.expandedPreview}>
+                            {people.length > 0 && (
+                              <div className={styles.previewSection}>
+                                <span className={styles.overline}>
+                                  {t("v2.colPeople")}
+                                </span>
+                                {people.map((person) => (
+                                  <div
+                                    key={`preview-person-${b.id}-${person.id}`}
+                                    className={styles.peopleCell}
+                                  >
+                                    <span className={styles.miniAvatar}>
+                                      {getInitials(person.name)}
+                                    </span>
+                                    <span className={styles.previewTitle}>
+                                      {person.name}
+                                    </span>
+                                    {person.shift && (
+                                      <span className={styles.previewMeta}>
+                                        · {person.shift}
+                                      </span>
+                                    )}
+                                    {person.covering && (
+                                      <Badge tone="brand">{t("v2.coverBadge")}</Badge>
+                                    )}
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                            {!b.freezed && missedReportsCount > 0 && (
+                              <div className={styles.previewSection}>
+                                <span className={styles.overline}>
+                                  {t("v2.whatWasMissed")}
+                                </span>
+                                <div className={styles.previewLine}>
+                                  <span className={styles.previewIconWarn}>
+                                    <AlertIcon size={14} />
+                                  </span>
+                                  <div className={styles.previewTextBlock}>
+                                    <span className={styles.previewTitle}>
+                                      {t("v2.missedReports", {
+                                        count: missedReportsCount,
+                                      })}
+                                    </span>
+                                  </div>
+                                </div>
+                              </div>
+                            )}
+
+                            <div className={styles.previewSection}>
+                              <span className={styles.overline}>
+                                {t("col_findings")}
+                              </span>
+                              {b.findings && b.findings.length > 0 ? (
+                                b.findings.map((finding: Finding) => (
+                                  <div
+                                    key={`preview-finding-${finding.id}`}
+                                    className={styles.previewLine}
+                                  >
+                                    <span className={styles.previewIconWarn}>
+                                      <AlertIcon size={14} />
+                                    </span>
+                                    <div className={styles.previewTextBlock}>
+                                      <span className={styles.previewTitle}>
+                                        {finding.description}
+                                      </span>
+                                      <span className={styles.previewMeta}>
+                                        {finding.type}
+                                        {finding.created_at
+                                          ? ` · ${briefTime.format(
+                                              new Date(finding.created_at)
+                                            )}`
+                                          : ""}
+                                      </span>
+                                      {finding.photo &&
+                                        finding.photo.length > 0 && (
+                                          <Gallery
+                                            imgsURLs={finding.photo}
+                                            canDelete={false}
+                                          />
+                                        )}
+                                    </div>
+                                  </div>
+                                ))
+                              ) : (
+                                <span className={styles.previewMeta}>
+                                  {t("no_findings")}
+                                </span>
+                              )}
+                            </div>
+
+                            <div className={styles.previewSection}>
+                              <span className={styles.overline}>
+                                {t("col_tasks")}
+                              </span>
+                              {b.tasks && b.tasks.length > 0 ? (
+                                b.tasks.map((task: Task) => (
+                                  <div
+                                    key={`preview-task-${task.id}`}
+                                    className={styles.previewLine}
+                                  >
+                                    <span
+                                      className={
+                                        task.checked
+                                          ? styles.previewIconOk
+                                          : styles.previewIconMuted
+                                      }
+                                    >
+                                      <CheckCircleIcon />
+                                    </span>
+                                    <div className={styles.previewTextBlock}>
+                                      <span
+                                        className={`${styles.previewTitle} ${
+                                          task.checked
+                                            ? styles.previewTitleDone
+                                            : ""
+                                        }`}
+                                      >
+                                        {task.text}
+                                      </span>
+                                      <span className={styles.previewMeta}>
+                                        {task.task_type}
+                                      </span>
+                                    </div>
+                                  </div>
+                                ))
+                              ) : (
+                                <span className={styles.previewMeta}>
+                                  {t("no_tasks")}
+                                </span>
+                              )}
+                            </div>
+
+                            <div className={styles.previewActions}>
+                              <Button
+                                variant="primary"
+                                size="sm"
+                                onClick={() => router.push(briefUrl)}
+                              >
+                                {t("v2.openThisBrief")}
+                              </Button>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    );
                   })}
                 </div>
+              );
+            })}
+
+            {days !== "all" && (
+              <div className={styles.loadMoreRow}>
+                <button
+                  type="button"
+                  onClick={handleShowEarlierDays}
+                  className={styles.loadMoreBtn}
+                >
+                  {t("v2.showEarlierDays")}
+                </button>
               </div>
+            )}
           </div>
-        )}
+
+          <div className={styles.mobileList}>
+            {groupedByDate.map(([dateKey, dayBriefs]) => {
+              const parsedDay =
+                dateKey !== "unknown"
+                  ? parse(dateKey, "yyyy-MM-dd", new Date())
+                  : null;
+              const isTodayDay = dateKey === todayString;
+              const dayLabel = parsedDay
+                ? isTodayDay
+                  ? `${t("today")} · ${format(parsedDay, "EEE, MMM d", {
+                      locale: dfLocale,
+                    })}`
+                  : format(parsedDay, "EEE, MMM d", { locale: dfLocale })
+                : t("unknown_date");
+              const dayInProgress = dayBriefs.filter(
+                (item) => getBriefStatus(item) === "progress"
+              ).length;
+              const daySubmitted = dayBriefs.filter(
+                (item) => getBriefStatus(item) === "submitted"
+              ).length;
+
+              return (
+                <div
+                  key={`mobile-day-${dateKey}`}
+                  style={{ display: "flex", flexDirection: "column", gap: 10 }}
+                >
+                  <div className={styles.mobileDayHeader}>
+                    <span className={styles.dayDividerTitle}>{dayLabel}</span>
+                    <span className={styles.dayDividerMeta}>
+                      {t("v2.daySummary", {
+                        inProgress: dayInProgress,
+                        submitted: daySubmitted,
+                      })}
+                    </span>
+                  </div>
+
+                  {dayBriefs.map((b) => {
+                    const isExpanded = Boolean(expandedIds[String(b.id)]);
+                    const st = getBriefStatus(b);
+                    const timeValue =
+                      st === "not_started" ? null : b.started_at || b.created_at;
+                    const people = getPeopleList(b);
+                    const doneReports = b.reports.filter((r) => r.checked).length;
+                    const totalReports = b.reports.length;
+                    const pct =
+                      totalReports === 0
+                        ? 100
+                        : Math.round((doneReports / totalReports) * 100);
+                    const allDone = totalReports === 0 || doneReports === totalReports;
+                    const findingsCount = b.findings?.length || 0;
+                    const tasksCount = b.tasks?.length || 0;
+                    const carriedCount = (b.tasks || []).filter(
+                      (task) => task.roll_to_next_brief && !task.checked
+                    ).length;
+                    const briefUrl = `/daily-brief?brief_id=${b.id}${
+                      parsedDay
+                        ? `&date=${format(parsedDay, "dd-MM-yyyy")}`
+                        : ""
+                    }${b.department_id ? `&department_id=${b.department_id}` : ""}`;
+                    const shiftSummary =
+                      b.is_department_journal && b.duties?.length
+                        ? Array.from(
+                            new Set(
+                              b.duties
+                                .map((d) => d.shift)
+                                .filter((s): s is string => Boolean(s))
+                            )
+                          ).join(", ") || "-"
+                        : b.shift || "-";
+
+                    return (
+                      <div
+                        key={`mobile-brief-${b.id}`}
+                        className={`${styles.mobileCard} ${
+                          isExpanded ? styles.mobileCardExpanded : ""
+                        }`}
+                      >
+                        <div
+                          className={styles.mobileCardTop}
+                          onClick={() => toggleExpand(b.id)}
+                          role="button"
+                          tabIndex={0}
+                          aria-expanded={isExpanded}
+                        >
+                          <span className={styles.mobileCardTitle}>
+                            {getDepartmentName(b)}
+                          </span>
+                          <span
+                            className={`${styles.statusCell} ${
+                              st === "submitted"
+                                ? styles.statusSubmitted
+                                : st === "progress"
+                                  ? styles.statusProgress
+                                  : st === "incomplete"
+                                    ? styles.statusIncomplete
+                                    : styles.statusNotStarted
+                            }`}
+                          >
+                            <span
+                              className={`${styles.statusDot} ${
+                                st === "submitted"
+                                  ? styles.dotSubmitted
+                                  : st === "progress"
+                                    ? styles.dotProgress
+                                    : st === "incomplete"
+                                      ? styles.dotIncomplete
+                                      : styles.dotNotStarted
+                              }`}
+                            />
+                            <span>
+                              {st === "submitted"
+                                ? t("status_submitted")
+                                : st === "progress"
+                                  ? t("status_in_progress")
+                                  : st === "incomplete"
+                                    ? t("status_incomplete")
+                                    : t("status_not_started")}
+                            </span>
+                          </span>
+                          <ChevronIcon down={isExpanded} />
+                        </div>
+
+                        <span className={styles.cellCaptionSecondary}>
+                          {shiftSummary}
+                          {timeValue
+                            ? ` · ${t("v2.openedAt", {
+                                time: briefTime.format(new Date(timeValue)),
+                              })}`
+                            : ""}
+                        </span>
+
+                        {people.length > 0 && (
+                          <div className={styles.peopleCell}>
+                            <div className={styles.avatarStack}>
+                              {people.slice(0, 3).map((person) => (
+                                <span
+                                  key={`mob-${b.id}-${person.id}`}
+                                  className={styles.miniAvatar}
+                                >
+                                  {getInitials(person.name)}
+                                </span>
+                              ))}
+                            </div>
+                            <span className={styles.cellCaptionSecondary}>
+                              {people.length === 1
+                                ? people[0].name
+                                : t("v2.peopleSubmitted", {
+                                    count: people.length,
+                                  })}
+                            </span>
+                            {people.some((p) => p.covering) && (
+                              <Badge tone="brand">{t("v2.coverBadge")}</Badge>
+                            )}
+                          </div>
+                        )}
+
+                        <div className={styles.reportsCell}>
+                          <span
+                            className={`${styles.reportsCount} ${
+                              allDone ? styles.reportsCountDone : ""
+                            }`}
+                          >
+                            {doneReports} / {totalReports}
+                          </span>
+                          <div className={styles.progressTrack}>
+                            <div
+                              className={`${styles.progressFill} ${
+                                allDone
+                                  ? styles.progressFillDone
+                                  : st === "incomplete"
+                                    ? styles.progressFillIncomplete
+                                    : ""
+                              }`}
+                              style={{ width: `${pct}%` }}
+                            />
+                          </div>
+                        </div>
+
+                        <div className={styles.mobileMetaRow}>
+                          <span>
+                            {findingsCount} {t("col_findings").toLowerCase()}
+                          </span>
+                          <span>
+                            {tasksCount} {t("col_tasks").toLowerCase()}
+                          </span>
+                          {carriedCount > 0 && (
+                            <span className={styles.countWarn}>
+                              {t("v2.carriedCount", { count: carriedCount })}
+                            </span>
+                          )}
+                        </div>
+
+                        {isExpanded && (
+                          <div className={styles.mobilePreview}>
+                            {people.length > 0 && (
+                              <div className={styles.previewSection}>
+                                <span className={styles.overline}>
+                                  {t("v2.colPeople")}
+                                </span>
+                                {people.map((person) => (
+                                  <div
+                                    key={`mob-person-${b.id}-${person.id}`}
+                                    className={styles.peopleCell}
+                                  >
+                                    <span className={styles.miniAvatar}>
+                                      {getInitials(person.name)}
+                                    </span>
+                                    <span className={styles.previewTitle}>
+                                      {person.name}
+                                    </span>
+                                    {person.covering && (
+                                      <Badge tone="brand">{t("v2.coverBadge")}</Badge>
+                                    )}
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                            <div className={styles.previewSection}>
+                              <span className={styles.overline}>
+                                {t("col_findings")}
+                              </span>
+                              {b.findings && b.findings.length > 0 ? (
+                                b.findings.map((finding: Finding) => (
+                                  <div
+                                    key={`mob-f-${finding.id}`}
+                                    className={styles.previewLine}
+                                  >
+                                    <span className={styles.previewIconWarn}>
+                                      <AlertIcon size={14} />
+                                    </span>
+                                    <div className={styles.previewTextBlock}>
+                                      <span className={styles.previewTitle}>
+                                        {finding.description}
+                                      </span>
+                                      {finding.photo &&
+                                        finding.photo.length > 0 && (
+                                          <Gallery
+                                            imgsURLs={finding.photo}
+                                            canDelete={false}
+                                          />
+                                        )}
+                                    </div>
+                                  </div>
+                                ))
+                              ) : (
+                                <span className={styles.previewMeta}>
+                                  {t("no_findings")}
+                                </span>
+                              )}
+                            </div>
+
+                            <div className={styles.previewSection}>
+                              <span className={styles.overline}>
+                                {t("col_tasks")}
+                              </span>
+                              {b.tasks && b.tasks.length > 0 ? (
+                                b.tasks.map((task: Task) => (
+                                  <div
+                                    key={`mob-t-${task.id}`}
+                                    className={styles.previewLine}
+                                  >
+                                    <span
+                                      className={
+                                        task.checked
+                                          ? styles.previewIconOk
+                                          : styles.previewIconMuted
+                                      }
+                                    >
+                                      <CheckCircleIcon />
+                                    </span>
+                                    <div className={styles.previewTextBlock}>
+                                      <span
+                                        className={`${styles.previewTitle} ${
+                                          task.checked
+                                            ? styles.previewTitleDone
+                                            : ""
+                                        }`}
+                                      >
+                                        {task.text}
+                                      </span>
+                                    </div>
+                                  </div>
+                                ))
+                              ) : (
+                                <span className={styles.previewMeta}>
+                                  {t("no_tasks")}
+                                </span>
+                              )}
+                            </div>
+
+                            <Button
+                              variant="primary"
+                              size="sm"
+                              onClick={() => router.push(briefUrl)}
+                            >
+                              {t("v2.openThisBrief")}
+                            </Button>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            })}
+
+            {days !== "all" && (
+              <div className={styles.loadMoreRow}>
+                <button
+                  type="button"
+                  onClick={handleShowEarlierDays}
+                  className={styles.loadMoreBtn}
+                >
+                  {t("v2.showEarlierDays")}
+                </button>
+              </div>
+            )}
+          </div>
+        </>
+      )}
+
+      <Modal
+        open={showOnlyFindings && !loading}
+        onClose={() => setShowOnlyFindings(false)}
+        title={t("list_of_findings")}
+        footer={
+          <Button
+            variant="secondary"
+            onClick={() => setShowOnlyFindings(false)}
+          >
+            {t("v2.close")}
+          </Button>
+        }
+      >
+        <div className={styles.filtersRow}>
+          <select
+            className={styles.filterSelect}
+            value={selectedDepartment}
+            onChange={(e) => setSelectedDepartment(e.target.value)}
+            aria-label={t("all_departments")}
+          >
+            <option value="">{t("all_departments")}</option>
+            {departments.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.name}
+              </option>
+            ))}
+          </select>
+
+          <select
+            className={styles.filterSelect}
+            value={selectedLead}
+            onChange={(e) => setSelectedLead(e.target.value)}
+            aria-label={t("all_leads")}
+          >
+            <option value="">{t("all_leads")}</option>
+            {leads.map((l) => (
+              <option key={l.id} value={l.id}>
+                {l.name}
+              </option>
+            ))}
+          </select>
+
+          <select
+            className={styles.filterSelect}
+            value={status}
+            onChange={(e) => setStatus(e.target.value)}
+            aria-label={t("all_statuses")}
+          >
+            <option value="">{t("all_statuses")}</option>
+            <option value="submitted">{t("status_submitted")}</option>
+            <option value="progress">{t("status_in_progress")}</option>
+            <option value="incomplete">{t("status_incomplete")}</option>
+            <option value="not_started">{t("status_not_started")}</option>
+          </select>
+
+          <select
+            className={styles.filterSelect}
+            value={days}
+            onChange={(e) => setDays(e.target.value)}
+            aria-label={t("all_history")}
+          >
+            <option value="7">{t("last_days", { days: 7 })}</option>
+            <option value="30">{t("last_days", { days: 30 })}</option>
+            <option value="90">{t("last_days", { days: 90 })}</option>
+            <option value="all">{t("all_history")}</option>
+          </select>
+        </div>
+
+        <div className={styles.legacyModalList}>
+          {briefs.flatMap((brief) =>
+            (brief.findings || [])
+              .filter((f) => !selectedLead || f.user_id === selectedLead)
+              .map((finding) => {
+                const author = leads.find((u) => u.id === finding.user_id);
+                return (
+                  <div
+                    key={finding.id}
+                    className={styles.legacyFindingCard}
+                  >
+                    <div className={styles.peopleCell}>
+                      {author && <UserCircle user_name={author.name} size={20} />}
+                      <span className={styles.previewMeta}>
+                        {author ? author.name : "user"} · {getDepartmentName(brief)}{" "}
+                        {finding.created_at
+                          ? format(
+                              new Date(finding.created_at),
+                              "dd-MM-yyyy hh:mm aa"
+                            )
+                          : ""}
+                      </span>
+                    </div>
+                    <span className={styles.previewTitle}>
+                      {finding.description}
+                    </span>
+                    {finding.photo && finding.photo.length > 0 && (
+                      <Gallery imgsURLs={finding.photo} canDelete={false} />
+                    )}
+                  </div>
+                );
+              })
+          )}
+          {!briefs.some((brief) =>
+            brief.findings?.some(
+              (finding) => !selectedLead || finding.user_id === selectedLead
+            )
+          ) && <div className={styles.emptyState}>{t("no_findings")}</div>}
+        </div>
+      </Modal>
     </div>
   );
 }

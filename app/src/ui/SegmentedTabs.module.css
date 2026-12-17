@@ -1,0 +1,60 @@
+.tabs :where(*) {
+  transition: none;
+}
+
+.tabs {
+  font-family: var(--db-font-sans);
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  background-color: var(--db-bg-muted);
+  border-radius: 9px;
+  width: fit-content;
+  max-width: 100%;
+  flex-wrap: wrap;
+  box-sizing: border-box;
+}
+
+.fullWidth {
+  width: 100%;
+}
+
+.fullWidth .tab {
+  flex: 1;
+}
+
+.tab {
+  font-family: var(--db-font-sans);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 7px 12px;
+  border: 0;
+  border-radius: var(--db-radius-sm);
+  background-color: transparent;
+  color: var(--db-text-secondary);
+  font-size: 12px;
+  line-height: 1;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  text-box: trim-both cap alphabetic;
+  transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.tab:hover {
+  color: var(--db-text-primary);
+}
+
+.tab:focus-visible {
+  outline: none;
+  box-shadow: var(--db-focus-brand);
+}
+
+.tabActive {
+  background-color: var(--db-bg-surface);
+  color: var(--db-text-primary);
+  font-weight: 600;
+  box-shadow: var(--db-shadow-xs);
+}

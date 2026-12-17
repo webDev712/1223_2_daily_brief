@@ -115,20 +115,54 @@ export async function POST(request: Request) {
 
         const user_id = session.user.id;
         const company_id = session.user.company_id;
-        const permissions = session.user.permissions;
 
-        // await requireRole("manager");
+        const authRows = await sql`
+            SELECT w.id
+            FROM website_user w
+            JOIN company c ON c.id = w.company_id
+            JOIN role r ON r.id = w.role_id AND r.company_id = w.company_id
+            WHERE w.id = ${user_id}::uuid
+              AND w.company_id = ${company_id}
+              AND w.archived = false
+              AND (
+                c.main_admin_id = w.id
+                OR LOWER(r.name) = 'manager'
+                OR COALESCE((r.permissions->>'manage_configuration')::boolean, false)
+                OR COALESCE((r.permissions->>'edit_app_settings')::boolean, false)
+                OR COALESCE((r.permissions->>'reasign_reports')::boolean, false)
+                OR (COALESCE((r.permissions->>'see_all_briefs')::boolean, false) AND COALESCE((r.permissions->>'update_brief')::boolean, false))
+              )
+            LIMIT 1;
+        `;
+        if (!authRows.length) {
+            return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+        }
+
         const body = await request.json();
-        const {
-            name,
-        } = body;
+        const trimmedName = typeof body?.name === "string" ? body.name.trim() : "";
+        if (!trimmedName) {
+            return NextResponse.json({ error: "Department name is required" }, { status: 400 });
+        }
+
+        const existing = await sql`
+            SELECT id, name, is_main, company_id
+            FROM department
+            WHERE company_id = ${company_id}
+              AND is_main IS TRUE
+              AND LOWER(TRIM(name)) = LOWER(${trimmedName})
+            LIMIT 1;
+        `;
+        if (existing.length) {
+            return NextResponse.json({ success: true, department: existing[0], alreadyExists: true });
+        }
 
         const rows = await sql`
             INSERT INTO department (name, is_main, company_id)
-            VALUES (${name}, TRUE, ${company_id});
+            VALUES (${trimmedName}, TRUE, ${company_id})
+            RETURNING id, name, is_main, company_id;
         `;
 
-        return NextResponse.json({ success: true})
+        return NextResponse.json({ success: true, department: rows[0] })
     }
     catch (error) {
         console.log(error)
@@ -154,9 +188,29 @@ export async function PATCH(request: Request) {
 
         const user_id = session.user.id;
         const company_id = session.user.company_id;
-        const permissions = session.user.permissions;
 
-        // await requireRole("manager");
+        const authRows = await sql`
+            SELECT w.id
+            FROM website_user w
+            JOIN company c ON c.id = w.company_id
+            JOIN role r ON r.id = w.role_id AND r.company_id = w.company_id
+            WHERE w.id = ${user_id}::uuid
+              AND w.company_id = ${company_id}
+              AND w.archived = false
+              AND (
+                c.main_admin_id = w.id
+                OR LOWER(r.name) = 'manager'
+                OR COALESCE((r.permissions->>'manage_configuration')::boolean, false)
+                OR COALESCE((r.permissions->>'edit_app_settings')::boolean, false)
+                OR COALESCE((r.permissions->>'reasign_reports')::boolean, false)
+                OR (COALESCE((r.permissions->>'see_all_briefs')::boolean, false) AND COALESCE((r.permissions->>'update_brief')::boolean, false))
+              )
+            LIMIT 1;
+        `;
+        if (!authRows.length) {
+            return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+        }
+
         const body = await request.json();
         const {
             id,

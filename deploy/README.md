@@ -34,7 +34,7 @@ GitHub Actions устанавливает зависимости по lockfile, 
 
 Обязательные параметры: `DATABASE_URL`, `AUTH_SECRET`, `AUTH_URL`, `NEXTAUTH_URL`, `UPLOAD_DIR`. `ALLOW_DEV_LOGIN=false` сохраняет отключённым вход без пароля в публичном окружении.
 
-Для входа Google нужны `GOOGLE_CLIENT_ID` и `GOOGLE_CLIENT_SECRET`, а в Google Cloud необходимо разрешить `https://<beta-domain>/api/auth/callback/google`. Почта и Stripe используют отдельные параметры `GMAIL_USER`, `GMAIL_APP_PASSWORD`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`.
+Для входа Google нужны `GOOGLE_CLIENT_ID` и `GOOGLE_CLIENT_SECRET`, а в Google Cloud необходимо разрешить `https://<beta-domain>/api/auth/callback/google`. Почта и Stripe используют отдельные параметры `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM`, `MAIL_FROM_NAME`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`.
 
 `MIGRATION_BLOB_TOKEN` используется только разовым инструментом миграции на Fedora и не переносится в приложение, GitHub Secrets или runtime.env. Пароль БД не передаётся в GitHub Actions. Для CI используются Secrets `VPS_SSH_KEY`, `VPS_HOST`, `VPS_USER`, `VPS_KNOWN_HOSTS`. Адрес, пользователь, ключ проверки сервера и абсолютные пути не публикуются в файлах workflow.
 

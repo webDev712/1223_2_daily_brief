@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { isAuthorized } from "../sync-ppoh/route";
 import sql from "@/lib/db";
-import { sendEmail } from "../../email/route";
+import { escapeHtml, getAppBaseUrl, sendEmail } from "@/lib/mailer";
 import { format } from "date-fns";
 
 type ReportDeadlineCheck = {
@@ -35,11 +35,16 @@ async function checkReportsDeadline (request: Request) {
                 - (NOW() AT TIME ZONE c.timezone)
             ) BETWEEN INTERVAL '0 minutes' AND INTERVAL '60 minutes';
         `;
-    await Promise.all(
+    const appUrl = getAppBaseUrl();
+    const results = await Promise.allSettled(
         savedReports.map(async (report: ReportDeadlineCheck) => {
-            await sendEmail(
-                `Upcoming report deadline: ${report.name}`,
-                `
+            const safeHolderName = escapeHtml(report.holder_name);
+            const safeReportName = escapeHtml(report.name);
+            const safeCheckBefore = escapeHtml(report.check_before);
+            await sendEmail({
+                to: report.email,
+                subject: `Daily Brief | Upcoming report deadline: ${report.name}`,
+                html: `
                 <!DOCTYPE html>
                 <html>
                 <head>
@@ -116,7 +121,7 @@ async function checkReportsDeadline (request: Request) {
                                                 font-size: 25px;
                                                 line-height: 1.3;
                                             ">
-                                                Hi, ${report.holder_name}!
+                                                Hi, ${safeHolderName}!
                                             </h2>
 
                                             <p style="
@@ -158,7 +163,7 @@ async function checkReportsDeadline (request: Request) {
                                                             font-weight: 700;
                                                             line-height: 1.4;
                                                         ">
-                                                            ${report.name}
+                                                            ${safeReportName}
                                                         </p>
 
                                                         <p style="
@@ -167,7 +172,7 @@ async function checkReportsDeadline (request: Request) {
                                                             font-size: 14px;
                                                             line-height: 1.7;
                                                         ">
-                                                            <strong>Deadline:</strong> ${report.check_before}
+                                                            <strong>Deadline:</strong> ${safeCheckBefore}
                                                         </p>
 
                                                     </td>
@@ -183,7 +188,7 @@ async function checkReportsDeadline (request: Request) {
                                                             background-color: #2563eb;
                                                             border-radius: 7px;
                                                         ">
-                                                        <a href="https://dytabrief.com/daily-brief?date=${format(new Date(report.date), 'dd-MM-yyyy')}&department_id=${report.department_id}"
+                                                        <a href="${appUrl}/daily-brief?date=${format(new Date(report.date), 'dd-MM-yyyy')}&department_id=${encodeURIComponent(report.department_id)}"
                                                             style="
                                                                 display: inline-block;
                                                                 padding: 14px 28px;
@@ -244,11 +249,15 @@ async function checkReportsDeadline (request: Request) {
                 </body>
                 </html>
                 `,
-                report.email
-            );
+            });
         })
     );
-    return NextResponse.json(JSON.stringify({reportWithDeadlinesSoon: savedReports.length}));
+    const failed = results.filter((r) => r.status === "rejected").length;
+    return NextResponse.json({
+        reportWithDeadlinesSoon: savedReports.length,
+        sent: savedReports.length - failed,
+        failed,
+    });
 }
 
 

@@ -1,39 +1,6 @@
-import nodemailer from "nodemailer";
 import { NextResponse } from "next/server";
-import sql from "@/lib/db"
 import { auth } from "@/auth";
-
-
-const transporter = nodemailer.createTransport({
-    service: "gmail",
-    auth: {
-        user: process.env.GMAIL_USER,
-        pass: process.env.GMAIL_APP_PASSWORD,
-    },
-});
-
-export async function sendEmail (subject: string, html: string, email: string) {
-    try {
-        await transporter.sendMail({
-            from: `"Daily Brief" <${process.env.GMAIL_USER}>`,
-            to: email,
-            subject: `Daily Brief | ${subject}`,
-            html: html
-        });
-        transporter.verify((error, success) => {
-            if (error) {
-                console.error("GMAIL SMTP ERROR:", error);
-            } else {
-                console.log("GMAIL SMTP READY:", success);
-            }
-        });
-        console.log(`Email sent to ${email}`);
-    }
-    catch (error){
-        console.log(error)
-    }
-
-}
+import { escapeHtml, getAppBaseUrl, sendEmail } from "@/lib/mailer";
 
 
 export async function POST(request: Request) {
@@ -55,8 +22,23 @@ export async function POST(request: Request) {
             message,
         } = body;
 
+        if (typeof to_user_email !== "string" || !to_user_email.trim()) {
+            return NextResponse.json(
+                { error: "Recipient email is required" },
+                { status: 400 }
+            );
+        }
+
+        const safeFromName = escapeHtml(from_user_name);
+        const safeToName = escapeHtml(to_user_name);
+        const safeMessage = escapeHtml(message);
+        const appUrl = getAppBaseUrl();
+
         try {
-            sendEmail(`New message from ${from_user_name}`, `
+            await sendEmail({
+                to: to_user_email,
+                subject: `Daily Brief | New message from ${String(from_user_name ?? "").trim() || "Daily Brief"}`,
+                html: `
                 <!DOCTYPE html>
                 <html>
                 <head>
@@ -133,7 +115,7 @@ export async function POST(request: Request) {
                                                 font-size: 25px;
                                                 line-height: 1.3;
                                             ">
-                                                Hi, ${to_user_name}!
+                                                Hi, ${safeToName}!
                                             </h2>
 
                                             <p style="
@@ -144,7 +126,7 @@ export async function POST(request: Request) {
                                             ">
                                                 You have received a new message from
                                                 <strong style="color: #0f172a;">
-                                                    ${from_user_name}
+                                                    ${safeFromName}
                                                 </strong>
                                                 in your Daily Brief account.
                                             </p>
@@ -167,7 +149,7 @@ export async function POST(request: Request) {
                                                             text-transform: uppercase;
                                                             letter-spacing: 0.8px;
                                                         ">
-                                                            Message from ${from_user_name}
+                                                            Message from ${safeFromName}
                                                         </p>
 
                                                         <p style="
@@ -177,7 +159,7 @@ export async function POST(request: Request) {
                                                             line-height: 1.7;
                                                             white-space: pre-wrap;
                                                             word-break: break-word;
-                                                        ">${message}
+                                                        ">${safeMessage}
                                                         </p>
 
                                                     </td>
@@ -193,7 +175,7 @@ export async function POST(request: Request) {
                                                             background-color: #2563eb;
                                                             border-radius: 7px;
                                                         ">
-                                                        <a href="${process.env.AUTH_URL}/landing"
+                                                        <a href="${appUrl}/landing"
                                                             style="
                                                                 display: inline-block;
                                                                 padding: 14px 28px;
@@ -253,9 +235,14 @@ export async function POST(request: Request) {
                     </table>
                 </body>
                 </html>
-            `,to_user_email);
+            `,
+            });
         } catch (emailError) {
             console.error("Failed to send email:", emailError);
+            return NextResponse.json(
+                { error: "Failed to send email" },
+                { status: 502 }
+            );
         }
 
         return NextResponse.json({
@@ -266,7 +253,7 @@ export async function POST(request: Request) {
         console.error(error);
 
         return NextResponse.json(
-            { error: "Database error" },
+            { error: "Failed to process email request" },
             { status: 500 }
         );
     }

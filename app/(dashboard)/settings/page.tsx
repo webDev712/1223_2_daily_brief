@@ -1,20 +1,34 @@
-'use client';
+"use client";
 
-import Loader from '@/app/src/components/Loader';
-import { useState, useEffect } from 'react';
-import { useTranslations } from 'next-intl';
-import { User, CompanyToDisplay, Company, Plan, Billing, Department, Shift } from '@/lib/types';
-import './page.css'
-import UserCircle from '@/app/src/components/UserCircle';
-import { getRoles } from '@/lib/config';
-import generatePhoneNumber from '@/lib/phone';
-import { toast } from 'sonner';
-import capitalize from '@/lib/text';
-import { format } from 'date-fns';
-import Link from 'next/link';
-import formatTime12Hour from '@/lib/time';
+import { useState, useEffect, useMemo } from "react";
+import { useRouter } from "next/navigation";
+import { useTranslations } from "next-intl";
+import { User, CompanyToDisplay, Department, Shift } from "@/lib/types";
+import Loader from "@/app/src/components/Loader";
+import { getRoles } from "@/lib/config";
+import generatePhoneNumber from "@/lib/phone";
+import { toast } from "sonner";
+import capitalize from "@/lib/text";
+import { format } from "date-fns";
+import Link from "next/link";
+import formatTime12Hour from "@/lib/time";
+import {
+  Badge,
+  Button,
+  Card,
+  Field,
+  Input,
+  Modal,
+  PageHeader,
+  SegmentedTabs,
+  Select,
+  StatusLabel,
+  Switch,
+} from "@/app/src/ui";
+import { SETTINGS_LEGACY_UI } from "./settingsConfig";
+import styles from "./settings.module.css";
 
-export function sortShifts (shifts: Shift[]): Shift[] {
+export function sortShifts(shifts: Shift[]): Shift[] {
   return [...shifts].sort((a: Shift, b: Shift) => {
     const toMinutes = (name: string) => {
       const [time, period] = name.split(" ");
@@ -28,26 +42,197 @@ export function sortShifts (shifts: Shift[]): Shift[] {
 
     return toMinutes(a.name) - toMinutes(b.name);
   });
-};
+}
 
+type SettingsTab = "departments" | "days_off" | "my" | "company" | "data";
+type DayOffScope = "company" | "departments" | "shifts";
+type DayOffRepeat = "none" | "yearly" | "monthly";
 
+interface CompanyDayOff {
+  id: string;
+  date: string;
+  name: string;
+  repeats: DayOffRepeat;
+  scope: DayOffScope;
+  departmentIds: string[];
+  shiftIds: string[];
+}
+
+const DAY_LETTERS = ["M", "T", "W", "T", "F", "S", "S"];
+const DAY_SHORT_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const DEFAULT_WORKING_DAYS = [true, true, true, true, true, true, false];
+
+function getInitials(name?: string | null): string {
+  const clean = (name || "").trim();
+  if (!clean) return "U";
+  const parts = clean.split(/\s+/);
+  if (parts.length === 1) return parts[0].charAt(0).toUpperCase();
+  return `${parts[0].charAt(0)}${parts[parts.length - 1].charAt(0)}`.toUpperCase();
+}
+
+function getLatestShiftAutoCloseTime(shifts: Shift[]): string | null {
+  if (!shifts.length) return null;
+  let maxEndMinutes = -1;
+
+  for (const shift of shifts) {
+    const parts = shift.name.split("-").map((s) => s.trim());
+    const endPart = parts[1] || parts[0];
+    if (!endPart) continue;
+    const match = endPart.match(/(\d{1,2}):(\d{2})\s*(AM|PM)/i);
+    if (!match) continue;
+    let hours = Number(match[1]);
+    const minutes = Number(match[2]);
+    const period = match[3].toUpperCase();
+    if (period === "PM" && hours !== 12) hours += 12;
+    if (period === "AM" && hours === 12) hours = 0;
+    const total = hours * 60 + minutes + 15;
+    if (total > maxEndMinutes) maxEndMinutes = total;
+  }
+
+  if (maxEndMinutes < 0) return null;
+  const wrapped = maxEndMinutes % (24 * 60);
+  const h24 = Math.floor(wrapped / 60);
+  const mins = wrapped % 60;
+  const period = h24 >= 12 ? "PM" : "AM";
+  const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+  return `${h12}:${String(mins).padStart(2, "0")} ${period}`;
+}
+
+function formatDayRangeSummary(
+  days: boolean[],
+  allLabel: string,
+  noneLabel: string,
+  template: (days: string) => string
+): string {
+  const activeIndices = days.map((on, i) => (on ? i : -1)).filter((i) => i >= 0);
+  if (activeIndices.length === 7) return allLabel;
+  if (activeIndices.length === 0) return noneLabel;
+  const names = activeIndices.map((i) => DAY_SHORT_NAMES[i]);
+  return template(names.join(", "));
+}
+
+function PlusIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+      <path
+        d="M9 3.75V14.25M3.75 9H14.25"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+function TrashIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+      <path
+        d="M2.25 4.5H15.75M6 4.5V3C6 2.58579 6.33579 2.25 6.75 2.25H11.25C11.6642 2.25 12 2.58579 12 3V4.5M14.25 4.5V15C14.25 15.4142 13.9142 15.75 13.5 15.75H4.5C4.08579 15.75 3.75 15.4142 3.75 15V4.5"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function ClockIcon() {
+  return (
+    <svg width="15" height="15" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+      <path
+        d="M9 16.5C13.1421 16.5 16.5 13.1421 16.5 9C16.5 4.85786 13.1421 1.5 9 1.5C4.85786 1.5 1.5 4.85786 1.5 9C1.5 13.1421 4.85786 16.5 9 16.5Z"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M9 4.5V9L12 10.5"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function ShieldIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+      <path
+        d="M9 16.5C9 16.5 15 13.5 15 9V3.75L9 1.5L3 3.75V9C3 13.5 9 16.5 9 16.5Z"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function KeyIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+      <path
+        d="M11.625 6.375H11.6325M1.875 13.5L7.05 8.325C6.81951 7.66956 6.75902 6.96658 6.87425 6.28204C6.98948 5.5975 7.27664 4.9539 7.70875 4.41172C8.14086 3.86954 8.70371 3.44658 9.34436 3.18259C9.98501 2.91861 10.6824 2.82231 11.3711 2.90273C12.0598 2.98316 12.717 3.23764 13.281 3.64227C13.845 4.04689 14.2974 4.58829 14.5957 5.21565C14.8941 5.84301 15.0285 6.5359 14.9866 7.22929C14.9447 7.92268 14.7279 8.59394 14.3565 9.18001C13.8543 9.97355 13.1162 10.5934 12.2449 10.9531C11.3736 11.3127 10.4133 11.3941 9.495 11.1863L7.875 12.75H6V14.625H4.125V16.125H1.875V13.5Z"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function PlugIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+      <path
+        d="M9 16.5V12.75M6.75 6V2.25M11.25 6V2.25M5.25 6H12.75V9C12.75 9.99456 12.3549 10.9484 11.6517 11.6517C10.9484 12.3549 9.99456 12.75 9 12.75C8.00544 12.75 7.05161 12.3549 6.34835 11.6517C5.64509 10.9484 5.25 9.99456 5.25 9V6Z"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function AlertIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+      <path
+        d="M7.7175 2.89501L1.365 13.5C1.23402 13.7268 1.16472 13.984 1.16399 14.2459C1.16326 14.5078 1.23112 14.7654 1.36083 14.9929C1.49054 15.2205 1.67758 15.4099 1.90335 15.5425C2.12912 15.675 2.38575 15.7461 2.6475 15.7485H15.3525C15.6142 15.7461 15.8709 15.675 16.0966 15.5425C16.3224 15.4099 16.5095 15.2205 16.6392 14.9929C16.7689 14.7654 16.8367 14.5078 16.836 14.2459C16.8353 13.984 16.766 13.7268 16.635 13.5L10.2825 2.89501C10.1488 2.67458 9.96054 2.49235 9.73589 2.36587C9.51124 2.2394 9.25779 2.17294 9 2.17294C8.74221 2.17294 8.48876 2.2394 8.26411 2.36587C8.03946 2.49235 7.85119 2.67458 7.7175 2.89501Z"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path d="M9 6.75V9.75" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+      <circle cx="9" cy="12.375" r="0.75" fill="currentColor" />
+    </svg>
+  );
+}
 
 export default function Settings() {
-  const t = useTranslations('settings');
+  const router = useRouter();
+  const t = useTranslations("settings");
   const strong = (chunks: React.ReactNode) => <strong>{chunks}</strong>;
 
-  const [user, setUser] = useState<User | null>()
+  const [user, setUser] = useState<User | null>();
   const [loading, setLoading] = useState(true);
   const [reload, setReload] = useState(0);
   const [showSubmitArchive, setShowSubmitArchive] = useState(false);
   const [dataChanged, setDataChanged] = useState(false);
   const [company, setCompany] = useState<CompanyToDisplay>();
-  const [showAssignAnotherAdmin, setShowAssignAnotherAdmin] = useState(false)
+  const [showAssignAnotherAdmin, setShowAssignAnotherAdmin] = useState(false);
   const [users, setUsers] = useState<User[]>([]);
   const [selectedNewAdmin, setSelectedNewAdmin] = useState<string>();
-  const [plans, setPlans] = useState<Plan[]>();
   const [companyName, setCompanyName] = useState<string>();
-  const [smrtApiKey, setSmrtApiKey] = useState('');
+  const [smrtApiKey, setSmrtApiKey] = useState("");
   const [invenasset, setInvenasset] = useState<{
     configured: boolean;
     connection: { company_name: string; active: boolean } | null;
@@ -55,23 +240,71 @@ export default function Settings() {
   const [invenassetBusy, setInvenassetBusy] = useState(false);
   const [invenassetError, setInvenassetError] = useState(false);
   const [allowSave, setAllowSave] = useState(false);
-  const [billings, setBillings] = useState<Billing[]>();
   const [departments, setDepartments] = useState<Department[]>([]);
+  const [selectedDepartmentId, setSelectedDepartmentId] = useState<string>("");
   const [showDeleteDepartment, setShowDeleteDepartment] = useState(false);
   const [showDeleteShift, setShowDeleteShift] = useState(false);
   const [departmentToDelete, setDepartmentToDelete] = useState<Department>();
   const [shiftToDelete, setShiftToDelete] = useState<Shift>();
   const [showAddDepartment, setShowAddDepartment] = useState(false);
   const [showAddShift, setShowAddShift] = useState(false);
-  const [newDeparmentName, setNewDeparmentName] = useState('');
+  const [newDeparmentName, setNewDeparmentName] = useState("");
   const [shifts, setShifts] = useState<Shift[]>([]);
+  const [shiftFrom, setShiftFrom] = useState("08:00");
+  const [shiftTo, setShiftTo] = useState("16:00");
 
-  const isManager = !!user && (
-    company?.main_admin_id === user.id
-    || user.role?.toLowerCase() === 'manager'
-    || user.permissions.edit_app_settings === true
-    || user.permissions.reasign_reports === true
-    || (user.permissions.see_all_briefs === true && user.permissions.update_brief === true)
+  const [selectedSettings, setSelectedSettings] = useState<SettingsTab>("my");
+
+  const [deptWorkingDays, setDeptWorkingDays] = useState<Record<string, boolean[]>>({});
+  const [shiftDaysMap, setShiftDaysMap] = useState<Record<string, boolean[]>>({});
+  const [editingShiftDays, setEditingShiftDays] = useState<Shift | null>(null);
+  const [leadsCanEditSchedule, setLeadsCanEditSchedule] = useState(true);
+  const [showAllMembers, setShowAllMembers] = useState(false);
+
+  const [daysOff, setDaysOff] = useState<CompanyDayOff[]>([
+    {
+      id: "holiday-thanksgiving-2026",
+      date: "2026-11-26",
+      name: "Thanksgiving",
+      repeats: "yearly",
+      scope: "company",
+      departmentIds: [],
+      shiftIds: [],
+    },
+  ]);
+  const [showDayOffModal, setShowDayOffModal] = useState(false);
+  const [editingDayOffId, setEditingDayOffId] = useState<string | null>(null);
+  const [dayOffForm, setDayOffForm] = useState<Omit<CompanyDayOff, "id">>({
+    name: "",
+    date: "2026-11-26",
+    repeats: "none",
+    scope: "company",
+    departmentIds: [],
+    shiftIds: [],
+  });
+
+  const isCompanyOwner = Boolean(company && user && company.main_admin_id === user.id);
+
+  const isManager =
+    !!user &&
+    (isCompanyOwner ||
+      user.role?.toLowerCase() === "manager" ||
+      user.permissions.edit_app_settings === true ||
+      user.permissions.reasign_reports === true ||
+      (user.permissions.see_all_briefs === true && user.permissions.update_brief === true));
+
+  const canSeeProfile = Boolean(user?.permissions.see_profile_settings);
+  const canEditProfile = Boolean(user?.permissions.edit_profile_settings);
+  const canManageConfiguration = Boolean(
+    user?.permissions.manage_configuration || isManager
+  );
+  const canSeeDataSecurity = Boolean(
+    user?.permissions.see_app_settings ||
+      user?.permissions.edit_app_settings ||
+      isManager
+  );
+  const canEditAppSettings = Boolean(
+    user?.permissions.edit_app_settings || isManager
   );
 
   useEffect(() => {
@@ -79,8 +312,11 @@ export default function Settings() {
     const controller = new AbortController();
     async function loadConnection() {
       try {
-        const response = await fetch('/api/integrations/invenasset', { signal: controller.signal, cache: 'no-store' });
-        if (!response.ok) throw new Error('connection_unavailable');
+        const response = await fetch("/api/integrations/invenasset", {
+          signal: controller.signal,
+          cache: "no-store",
+        });
+        if (!response.ok) throw new Error("connection_unavailable");
         setInvenasset(await response.json());
         setInvenassetError(false);
       } catch {
@@ -93,625 +329,1563 @@ export default function Settings() {
 
   useEffect(() => {
     const url = new URL(window.location.href);
-    const result = url.searchParams.get('invenasset');
-    if (!['connected', 'cancelled', 'error'].includes(result || '')) return;
-    setSelectedSettings('data');
-    if (result === 'connected') toast.success(t('invenasset.connected'));
-    if (result === 'error') toast.error(t('invenasset.error'));
-    url.searchParams.delete('invenasset');
-    window.history.replaceState(null, '', url.pathname + url.search + url.hash);
-  }, [t]);
+    const result = url.searchParams.get("invenasset");
+    if (!["connected", "cancelled", "error"].includes(result || "")) return;
+    if (SETTINGS_LEGACY_UI.showDataSecurityTab && canSeeDataSecurity) {
+      setSelectedSettings("data");
+    }
+    if (result === "connected") toast.success(t("invenasset.connected"));
+    if (result === "error") toast.error(t("invenasset.error"));
+    url.searchParams.delete("invenasset");
+    window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+  }, [canSeeDataSecurity, t]);
 
   const connectInvenasset = async () => {
+    if (!canEditAppSettings || !isManager) return;
     setInvenassetBusy(true);
     try {
-      const response = await fetch('/api/integrations/invenasset', { method: 'POST', signal: AbortSignal.timeout(20000) });
+      const response = await fetch("/api/integrations/invenasset", {
+        method: "POST",
+        signal: AbortSignal.timeout(20000),
+      });
       const result = await response.json();
-      if (!response.ok || !result.url) throw new Error('connection_failed');
+      if (!response.ok || !result.url) throw new Error("connection_failed");
       window.location.assign(result.url);
     } catch {
-      toast.error(t('invenasset.error'));
+      toast.error(t("invenasset.error"));
       setInvenassetBusy(false);
     }
-  }
+  };
 
   const disconnectInvenasset = async () => {
+    if (!canEditAppSettings || !isManager) return;
     setInvenassetBusy(true);
     try {
-      const response = await fetch('/api/integrations/invenasset', { method: 'DELETE', signal: AbortSignal.timeout(20000) });
-      if (!response.ok) throw new Error('disconnect_failed');
+      const response = await fetch("/api/integrations/invenasset", {
+        method: "DELETE",
+        signal: AbortSignal.timeout(20000),
+      });
+      if (!response.ok) throw new Error("disconnect_failed");
       setInvenasset({ configured: true, connection: null });
-      toast.success(t('invenasset.disconnected'));
+      toast.success(t("invenasset.disconnected"));
     } catch {
-      toast.error(t('invenasset.error'));
+      toast.error(t("invenasset.error"));
     } finally {
       setInvenassetBusy(false);
     }
-  }
+  };
 
-  const changeUser = (user: User) => {
+  const changeUser = (nextUser: User) => {
     if (dataChanged === false) setDataChanged(true);
-    setUser(user);
-  }
+    setUser(nextUser);
+  };
+
   useEffect(() => {
     async function load() {
       setLoading(true);
       const me_res = await fetch("/api/me");
       const me_user = await me_res.json();
       setUser(me_user);
-      const company_res = await fetch('/api/company');
+
+      const company_res = await fetch("/api/company");
       const company_data = await company_res.json();
-      console.log('company_data')
-      console.log(company_data)
-      const users_res = await fetch('/api/users');
+
+      const users_res = await fetch("/api/users");
       let users_data = await users_res.json();
-      users_data = users_data.sort((a: User, b: User) => b.user_role.localeCompare(a.user_role))
-      // const plans_res = await fetch('/api/plan');
-      // const plans_data = await plans_res.json();
-      // setPlans(plans_data);
-      const billings_res = await fetch('/api/billing');
-      const billings_data = await billings_res.json();
-      const departments_res = await fetch(`/api/departments`);
+      users_data = users_data.sort((a: User, b: User) =>
+        b.user_role.localeCompare(a.user_role)
+      );
+
+      await fetch("/api/billing");
+
+      const departments_res = await fetch("/api/departments");
       if (!departments_res.ok) {
-        console.error("Failed to load departments");
         setLoading(false);
         return;
       }
       let departments_data = await departments_res.json();
-      departments_data = departments_data.filter((dep: Department) => dep.is_main === true).sort((a: Department, b: Department) => a.name.localeCompare(b.name))
-      console.log('departments_data')
-      console.log(departments_data)
+      departments_data = departments_data
+        .filter((dep: Department) => dep.is_main === true)
+        .sort((a: Department, b: Department) => a.name.localeCompare(b.name));
       setDepartments(departments_data);
-      const shifts_res = await fetch(`/api/shifts`);
+      setSelectedDepartmentId((prev) =>
+        prev && departments_data.some((d: Department) => String(d.id) === prev)
+          ? prev
+          : departments_data[0]
+            ? String(departments_data[0].id)
+            : ""
+      );
+
+      const shifts_res = await fetch("/api/shifts");
       if (!shifts_res.ok) {
-        console.error("Failed to load shifts");
         setLoading(false);
         return;
       }
       let shifts_data = await shifts_res.json();
-      shifts_data = shifts_data.filter((shift: Shift) => shift.archived != true).sort((a: Shift, b: Shift) => a.name.localeCompare(b.name))
-      console.log('shifts_data')
-      console.log(shifts_data)
+      shifts_data = shifts_data
+        .filter((shift: Shift) => shift.archived != true)
+        .sort((a: Shift, b: Shift) => a.name.localeCompare(b.name));
       setShifts(sortShifts(shifts_data));
 
-      setBillings(billings_data)
-      setUsers(users_data)
+      setUsers(users_data);
       setCompany(company_data[0]);
-      setCompanyName(company_data[0].name)
-      setSelectedNewAdmin(company_data[0].main_admin_id)
+      setCompanyName(company_data[0].name);
+      setSelectedNewAdmin(company_data[0].main_admin_id);
       setAllowSave(false);
       setLoading(false);
     }
-    load()
-  }, [reload])
-  const saveUser = () => {
-    setLoading(true)
-    fetch('/api/user', {method: 'PATCH', headers: {"Content-Type": "application/json"}, body: JSON.stringify({...user, department: user?.department_id ?? null, archived: false})}).then(res => {
-      if (res.status === 200) {
-        setReload(prev => prev + 1)
-        toast.success(t('toast.userSaved'))
-      }
-      else{
-        toast.error(t('toast.userSaveError'))
-      }
-      setLoading(false)
-      setDataChanged(false)
-    })
-  }
-  const [selectedSettings, setSelectedSettings] = useState('my')
-  const archiveUserAccount = (user: User | null | undefined) => {
-    if (!user) return;
-    fetch('/api/user', {method: 'PATCH', headers: {"Content-Type": "application/json"}, body: JSON.stringify({...user, department: user.department_id ?? null, archived: true})}).then(res => {
-      if (res.status === 200) {
-        toast.success(t('toast.accountArchived'));
-        setTimeout(() => { window.location.href = "/landing" }, 5000)
-      }
-    })
-  }
+    load();
+  }, [reload]);
 
-  const sendCompany = async (company: CompanyToDisplay | undefined) => {
-    if (!company) return;
+  const saveUser = () => {
+    if (!canEditProfile || !user) return;
+    setLoading(true);
+    fetch("/api/user", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        ...user,
+        department: user?.department_id ?? null,
+        archived: false,
+      }),
+    }).then((res) => {
+      if (res.status === 200) {
+        setReload((prev) => prev + 1);
+        toast.success(t("toast.userSaved"));
+      } else {
+        toast.error(t("toast.userSaveError"));
+      }
+      setLoading(false);
+      setDataChanged(false);
+    });
+  };
+
+  const archiveUserAccount = (targetUser: User | null | undefined) => {
+    if (!targetUser || !canEditProfile) return;
+    fetch("/api/user", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        ...targetUser,
+        department: targetUser.department_id ?? null,
+        archived: true,
+      }),
+    }).then((res) => {
+      if (res.status === 200) {
+        toast.success(t("toast.accountArchived"));
+        setTimeout(() => {
+          window.location.href = "/landing";
+        }, 5000);
+      }
+    });
+  };
+
+  const sendCompany = async (nextCompany: CompanyToDisplay | undefined) => {
+    if (!nextCompany || !isCompanyOwner) return;
     setShowAssignAnotherAdmin(false);
     setLoading(true);
-    const company_res = await fetch('/api/company', {
+    const company_res = await fetch("/api/company", {
       method: "PATCH",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(company)
-    })
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(nextCompany),
+    });
     if (!company_res.ok) {
-      toast.error(t('toast.companySaveError'));
-      setLoading(false)
+      toast.error(t("toast.companySaveError"));
+      setLoading(false);
       return;
     }
-    setReload(prev => prev + 1);
-  }
+    setReload((prev) => prev + 1);
+  };
 
   const saveIntegration = async () => {
+    if (!canEditAppSettings) return;
     const trimmed = smrtApiKey.trim();
     if (!trimmed) return;
     setLoading(true);
-    const company_res = await fetch('/api/company', {
+    const company_res = await fetch("/api/company", {
       method: "PATCH",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ smrt_api_key: trimmed })
-    })
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ smrt_api_key: trimmed }),
+    });
     if (!company_res.ok) {
-      toast.error(t('toast.companySaveError'));
-      setLoading(false)
+      toast.error(t("toast.companySaveError"));
+      setLoading(false);
       return;
     }
-    setSmrtApiKey('');
-    setReload(prev => prev + 1);
-  }
+    setSmrtApiKey("");
+    setReload((prev) => prev + 1);
+  };
 
   const addDepartment = async () => {
+    if (!canManageConfiguration) return;
+    const trimmed = newDeparmentName.trim();
+    if (!trimmed) return;
     setLoading(true);
-      const department_res = await fetch('/api/departments', {
+    const department_res = await fetch("/api/departments", {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({name: newDeparmentName})
-    })
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: trimmed }),
+    });
     if (!department_res.ok) {
-      console.log("Error while sending company data.");
-      setLoading(false)
+      setLoading(false);
       return;
     }
     setShowAddDepartment(false);
-    setReload(prev => prev + 1);
-    
-    toast.success(t('toast.departmentAdded', { name: newDeparmentName }))
-    
+    setNewDeparmentName("");
+    setReload((prev) => prev + 1);
+    toast.success(t("toast.departmentAdded", { name: trimmed }));
     setLoading(false);
-  }
+  };
 
   const editDepartment = async (dep: Department) => {
+    if (!canManageConfiguration) return;
     setLoading(true);
-      const department_res = await fetch('/api/departments', {
+    const department_res = await fetch("/api/departments", {
       method: "PATCH",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(dep)
-    })
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(dep),
+    });
     if (!department_res.ok) {
-      console.log("Error while sending company data.");
-      setLoading(false)
+      setLoading(false);
       return;
     }
     setShowDeleteDepartment(false);
-    toast.info(t('toast.departmentDeleted', { name: dep.name }))
-    if (dep.is_main === false){
-      setDepartments(prev => prev.filter((department: Department) => 
-        dep.id === department.id ? false : true
-      ))
-
-    }
-    else{
-      setDepartments(prev =>
+    toast.info(t("toast.departmentDeleted", { name: dep.name }));
+    if (dep.is_main === false) {
+      setDepartments((prev) =>
+        prev.filter((department: Department) => dep.id !== department.id)
+      );
+      if (String(dep.id) === selectedDepartmentId) {
+        setSelectedDepartmentId("");
+      }
+    } else {
+      setDepartments((prev) =>
         prev.map((department: Department) =>
           department.id === dep.id ? dep : department
         )
       );
     }
     setLoading(false);
-  }
+  };
 
   const addShift = async () => {
+    if (!canManageConfiguration) return;
     setLoading(true);
-      const shift_res = await fetch('/api/shift', {
+    const formattedName = `${formatTime12Hour(shiftFrom)} - ${formatTime12Hour(shiftTo)}`;
+    const shift_res = await fetch("/api/shift", {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({name: `${formatTime12Hour(shiftFrom)} - ${formatTime12Hour(shiftTo)}`})
-    })
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: formattedName }),
+    });
     if (!shift_res.ok) {
-      console.log("Error while sending shift data.");
-      setLoading(false)
+      setLoading(false);
       return;
     }
     setShowAddShift(false);
-    setReload(prev => prev + 1);
-    
-    toast.success(t('toast.shiftAdded', { name: `${formatTime12Hour(shiftFrom)} - ${formatTime12Hour(shiftTo)}` }))
-    
+    setReload((prev) => prev + 1);
+    toast.success(t("toast.shiftAdded", { name: formattedName }));
     setLoading(false);
-  }
-
+  };
 
   const editShift = async (shift: Shift) => {
+    if (!canManageConfiguration) return;
     setLoading(true);
-      const shift_res = await fetch('/api/shift', {
+    const shift_res = await fetch("/api/shift", {
       method: "PATCH",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(shift)
-    })
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(shift),
+    });
     if (!shift_res.ok) {
-      console.log("Error while shift data.");
-      setLoading(false)
+      setLoading(false);
       return;
     }
     setShowDeleteShift(false);
-    toast.info(t('toast.shiftDeleted', { name: shift.name }))
-    if (shift.archived === false){
-      setShifts(prev => sortShifts(
-        prev.filter((shift_local: Shift) => shift.id === shift_local.id ? false : true
-      )))
-
-    }
-    else{
-      setShifts(prev =>
-        sortShifts(prev.map((shift_local: Shift) =>
-          shift_local.id === shift.id ? shift : shift_local
-        ))
+    toast.info(t("toast.shiftDeleted", { name: shift.name }));
+    if (shift.archived === false) {
+      setShifts((prev) =>
+        sortShifts(prev.filter((shiftLocal: Shift) => shift.id !== shiftLocal.id))
+      );
+    } else {
+      setShifts((prev) =>
+        sortShifts(
+          prev.map((shiftLocal: Shift) =>
+            shiftLocal.id === shift.id ? shift : shiftLocal
+          )
+        )
       );
     }
-    setReload(prev => prev + 1)
+    setReload((prev) => prev + 1);
     setLoading(false);
+  };
+
+  const selectedDepartment = useMemo(
+    () =>
+      departments.find((dep) => String(dep.id) === selectedDepartmentId) ||
+      departments[0],
+    [departments, selectedDepartmentId]
+  );
+
+  const selectedWorkingDays = useMemo(() => {
+    if (!selectedDepartment) return DEFAULT_WORKING_DAYS;
+    return deptWorkingDays[String(selectedDepartment.id)] || DEFAULT_WORKING_DAYS;
+  }, [deptWorkingDays, selectedDepartment]);
+
+  const toggleWorkingDay = (dayIdx: number) => {
+    if (!selectedDepartment || !canManageConfiguration) return;
+    const key = String(selectedDepartment.id);
+    setDeptWorkingDays((prev) => {
+      const current = prev[key] || DEFAULT_WORKING_DAYS;
+      return {
+        ...prev,
+        [key]: current.map((val, idx) => (idx === dayIdx ? !val : val)),
+      };
+    });
+  };
+
+  const getShiftDays = (shiftId: string | number) =>
+    shiftDaysMap[String(shiftId)] || DEFAULT_WORKING_DAYS;
+
+  const toggleShiftDay = (shiftId: string | number, dayIdx: number) => {
+    const key = String(shiftId);
+    setShiftDaysMap((prev) => {
+      const current = prev[key] || DEFAULT_WORKING_DAYS;
+      return {
+        ...prev,
+        [key]: current.map((val, idx) => (idx === dayIdx ? !val : val)),
+      };
+    });
+  };
+
+  const departmentMembers = useMemo(() => {
+    if (!selectedDepartment) return [];
+    const userMap = new Map(users.map((u) => [String(u.id), u]));
+    return (selectedDepartment.users || []).map((member) => {
+      const full = userMap.get(String(member.id));
+      return {
+        id: String(member.id),
+        name: full?.name || member.name,
+        role: full?.user_role || full?.role || "",
+      };
+    });
+  }, [selectedDepartment, users]);
+
+  const visibleMembers = showAllMembers
+    ? departmentMembers
+    : departmentMembers.slice(0, 5);
+
+  const autoCloseTime = useMemo(() => getLatestShiftAutoCloseTime(shifts), [shifts]);
+
+  const tabOptions = useMemo(() => {
+    const base: { value: SettingsTab; label: string }[] = [];
+    if (SETTINGS_LEGACY_UI.showMyProfileTab && canSeeProfile) {
+      base.push({ value: "my", label: t("tabs.myProfile") });
+    }
+    if (SETTINGS_LEGACY_UI.showCompanyTab && isCompanyOwner) {
+      base.push({ value: "company", label: t("tabs.company") });
+    }
+    if (canManageConfiguration) {
+      base.push({ value: "departments", label: t("tabs.departmentsShifts") });
+      base.push({ value: "days_off", label: t("tabs.companyDaysOff") });
+    }
+    if (SETTINGS_LEGACY_UI.showDataSecurityTab && canSeeDataSecurity) {
+      base.push({ value: "data", label: t("tabs.dataSecurity") });
+    }
+    return base;
+  }, [canManageConfiguration, canSeeDataSecurity, canSeeProfile, isCompanyOwner, t]);
+
+  useEffect(() => {
+    if (loading || !user || tabOptions.length === 0) return;
+    if (!tabOptions.some((tab) => tab.value === selectedSettings)) {
+      setSelectedSettings(tabOptions[0].value);
+    }
+  }, [loading, selectedSettings, tabOptions, user]);
+
+  const sortedDaysOff = useMemo(
+    () => [...daysOff].sort((a, b) => a.date.localeCompare(b.date)),
+    [daysOff]
+  );
+
+  const nextDayOffId = useMemo(() => {
+    const todayIso = new Date().toISOString().slice(0, 10);
+    return sortedDaysOff.find((d) => d.date >= todayIso)?.id || null;
+  }, [sortedDaysOff]);
+
+  const openAddDayOffModal = () => {
+    setEditingDayOffId(null);
+    setDayOffForm({
+      name: "",
+      date: new Date().toISOString().slice(0, 10),
+      repeats: "none",
+      scope: "company",
+      departmentIds: [],
+      shiftIds: [],
+    });
+    setShowDayOffModal(true);
+  };
+
+  const openEditDayOffModal = (entry: CompanyDayOff) => {
+    setEditingDayOffId(entry.id);
+    setDayOffForm({
+      name: entry.name,
+      date: entry.date,
+      repeats: entry.repeats,
+      scope: entry.scope,
+      departmentIds: [...entry.departmentIds],
+      shiftIds: [...entry.shiftIds],
+    });
+    setShowDayOffModal(true);
+  };
+
+  const saveDayOff = () => {
+    const trimmedName = dayOffForm.name.trim();
+    if (!trimmedName || !dayOffForm.date) return;
+    if (editingDayOffId) {
+      setDaysOff((prev) =>
+        prev.map((item) =>
+          item.id === editingDayOffId ? { id: item.id, ...dayOffForm, name: trimmedName } : item
+        )
+      );
+    } else {
+      setDaysOff((prev) => [
+        ...prev,
+        { id: `dayoff-${Date.now()}`, ...dayOffForm, name: trimmedName },
+      ]);
+    }
+    setShowDayOffModal(false);
+  };
+
+  const toggleDayOffDepartment = (depId: string) => {
+    setDayOffForm((prev) => {
+      const exists = prev.departmentIds.includes(depId);
+      return {
+        ...prev,
+        departmentIds: exists
+          ? prev.departmentIds.filter((id) => id !== depId)
+          : [...prev.departmentIds, depId],
+      };
+    });
+  };
+
+  const toggleDayOffShift = (shiftId: string) => {
+    setDayOffForm((prev) => {
+      const exists = prev.shiftIds.includes(shiftId);
+      return {
+        ...prev,
+        shiftIds: exists
+          ? prev.shiftIds.filter((id) => id !== shiftId)
+          : [...prev.shiftIds, shiftId],
+      };
+    });
+  };
+
+  if (loading || !user) {
+    return (
+      <div className={styles.page}>
+        <Loader />
+      </div>
+    );
   }
-const [shiftFrom, setShiftFrom] = useState('08:00');
-const [shiftTo, setShiftTo] = useState('16:00');
+
+  const roleBadgeLabel =
+    company?.main_admin_id === user.id ? t("v2.ownerBadge") : getRoles(user.role);
 
   return (
-    <div className="settings">
-      {showSubmitArchive && (
-        <div className='confirm'>
-          <div>
-            <h1>{t('archive.title')}</h1>
-            <p>{t.rich('archive.warning', { strong })}</p>
-            <p>{t('archive.managerOnly')}</p>
-            <div>
-              <div className='button-w-bl' onClick={() => {setShowSubmitArchive(false)}}>{t('common.cancel')}</div>
-              <div className='button-d-bl' onClick={() => archiveUserAccount(user)}>{t('archive.confirmButton')}</div>
+    <div className={styles.page}>
+      <PageHeader
+        title={t("v2.pageTitle")}
+        badge={roleBadgeLabel}
+        subtitle={t("v2.pageSubtitle")}
+      />
+
+      {tabOptions.length > 0 ? (
+        <SegmentedTabs
+          options={tabOptions}
+          value={selectedSettings}
+          onChange={(next) => setSelectedSettings(next)}
+        />
+      ) : (
+        <Card className={styles.sectionCard}>
+          <div className={styles.cardLeadGroup}>
+            <span className={`${styles.iconTile} ${styles.iconTileDanger}`}>
+              <AlertIcon />
+            </span>
+            <div className={styles.cardHeaderText}>
+              <h3 className={styles.cardTitle}>{t("v2.noAccessTitle")}</h3>
+              <p className={styles.caption}>{t("v2.noAccessDescription")}</p>
             </div>
           </div>
-        </div>
+        </Card>
       )}
-      {showAddDepartment && (
-        <div className='confirm'>
-          <div>
-            <h1>{t('department.addTitle')}</h1>
-            <div>
-              <span>{t('department.nameLabel')}</span>
-              <input type="text" placeholder={t('department.namePlaceholder')} className='input' value={newDeparmentName} onChange={(e) => setNewDeparmentName(e.target.value)}/>
-            </div>
-            <div>
-              <div className='button-w-bl' onClick={() => {setShowAddDepartment(false)}}>{t('common.cancel')}</div>
-              <div className='button-d-bl' onClick={() => addDepartment()}>{t('common.confirm')}</div>
-            </div>
-          </div>
-        </div>
-      )}
-      {showAddShift && (
-        <div className="confirm add-shift">
-          <div>
-            <h1>{t('shift.addTitle')}</h1>
 
-            <div>
-              <div>
-                <span>{t('shift.from')}</span>
-                <input
-                  type="time"
-                  className="input"
-                  value={shiftFrom}
-                  onChange={(e) => setShiftFrom(e.target.value)}
-                  required
-                />
+      {selectedSettings === "departments" && canManageConfiguration && (
+        <div className={styles.splitLayout}>
+          <Card className={styles.departmentsCard}>
+            <div className={styles.departmentsHeader}>
+              <span className={styles.overline}>{t("v2.departmentsLabel")}</span>
+              {canManageConfiguration && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    setNewDeparmentName("");
+                    setShowAddDepartment(true);
+                  }}
+                >
+                  <PlusIcon />
+                  <span>{t("v2.addDepartmentShort")}</span>
+                </Button>
+              )}
+            </div>
+
+            {departments.map((dep) => {
+              const isActive = selectedDepartment?.id === dep.id;
+              const memberCount = dep.users?.length ?? 0;
+              return (
+                <div
+                  key={`dep-nav-${dep.id}`}
+                  className={`${styles.deptRow} ${isActive ? styles.deptRowActive : ""}`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedDepartmentId(String(dep.id));
+                      setShowAllMembers(false);
+                    }}
+                    className={styles.deptSelectBtn}
+                  >
+                    <span className={styles.deptName}>{dep.name}</span>
+                    <span className={styles.deptMeta}>
+                      {t("v2.departmentMeta", {
+                        shifts: shifts.length,
+                        people: memberCount,
+                      })}
+                    </span>
+                  </button>
+
+                  {canManageConfiguration && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDepartmentToDelete(dep);
+                        setShowDeleteDepartment(true);
+                      }}
+                      className={styles.deptDeleteBtn}
+                      aria-label={t("common.delete")}
+                    >
+                      <TrashIcon />
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </Card>
+
+          {selectedDepartment && (
+            <div className={styles.detailColumn}>
+              <div className={styles.detailTitleRow}>
+                <h3 className={styles.detailTitle}>{selectedDepartment.name}</h3>
+                <p className={styles.caption}>
+                  {t("v2.membersSubtitle", { count: departmentMembers.length })}
+                </p>
               </div>
 
-              <div>
-                <span>{t('shift.to')}</span>
-                <input
-                  type="time"
-                  className="input"
-                  value={shiftTo}
-                  onChange={(e) => setShiftTo(e.target.value)}
-                  required
-                />
-              </div>
-            </div>
-            {/* {formatTime12Hour(shiftFrom)} - {formatTime12Hour(shiftTo)} */}
-            <div>
-              <div
-                className="button-w-bl"
-                onClick={() => setShowAddShift(false)}
-              >
-                {t('common.cancel')}
-              </div>
+              <Card className={styles.sectionCard}>
+                <div className={styles.cardHeader}>
+                  <div className={styles.cardHeaderText}>
+                    <h3 className={styles.cardTitle}>{t("v2.shiftsTitle")}</h3>
+                    <p className={styles.caption}>{t("v2.shiftsSubtitle")}</p>
+                  </div>
+                  {canManageConfiguration && (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => setShowAddShift(true)}
+                    >
+                      <PlusIcon />
+                      <span>{t("v2.addShift")}</span>
+                    </Button>
+                  )}
+                </div>
 
-              <div
-                className="button-d-bl"
-                onClick={() => {
-                  addShift();
-                }}
-              >
-                {t('common.confirm')}
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-      {showDeleteDepartment && departmentToDelete?.users && (
-        <div className='confirm'>
-          <div>
-              <h1>{t('department.deleteTitle', { name: departmentToDelete?.name ?? '' })}</h1>
-              {departmentToDelete?.users?.length > 0 ? (
-                <div style={{textAlign: 'center'}}>
-                  <p style={{marginBottom: 0}}>{t('department.usersRemain')}</p>
-                  <div style={{marginBottom: '10px'}}>
-                    {departmentToDelete.users.map((user: User) => (
-                      <Link href={`teams-and-roles?scroll_to_id=${user.id}`} key={`deparmentToDelete-${departmentToDelete.id}-list-user-${user.id}`}><strong style={{textAlign: 'left', padding: '0px 30px', display: 'block'}}>{user.name}</strong></Link>
+                {shifts.length === 0 ? (
+                  <div className={styles.emptyState}>{t("v2.noShifts")}</div>
+                ) : (
+                  <div>
+                    <div className={`${styles.tableColumns} ${styles.shiftsGrid}`}>
+                      <span className={styles.overline}>{t("v2.colShift")}</span>
+                      <span className={styles.overline}>{t("v2.colHours")}</span>
+                      <span className={styles.overline}>{t("v2.colDays")}</span>
+                      <span className={styles.overline}>{t("v2.colUsuallyOnIt")}</span>
+                      <span className={styles.overline} />
+                    </div>
+
+                    {shifts.map((shift, index) => {
+                      const shiftDays = getShiftDays(shift.id);
+                      return (
+                        <div
+                          key={`shift-row-${shift.id}`}
+                          className={`${styles.tableRow} ${styles.shiftsGrid}`}
+                        >
+                          <span className={styles.rowTitle}>
+                            {t("v2.colShift").charAt(0) +
+                              t("v2.colShift").slice(1).toLowerCase()}{" "}
+                            #{index + 1}
+                          </span>
+                          <span className={styles.rowText}>{shift.name}</span>
+                          <div className={styles.daysRow}>
+                            {DAY_LETTERS.map((letter, idx) => (
+                              <button
+                                key={`${shift.id}-day-${idx}`}
+                                type="button"
+                                disabled={!canManageConfiguration}
+                                onClick={() => toggleShiftDay(shift.id, idx)}
+                                className={`${styles.dayPill} ${
+                                  shiftDays[idx] ? styles.dayPillActive : ""
+                                }`}
+                                aria-label={DAY_SHORT_NAMES[idx]}
+                                aria-pressed={shiftDays[idx]}
+                              >
+                                {letter}
+                              </button>
+                            ))}
+                          </div>
+                          <span className={styles.rowMeta}>
+                            {t("v2.departmentMeta", {
+                              shifts: 1,
+                              people: departmentMembers.length,
+                            })
+                              .split("·")[1]
+                              ?.trim()}
+                          </span>
+                          <div className={styles.rowActions}>
+                            {canManageConfiguration && (
+                              <>
+                                <Button
+                                  variant="secondary"
+                                  size="sm"
+                                  onClick={() => setEditingShiftDays(shift)}
+                                >
+                                  {t("v2.edit")}
+                                </Button>
+                                <Button
+                                  variant="secondary"
+                                  size="iconSm"
+                                  aria-label={t("common.delete")}
+                                  onClick={() => {
+                                    setShiftToDelete(shift);
+                                    setShowDeleteShift(true);
+                                  }}
+                                >
+                                  <TrashIcon />
+                                </Button>
+                              </>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                <div className={styles.autoCloseNote}>
+                  <span className={styles.autoCloseIcon}>
+                    <ClockIcon />
+                  </span>
+                  <span>
+                    {t("v2.autoCloseNote", {
+                      time: autoCloseTime ?? t("v2.autoCloseFallback"),
+                    })}
+                  </span>
+                </div>
+              </Card>
+
+              <Card className={styles.sectionCard}>
+                <div className={styles.cardHeader}>
+                  <div className={styles.cardHeaderText}>
+                    <h3 className={styles.cardTitle}>{t("v2.workingDaysTitle")}</h3>
+                    <p className={styles.caption}>{t("v2.workingDaysSubtitle")}</p>
+                  </div>
+                </div>
+
+                <div className={styles.workingDaysRow}>
+                  <div className={styles.daysRow}>
+                    {DAY_LETTERS.map((letter, idx) => (
+                      <button
+                        key={`working-day-${idx}`}
+                        type="button"
+                        disabled={!canManageConfiguration}
+                        onClick={() => toggleWorkingDay(idx)}
+                        className={`${styles.dayPill} ${styles.dayPillLg} ${
+                          selectedWorkingDays[idx] ? styles.dayPillActive : ""
+                        }`}
+                        aria-label={DAY_SHORT_NAMES[idx]}
+                        aria-pressed={selectedWorkingDays[idx]}
+                      >
+                        {letter}
+                      </button>
                     ))}
                   </div>
-                  <p>{t('department.changeFirst')}</p>
+                  <p className={styles.captionSecondary}>
+                    {formatDayRangeSummary(
+                      selectedWorkingDays,
+                      t("v2.workingDaysAll"),
+                      t("v2.workingDaysNone"),
+                      (days) => t("v2.workingDaysSummary", { days })
+                    )}
+                  </p>
                 </div>
-              ) : (
-                <p>{t.rich('department.afterDelete', { strong })}</p>
-              )}
-            <div>
-              <div className='button-w-bl' onClick={() => {setShowDeleteDepartment(false)}}>{t('common.cancel')}</div>
-              {departmentToDelete?.users?.length === 0 && (<div className='button-w-r' onClick={() => editDepartment({...departmentToDelete, is_main: false})} style={{lineHeight: '32px'}}>{t('common.delete')}</div>)}
+              </Card>
+
+              <Card className={styles.sectionCard}>
+                <div className={styles.cardHeader}>
+                  <div className={styles.cardHeaderText}>
+                    <h3 className={styles.cardTitle}>{t("v2.peopleTitle")}</h3>
+                    <p className={styles.caption}>{t("v2.peopleSubtitle")}</p>
+                  </div>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => router.push("/teams-and-roles")}
+                  >
+                    <PlusIcon />
+                    <span>{t("v2.addPerson")}</span>
+                  </Button>
+                </div>
+
+                <div className={styles.toggleBox}>
+                  <Switch
+                    checked={leadsCanEditSchedule}
+                    onChange={setLeadsCanEditSchedule}
+                    disabled={!canManageConfiguration}
+                    ariaLabel={t("v2.leadsEditSchedule")}
+                  />
+                  <div className={styles.cardHeaderText}>
+                    <span className={styles.toggleTitle}>
+                      {t("v2.leadsEditSchedule")}
+                    </span>
+                    <span className={styles.caption}>
+                      {t("v2.leadsEditScheduleHelp")}
+                    </span>
+                  </div>
+                </div>
+
+                {departmentMembers.length === 0 ? (
+                  <div className={styles.emptyState}>{t("v2.noMembers")}</div>
+                ) : (
+                  <div>
+                    {visibleMembers.map((member) => (
+                      <div key={`member-${member.id}`} className={styles.personRow}>
+                        <span className={styles.personAvatar}>
+                          {getInitials(member.name)}
+                        </span>
+                        <div className={styles.personInfo}>
+                          <span className={styles.personName}>{member.name}</span>
+                          <span className={styles.caption}>
+                            {member.role ? getRoles(member.role) : t("v2.defaultSchedule")}
+                          </span>
+                        </div>
+                        <span className={styles.personSchedule}>
+                          {shifts[0]?.name || t("v2.defaultSchedule")}
+                        </span>
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={() =>
+                            router.push(`/teams-and-roles?scroll_to_id=${member.id}`)
+                          }
+                        >
+                          {t("v2.edit")}
+                        </Button>
+                      </div>
+                    ))}
+
+                    {departmentMembers.length > 5 && (
+                      <button
+                        type="button"
+                        onClick={() => setShowAllMembers((prev) => !prev)}
+                        className={styles.showMoreBtn}
+                      >
+                        {showAllMembers
+                          ? t("v2.showFewerPeople")
+                          : t("v2.showAllPeople", { count: departmentMembers.length })}
+                      </button>
+                    )}
+                  </div>
+                )}
+              </Card>
             </div>
-          </div>
-        </div>
-      )}
-      {showDeleteShift && shiftToDelete && (
-        <div className='confirm'>
-          <div>
-              <h1>{t('shift.deleteTitle', { name: shiftToDelete?.name ?? '' })}</h1>
-              <p>{t('shift.afterDelete')}</p>
-              <div>
-                <div className='button-w-bl' onClick={() => {setShowDeleteShift(false)}}>{t('common.cancel')}</div>
-                <div className='button-w-r' onClick={() => editShift({...shiftToDelete, archived: true})} style={{lineHeight: '32px'}}>{t('common.delete')}</div>
-              </div>
-          </div>
+          )}
         </div>
       )}
 
-      {loading || !user ?
-        (<Loader></Loader>)
-        : (
-          <div>
-            <div>
-              <div data-img="bell" className={selectedSettings === 'my' ? 'selected' : ''} onClick={() => {setSelectedSettings('my')}}>{t('tabs.myProfile')}</div>
-              {company?.main_admin_id === user.id && (<div data-img="house" className={selectedSettings === 'company' ? 'selected' : ''} onClick={() => {setSelectedSettings('company')}}>{t('tabs.company')}</div>)}
-              {(user.permissions.see_app_settings || isManager) && (
-                <div data-img="shield" className={selectedSettings === 'data' ? 'selected' : ''} onClick={() => {setSelectedSettings('data')}}>{t('tabs.dataSecurity')}</div>
-              )}
-              {user.permissions.manage_configuration && (<div data-img="lists" className={selectedSettings === 'lists' ? 'selected' : ''} onClick={() => {setSelectedSettings('lists')}}>{t('tabs.lists')}</div>)}
+      {selectedSettings === "days_off" && canManageConfiguration && (
+        <Card className={styles.sectionCard}>
+          <div className={styles.cardHeader}>
+            <div className={styles.cardHeaderText}>
+              <h3 className={styles.cardTitle}>
+                {t("v2.daysOffTitle", { years: "2026–2027" })}
+              </h3>
+              <p className={styles.caption}>{t("v2.daysOffSubtitle")}</p>
             </div>
-            {selectedSettings === 'my' && (
-              <div className='my'>
-                <div>
-                  <UserCircle user_name={user.name} size={100} />
-                  <div>
-                    <div className='schmall'>
-                      <UserCircle user_name={user.name} size={40} />
-                      <div>{user.name}</div>
-                    </div>
-                    <div>{getRoles(user.role)}</div>
-                    <div>{user.email}</div>
-                  </div>
-                </div>
-                <div>
-                  <div>
-                    <div>{t('profile.personalInformation')}</div>
-                    <div className={dataChanged && user.permissions.edit_app_settings ? "button-d-bl-sm" : "button-d-bl-sm d" } onClick={() => {if (!dataChanged || !user.permissions.edit_app_settings) {return;} saveUser()}}>{t('common.saveChanges')}</div>
-                  </div>
-                  <div>
-                    <label>
-                      <span>{t('profile.fullName')}</span>
-                      <input className={user.permissions.edit_app_settings ? '' : 'd'} disabled={!user.permissions.edit_app_settings} type="text" value={user.name} onChange={(e) => changeUser({...user, name: e.target.value})}/>
-                    </label>
-                    <label>
-                      <span>{t('profile.role')}</span>
-                      <input type="text" className='d' value={getRoles(user.role)} onChange={() => {}} disabled />
-                    </label>
-                    <label>
-                      <span>{t('profile.email')}</span>
-                      <input className={user.permissions.edit_app_settings ? '' : 'd'} disabled={!user.permissions.edit_app_settings} type="text" value={user.email} onChange={(e) => changeUser({...user, email: e.target.value})} />
-                    </label>
-                    <label>
-                      <span>{t('profile.phone')}</span>
-                      <input className={user.permissions.edit_app_settings ? '' : 'd'}
-                        type="tel"
-                        inputMode="tel"
-                        placeholder={t('profile.phonePlaceholder')}
-                        value={user?.phone ?? ''}
-                        disabled={!user.permissions.edit_app_settings}
-                        onChange={(e) => {
-                          changeUser({
-                            ...user,
-                            phone: generatePhoneNumber(e.target.value),
-                          });
-                        }}
-                      />                    
-                    </label>
-                    <label>
-                      <span>{t('profile.department')}</span>
-                      <input type="text" className='d' value={user.department ?? ''} onChange={() => {}} disabled/>
-                    </label>
-                  </div>
-                </div>
-                <div>
-                  <div>
-                    <div>{t('profile.dangerZone')}</div>
-                    <div>{t('profile.dangerDescription')}</div>
-                  </div>
-                  <div className={user.permissions.edit_profile_settings ? 'button-w-r-sm' : 'button-w-r-sm d' } onClick={() => {if (!user.permissions.edit_profile_settings) return; setShowSubmitArchive(true)}}>{t('profile.archiveButton')}</div>
-                </div>
-                {/* {JSON.stringify(user)} */}
-              </div>)}
-            {selectedSettings === 'company' && (
-              <div className='company'>
-                <h1>{t('company.title')}</h1>
-                <p>{t('company.description')}</p>
-                {company && (
-                  <div>
-                    <div>
-                      <div>
-                        <h2>{t('company.mainAdminOf', { company: companyName ?? '' })}</h2>
-                        <div className='flex'>
-                          <UserCircle user_name={company.admin_name || t('company.defaultAdmin')} size={30}></UserCircle>
-                          <div>{company.admin_name}</div>
-                          <div className='button-d-bl-sm' onClick={() => {setShowAssignAnotherAdmin(true)}}>{t('company.assignAdmin')}</div>
-                        </div>
-                      </div>
-                      <div className='company-data'>
-                        <div>
-                          <div>{t('company.companyData')}</div>
-                          <div className={allowSave ? "button-d-bl-sm" : "button-d-bl-sm d"} onClick={() => {if (allowSave) sendCompany(company)}}>{t('common.saveChanges')}</div>
-                        </div>
-                        <div>
-                          <label>
-                            <span>{t('company.name')}</span>
-                            <input type="text" value={company.name} onChange={(e) => {setCompany({...company, name: e.target.value}); setAllowSave(true);}} />
-                          </label>
-                          <label>
-                            <span>{t('company.plan')}</span>
-                            <input className="plan" type="text" value={company.plan_name} onChange={() => {}} disabled />
-                          </label>
-                          <label>
-                            <span>{t('company.createdAt')}</span>
-                            <input type="text" value={format(new Date(company.created_at), 'MM-dd-yyyy')} disabled className='d' onChange={() => {}}/>
-                          </label>
-                        </div>
-                      </div>
-                    </div>
-                    <div>
-                      {/* Billings */}
-                    </div>
-                  </div>
-                )}
-              </div>)}
-            {selectedSettings === 'data' && (
-              <div className='data'>
-                <h1>{t('data.title')}</h1>
-                <p>{t('data.description')}</p>
-                {isManager && (
-                  <div className='company-data'>
-                    <div>
-                      <div>{t('data.integration')}</div>
-                      <div className={smrtApiKey.trim() ? "button-d-bl-sm" : "button-d-bl-sm d"} onClick={() => {if (smrtApiKey.trim()) saveIntegration()}}>{t('common.saveChanges')}</div>
-                    </div>
-                    <div>
-                      <label>
-                        <span>{t('company.smrtApiKey')}</span>
-                        <input type="password" value={smrtApiKey} autoComplete="new-password" placeholder={t('company.smrtApiKeyPlaceholder')} onChange={(e) => setSmrtApiKey(e.target.value)} />
-                      </label>
-                      <div className='invenasset-connection'>
-                        <div className='invenasset-info'>
-                          <div>InvenAsset</div>
-                          {invenasset?.connection && <div>{invenasset.connection.company_name}</div>}
-                          <p>{invenassetError ? t('invenasset.error')
-                            : !invenasset ? t('invenasset.loading')
-                            : !invenasset.configured ? t('invenasset.notConfigured')
-                            : invenasset.connection ? t(invenasset.connection.active ? 'invenasset.connected' : 'invenasset.inactive')
-                            : t('invenasset.description')}</p>
-                        </div>
-                        <div className='invenasset-actions'>
-                          {!invenasset?.connection?.active && (
-                            <button type='button' className='invenasset-connect' disabled={!invenasset?.configured || invenassetBusy || invenassetError} onClick={connectInvenasset}>
-                              <img src='/invenasset-logo.svg' alt='' width={22} height={22} />
-                              {t(invenasset?.connection ? 'invenasset.reconnect' : 'invenasset.connect')}
-                            </button>
-                          )}
-                          {invenasset?.connection && (
-                            <button type='button' className='button-w-r-sm' disabled={invenassetBusy} onClick={disconnectInvenasset}>{t('invenasset.disconnect')}</button>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                )}
-                <div>
-                  <div>{t('data.exportData')}</div>
-                  <div>
-                    <div>
-                      <div>{t('data.exportAllBriefs')}</div>
-                      <div>{t('data.exportAllBriefsDescription')}</div>
-                    </div>
-                    <div className='button-d-bl-sm d'>{t('data.exportCsv')}</div>
-                    <div className='button-d-bl-sm d' style={{display: 'none'}}>{t('data.exportPdf')}</div>
-                  </div>
-                </div>
-                <div>
-                  <div>{t('data.dangerZone')}</div>
-                  <div>
-                    <div>
-                      <div>{t('data.deleteHistory')}</div>
-                      <div>{t('data.deleteHistoryDescription')}</div>
-                    </div>
-                    <div className='button-w-r-sm d'>{t('data.deleteHistoryButton')}</div>
-                  </div>
-                </div>
-              </div>)}
-            {selectedSettings === 'lists' && (
-              <div className='lists'>
-                <h1>{t('lists.title')}</h1>
-                <p>{t('lists.description')}</p>
-                <div className='small-table'>
-                  <h2>
-                    <div>{t('lists.departments')}</div>
-                    <div className="button-d-bl-sm" onClick={() => {setShowAddDepartment(true)}}>{t('lists.addDepartment')}</div>
-                  </h2>
-                  {departments.map((dep: Department) => (
-                    <div key={`department-list-${dep.id}`}>
-                      <div>
-                        <div>{dep.name}</div>
-                        <div>{t('lists.usersCount', { count: dep.users?.length ?? 0 })}</div>
-                      </div>
-                      <div className='button-r-sm' onClick={() => {setDepartmentToDelete(dep); setShowDeleteDepartment(true);}}>{t('common.delete')}</div>
-                    </div>
-                  ))}
-                </div>
-                <div className='small-table'>
-                  <h2>
-                    <div>{t('lists.shifts')}</div>
-                    <div className="button-d-bl-sm" onClick={() => {setShowAddShift(true)}}>{t('lists.addShift')}</div>
-                  </h2>
-                  {shifts && shifts.map((shift: Shift) => (
-                    <div key={`shift-list-${shift.id}`}>
-                      <div>
-                        <div>{shift.name}</div>
-                      </div>
-                      <div className='button-r-sm' onClick={() => {setShiftToDelete(shift); setShowDeleteShift(true);}}>{t('common.delete')}</div>
-                    </div>
-                  ))}
-                </div>
+            {canManageConfiguration && (
+              <Button variant="primary" size="sm" onClick={openAddDayOffModal}>
+                <PlusIcon />
+                <span>{t("v2.addDayOff")}</span>
+              </Button>
+            )}
+          </div>
 
-              </div>)}
+          {sortedDaysOff.length === 0 ? (
+            <div className={styles.emptyState}>{t("v2.noDaysOff")}</div>
+          ) : (
+            <div>
+              <div className={`${styles.tableColumns} ${styles.daysOffGrid}`}>
+                <span className={styles.overline}>{t("v2.colDate")}</span>
+                <span className={styles.overline}>{t("v2.colName")}</span>
+                <span className={styles.overline}>{t("v2.colWhoIsOff")}</span>
+                <span className={styles.overline} />
+              </div>
+
+              {sortedDaysOff.map((entry) => {
+                const isNext = entry.id === nextDayOffId;
+                const parsedDate = new Date(`${entry.date}T12:00:00`);
+                const displayDate = Number.isNaN(parsedDate.getTime())
+                  ? entry.date
+                  : format(parsedDate, "EEE, MMM d, yyyy");
+
+                let scopeText = t("v2.wholeCompany");
+                let scopeTone: "success" | "warning" = "success";
+                if (entry.scope === "departments") {
+                  scopeTone = "warning";
+                  scopeText = t("v2.departmentsOffSummary", {
+                    count: entry.departmentIds.length,
+                    total: departments.length,
+                  });
+                } else if (entry.scope === "shifts") {
+                  scopeTone = "warning";
+                  scopeText = t("v2.shiftsOffSummary", {
+                    count: entry.shiftIds.length,
+                    total: shifts.length,
+                  });
+                }
+
+                return (
+                  <div
+                    key={entry.id}
+                    className={`${styles.tableRow} ${styles.daysOffGrid}`}
+                  >
+                    <div className={styles.dateCell}>
+                      <span className={styles.rowTitle}>{displayDate}</span>
+                      {isNext && <Badge tone="success">{t("v2.nextBadge")}</Badge>}
+                    </div>
+                    <span className={styles.rowText}>{entry.name}</span>
+                    <StatusLabel tone={scopeTone}>{scopeText}</StatusLabel>
+                    <div className={styles.rowActions}>
+                      {canManageConfiguration && (
+                        <>
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => openEditDayOffModal(entry)}
+                          >
+                            {t("v2.edit")}
+                          </Button>
+                          <Button
+                            variant="secondary"
+                            size="iconSm"
+                            aria-label={t("common.delete")}
+                            onClick={() =>
+                              setDaysOff((prev) =>
+                                prev.filter((item) => item.id !== entry.id)
+                              )
+                            }
+                          >
+                            <TrashIcon />
+                          </Button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          <p className={styles.caption}>{t("v2.daysOffFooter")}</p>
+        </Card>
+      )}
+
+      {SETTINGS_LEGACY_UI.showMyProfileTab &&
+        selectedSettings === "my" &&
+        canSeeProfile && (
+        <div className={styles.tabStack}>
+          <Card className={styles.sectionCard}>
+            <div className={styles.profileHeader}>
+              <div className={styles.profileIdentity}>
+                <span className={styles.profileAvatar}>{getInitials(user.name)}</span>
+                <div className={styles.profileMeta}>
+                  <div className={styles.profileNameRow}>
+                    <h2 className={styles.profileName}>{user.name}</h2>
+                    <Badge tone="brand">{getRoles(user.role)}</Badge>
+                  </div>
+                  <p className={styles.caption}>
+                    {user.email} · {user.department || t("v2.unassignedDepartment")}
+                  </p>
+                </div>
+              </div>
+              <Button
+                variant="primary"
+                size="sm"
+                disabled={!dataChanged || !canEditProfile}
+                onClick={saveUser}
+              >
+                {t("common.saveChanges")}
+              </Button>
+            </div>
+          </Card>
+
+          <Card className={styles.sectionCard}>
+            <div className={styles.cardHeader}>
+              <div className={styles.cardHeaderText}>
+                <h3 className={styles.cardTitle}>{t("v2.personalInfoTitle")}</h3>
+                <p className={styles.caption}>{t("v2.personalInfoSubtitle")}</p>
+              </div>
+              {!canEditProfile && (
+                <Badge tone="neutral">{t("v2.profileReadonlyNote")}</Badge>
+              )}
+            </div>
+
+            <div className={styles.formGrid}>
+              <Field label={t("v2.fullName")}>
+                <Input
+                  value={user.name}
+                  disabled={!canEditProfile}
+                  onChange={(e) => changeUser({ ...user, name: e.target.value })}
+                />
+              </Field>
+              <Field label={t("v2.role")}>
+                <Input value={getRoles(user.role)} disabled />
+              </Field>
+              <Field label={t("v2.email")}>
+                <Input
+                  value={user.email}
+                  disabled={!canEditProfile}
+                  onChange={(e) => changeUser({ ...user, email: e.target.value })}
+                />
+              </Field>
+              <Field label={t("v2.phone")}>
+                <Input
+                  type="tel"
+                  inputMode="tel"
+                  placeholder={t("profile.phonePlaceholder")}
+                  value={user?.phone ?? ""}
+                  disabled={!canEditProfile}
+                  onChange={(e) =>
+                    changeUser({
+                      ...user,
+                      phone: generatePhoneNumber(e.target.value),
+                    })
+                  }
+                />
+              </Field>
+              <Field label={t("v2.department")}>
+                <Input
+                  value={user.department ?? ""}
+                  placeholder={t("v2.unassignedDepartment")}
+                  disabled
+                />
+              </Field>
+            </div>
+          </Card>
+
+          <Card className={`${styles.sectionCard} ${styles.dangerCard}`}>
+            <div className={styles.dangerBanner}>
+              <div className={styles.cardLeadGroup}>
+                <span className={`${styles.iconTile} ${styles.iconTileDanger}`}>
+                  <AlertIcon />
+                </span>
+                <div className={styles.cardHeaderText}>
+                  <h3 className={styles.cardTitle}>{t("profile.dangerZone")}</h3>
+                  <p className={styles.caption}>{t("profile.dangerDescription")}</p>
+                </div>
+              </div>
+              <Button
+                variant="danger"
+                size="sm"
+                disabled={!canEditProfile}
+                onClick={() => setShowSubmitArchive(true)}
+              >
+                {t("profile.archiveButton")}
+              </Button>
+            </div>
+          </Card>
+        </div>
+      )}
+
+      {SETTINGS_LEGACY_UI.showCompanyTab &&
+        selectedSettings === "company" &&
+        isCompanyOwner &&
+        company && (
+          <div className={styles.tabStack}>
+            <Card className={styles.sectionCard}>
+              <div className={styles.cardHeader}>
+                <div className={styles.cardLeadGroup}>
+                  <span className={`${styles.iconTile} ${styles.iconTileBrand}`}>
+                    <ShieldIcon />
+                  </span>
+                  <div className={styles.cardHeaderText}>
+                    <h3 className={styles.cardTitle}>{t("v2.mainAdminTitle")}</h3>
+                    <p className={styles.caption}>
+                      {t("v2.mainAdminSubtitle", { company: companyName ?? "" })}
+                    </p>
+                  </div>
+                </div>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setShowAssignAnotherAdmin(true)}
+                >
+                  {t("company.assignAdmin")}
+                </Button>
+              </div>
+
+              <div className={styles.ownerBar}>
+                <div className={styles.ownerIdentity}>
+                  <span className={styles.personAvatar}>
+                    {getInitials(company.admin_name)}
+                  </span>
+                  <div className={styles.cardHeaderText}>
+                    <span className={styles.rowTitle}>{company.admin_name}</span>
+                    <span className={styles.caption}>{t("v2.currentOwnerLabel")}</span>
+                  </div>
+                </div>
+                <Badge tone="brand">{t("v2.ownerBadge")}</Badge>
+              </div>
+            </Card>
+
+            <Card className={styles.sectionCard}>
+              <div className={styles.cardHeader}>
+                <div className={styles.cardHeaderText}>
+                  <h3 className={styles.cardTitle}>{t("v2.companyDataTitle")}</h3>
+                  <p className={styles.caption}>{t("v2.companyDataSubtitle")}</p>
+                </div>
+                <Button
+                  variant="primary"
+                  size="sm"
+                  disabled={!allowSave}
+                  onClick={() => sendCompany(company)}
+                >
+                  {t("common.saveChanges")}
+                </Button>
+              </div>
+              <div className={styles.formGrid}>
+                <Field label={t("v2.companyName")}>
+                  <Input
+                    value={company.name}
+                    onChange={(e) => {
+                      setCompany({ ...company, name: e.target.value });
+                      setAllowSave(true);
+                    }}
+                  />
+                </Field>
+                <Field label={t("v2.companyPlan")}>
+                  <Input value={company.plan_name} disabled />
+                </Field>
+                <Field label={t("v2.companyCreatedAt")}>
+                  <Input
+                    value={format(new Date(company.created_at), "MMM d, yyyy")}
+                    disabled
+                  />
+                </Field>
+              </div>
+            </Card>
           </div>
         )}
-        {showAssignAnotherAdmin && (
-          <div className='confirm'>
+
+      {SETTINGS_LEGACY_UI.showDataSecurityTab &&
+        selectedSettings === "data" &&
+        canSeeDataSecurity && (
+        <div className={styles.tabStack}>
+          <Card className={styles.sectionCard}>
+            <div className={styles.cardHeader}>
+              <div className={styles.cardLeadGroup}>
+                <span className={`${styles.iconTile} ${styles.iconTileBrand}`}>
+                  <KeyIcon />
+                </span>
+                <div className={styles.cardHeaderText}>
+                  <div className={styles.cardTitleRow}>
+                    <h3 className={styles.cardTitle}>{t("v2.smrtTitle")}</h3>
+                    {!canEditAppSettings && (
+                      <Badge tone="neutral">{t("v2.dataReadonlyNote")}</Badge>
+                    )}
+                  </div>
+                  <p className={styles.caption}>{t("v2.smrtSubtitle")}</p>
+                </div>
+              </div>
+              <Button
+                variant="primary"
+                size="sm"
+                disabled={!canEditAppSettings || !smrtApiKey.trim()}
+                onClick={saveIntegration}
+              >
+                {t("common.saveChanges")}
+              </Button>
+            </div>
+
+            <Field label={t("v2.smrtKeyLabel")} helper={t("v2.smrtKeyHelper")}>
+              <Input
+                type="password"
+                value={smrtApiKey}
+                autoComplete="new-password"
+                disabled={!canEditAppSettings}
+                placeholder={t("company.smrtApiKeyPlaceholder")}
+                onChange={(e) => setSmrtApiKey(e.target.value)}
+              />
+            </Field>
+          </Card>
+
+          <Card className={styles.sectionCard}>
+            <div className={styles.cardHeader}>
+              <div className={styles.cardLeadGroup}>
+                <span className={`${styles.iconTile} ${styles.iconTileBrand}`}>
+                  <PlugIcon />
+                </span>
+                <div className={styles.cardHeaderText}>
+                  <div className={styles.cardTitleRow}>
+                    <h3 className={styles.cardTitle}>{t("v2.invenassetTitle")}</h3>
+                    {isManager && invenasset?.connection?.company_name && (
+                      <Badge tone="neutral">
+                        {invenasset.connection.company_name}
+                      </Badge>
+                    )}
+                    {isManager ? (
+                      <StatusLabel
+                        tone={
+                          invenassetError
+                            ? "danger"
+                            : !invenasset || !invenasset.configured
+                              ? "neutral"
+                              : invenasset.connection
+                                ? invenasset.connection.active
+                                  ? "success"
+                                  : "warning"
+                                : "neutral"
+                        }
+                      >
+                        {invenassetError
+                          ? t("v2.statusError")
+                          : !invenasset
+                            ? t("v2.statusChecking")
+                            : !invenasset.configured
+                              ? t("v2.statusNotConfigured")
+                              : invenasset.connection
+                                ? invenasset.connection.active
+                                  ? t("v2.statusConnected")
+                                  : t("v2.statusInactive")
+                                : t("v2.statusNotConnected")}
+                      </StatusLabel>
+                    ) : (
+                      <Badge tone="neutral">{t("v2.dataReadonlyNote")}</Badge>
+                    )}
+                  </div>
+                  <p className={styles.caption}>
+                    {!isManager
+                      ? t("v2.invenassetManagerOnly")
+                      : invenassetError
+                        ? t("invenasset.error")
+                        : !invenasset
+                          ? t("invenasset.loading")
+                          : !invenasset.configured
+                            ? t("invenasset.notConfigured")
+                            : invenasset.connection
+                              ? t(
+                                  invenasset.connection.active
+                                    ? "invenasset.connected"
+                                    : "invenasset.inactive"
+                                )
+                              : t("invenasset.description")}
+                  </p>
+                </div>
+              </div>
+              {isManager && (
+                <div className={styles.rowActions}>
+                  {!invenasset?.connection?.active && (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      disabled={
+                        !canEditAppSettings ||
+                        !invenasset?.configured ||
+                        invenassetBusy ||
+                        invenassetError
+                      }
+                      onClick={connectInvenasset}
+                    >
+                      {t(
+                        invenasset?.connection
+                          ? "invenasset.reconnect"
+                          : "invenasset.connect"
+                      )}
+                    </Button>
+                  )}
+                  {invenasset?.connection && (
+                    <Button
+                      variant="danger"
+                      size="sm"
+                      disabled={!canEditAppSettings || invenassetBusy}
+                      onClick={disconnectInvenasset}
+                    >
+                      {t("invenasset.disconnect")}
+                    </Button>
+                  )}
+                </div>
+              )}
+            </div>
+          </Card>
+        </div>
+      )}
+
+      <Modal
+        open={Boolean(showAddDepartment && canManageConfiguration)}
+        onClose={() => setShowAddDepartment(false)}
+        title={t("department.addTitle")}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setShowAddDepartment(false)}>
+              {t("common.cancel")}
+            </Button>
+            <Button variant="primary" onClick={addDepartment}>
+              {t("common.confirm")}
+            </Button>
+          </>
+        }
+      >
+        <Field label={t("department.nameLabel")}>
+          <Input
+            placeholder={t("department.namePlaceholder")}
+            value={newDeparmentName}
+            onChange={(e) => setNewDeparmentName(e.target.value)}
+          />
+        </Field>
+      </Modal>
+
+      <Modal
+        open={Boolean(
+          showDeleteDepartment && departmentToDelete?.users && canManageConfiguration
+        )}
+        onClose={() => setShowDeleteDepartment(false)}
+        title={t("department.deleteTitle", { name: departmentToDelete?.name ?? "" })}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setShowDeleteDepartment(false)}>
+              {t("common.cancel")}
+            </Button>
+            {departmentToDelete?.users?.length === 0 && (
+              <Button
+                variant="danger"
+                onClick={() =>
+                  editDepartment({ ...departmentToDelete, is_main: false })
+                }
+              >
+                {t("common.delete")}
+              </Button>
+            )}
+          </>
+        }
+      >
+        {departmentToDelete?.users && departmentToDelete.users.length > 0 ? (
+          <div className={styles.sectionCard}>
+            <p className={styles.rowText}>{t("department.usersRemain")}</p>
             <div>
-              <h1>{t('assignAdmin.title')}</h1>
-              <div>
-                {users.map((user: User) => {
-                  return (
-                    <label key={`assign_another_user_${user.id}`}>
-                      <input type='radio' checked={user.id === selectedNewAdmin} onChange={(e) => setSelectedNewAdmin(user.id)} name='select-another-admin' />
-                      <div>{user.name} ({capitalize(user.user_role)})</div>
-                    </label>
-                  )
-                })}
-              </div>
-              <div>
-                <div className='button-w-bl' onClick={() => {setShowAssignAnotherAdmin(false)}}>{t('common.close')}</div>
-                <div className='button-d-bl' onClick={() => {if (selectedNewAdmin && company) sendCompany({...company, main_admin_id: selectedNewAdmin })}}>{t('common.confirm')}</div>
-              </div>
+              {departmentToDelete.users.map((member: User) => (
+                <Link
+                  href={`/teams-and-roles?scroll_to_id=${member.id}`}
+                  key={`dep-delete-user-${member.id}`}
+                  className={styles.userListLink}
+                >
+                  {member.name}
+                </Link>
+              ))}
+            </div>
+            <p className={styles.captionSecondary}>{t("department.changeFirst")}</p>
+          </div>
+        ) : (
+          <p className={styles.rowText}>{t.rich("department.afterDelete", { strong })}</p>
+        )}
+      </Modal>
+
+      <Modal
+        open={Boolean(showAddShift && canManageConfiguration)}
+        onClose={() => setShowAddShift(false)}
+        title={t("shift.addTitle")}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setShowAddShift(false)}>
+              {t("common.cancel")}
+            </Button>
+            <Button variant="primary" onClick={addShift}>
+              {t("common.confirm")}
+            </Button>
+          </>
+        }
+      >
+        <div className={styles.modalRow}>
+          <Field label={t("shift.from")}>
+            <Input
+              type="time"
+              value={shiftFrom}
+              onChange={(e) => setShiftFrom(e.target.value)}
+              required
+            />
+          </Field>
+          <Field label={t("shift.to")}>
+            <Input
+              type="time"
+              value={shiftTo}
+              onChange={(e) => setShiftTo(e.target.value)}
+              required
+            />
+          </Field>
+        </div>
+      </Modal>
+
+      <Modal
+        open={Boolean(showDeleteShift && shiftToDelete && canManageConfiguration)}
+        onClose={() => setShowDeleteShift(false)}
+        title={t("shift.deleteTitle", { name: shiftToDelete?.name ?? "" })}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setShowDeleteShift(false)}>
+              {t("common.cancel")}
+            </Button>
+            {shiftToDelete && (
+              <Button
+                variant="danger"
+                onClick={() => editShift({ ...shiftToDelete, archived: true })}
+              >
+                {t("common.delete")}
+              </Button>
+            )}
+          </>
+        }
+      >
+        <p className={styles.rowText}>{t("shift.afterDelete")}</p>
+      </Modal>
+
+      <Modal
+        open={Boolean(editingShiftDays && canManageConfiguration)}
+        onClose={() => setEditingShiftDays(null)}
+        title={t("v2.editShiftDaysTitle")}
+        subtitle={editingShiftDays?.name}
+        footer={
+          <Button variant="primary" onClick={() => setEditingShiftDays(null)}>
+            {t("common.close")}
+          </Button>
+        }
+      >
+        {editingShiftDays && (
+          <div className={styles.sectionCard}>
+            <p className={styles.captionSecondary}>{t("v2.editShiftDaysSubtitle")}</p>
+            <div className={styles.daysRow}>
+              {DAY_LETTERS.map((letter, idx) => {
+                const days = getShiftDays(editingShiftDays.id);
+                return (
+                  <button
+                    key={`modal-shift-day-${idx}`}
+                    type="button"
+                    onClick={() => toggleShiftDay(editingShiftDays.id, idx)}
+                    className={`${styles.dayPill} ${styles.dayPillLg} ${
+                      days[idx] ? styles.dayPillActive : ""
+                    }`}
+                  >
+                    {letter}
+                  </button>
+                );
+              })}
             </div>
           </div>
         )}
+      </Modal>
+
+      <Modal
+        open={Boolean(showDayOffModal && canManageConfiguration)}
+        onClose={() => setShowDayOffModal(false)}
+        title={editingDayOffId ? t("v2.dayOffModalEditTitle") : t("v2.dayOffModalAddTitle")}
+        subtitle={t("v2.dayOffModalSubtitle")}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setShowDayOffModal(false)}>
+              {t("common.cancel")}
+            </Button>
+            <Button variant="primary" onClick={saveDayOff}>
+              {editingDayOffId ? t("v2.saveDayOff") : t("v2.addDayOff")}
+            </Button>
+          </>
+        }
+      >
+        <Field label={t("v2.dayOffName")}>
+          <Input
+            placeholder={t("v2.dayOffNamePlaceholder")}
+            value={dayOffForm.name}
+            onChange={(e) => setDayOffForm({ ...dayOffForm, name: e.target.value })}
+          />
+        </Field>
+
+        <div className={styles.modalRow}>
+          <Field label={t("v2.dayOffDate")}>
+            <Input
+              type="date"
+              value={dayOffForm.date}
+              onChange={(e) => setDayOffForm({ ...dayOffForm, date: e.target.value })}
+            />
+          </Field>
+          <Field label={t("v2.dayOffRepeats")}>
+            <Select
+              value={dayOffForm.repeats}
+              onChange={(e) =>
+                setDayOffForm({
+                  ...dayOffForm,
+                  repeats: e.target.value as DayOffRepeat,
+                })
+              }
+            >
+              <option value="none">{t("v2.repeatNone")}</option>
+              <option value="yearly">{t("v2.repeatYearly")}</option>
+              <option value="monthly">{t("v2.repeatMonthly")}</option>
+            </Select>
+          </Field>
+        </div>
+
+        <Field label={t("v2.whoIsOff")}>
+          <SegmentedTabs
+            fullWidth
+            value={dayOffForm.scope}
+            onChange={(scope) => setDayOffForm({ ...dayOffForm, scope })}
+            options={[
+              { value: "company", label: t("v2.wholeCompany") },
+              { value: "departments", label: t("v2.someDepartments") },
+              { value: "shifts", label: t("v2.someShifts") },
+            ]}
+          />
+        </Field>
+
+        {dayOffForm.scope === "departments" && (
+          <Field label={t("v2.departmentsOff")}>
+            <div className={styles.checklistGrid}>
+              {departments.map((dep) => {
+                const depId = String(dep.id);
+                return (
+                  <label key={`dayoff-dep-${depId}`} className={styles.checkOption}>
+                    <input
+                      type="checkbox"
+                      checked={dayOffForm.departmentIds.includes(depId)}
+                      onChange={() => toggleDayOffDepartment(depId)}
+                    />
+                    <span>{dep.name}</span>
+                  </label>
+                );
+              })}
+            </div>
+          </Field>
+        )}
+
+        {dayOffForm.scope === "shifts" && (
+          <Field label={t("v2.shiftsOff")}>
+            <div className={styles.checklistGrid}>
+              {shifts.map((shift) => {
+                const shiftId = String(shift.id);
+                return (
+                  <label key={`dayoff-shift-${shiftId}`} className={styles.checkOption}>
+                    <input
+                      type="checkbox"
+                      checked={dayOffForm.shiftIds.includes(shiftId)}
+                      onChange={() => toggleDayOffShift(shiftId)}
+                    />
+                    <span>{shift.name}</span>
+                  </label>
+                );
+              })}
+            </div>
+          </Field>
+        )}
+      </Modal>
+
+      <Modal
+        open={Boolean(showSubmitArchive && canEditProfile)}
+        onClose={() => setShowSubmitArchive(false)}
+        title={t("archive.title")}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setShowSubmitArchive(false)}>
+              {t("common.cancel")}
+            </Button>
+            <Button variant="danger" onClick={() => archiveUserAccount(user)}>
+              {t("archive.confirmButton")}
+            </Button>
+          </>
+        }
+      >
+        <p className={styles.rowText}>{t.rich("archive.warning", { strong })}</p>
+        <p className={styles.captionSecondary}>{t("archive.managerOnly")}</p>
+      </Modal>
+
+      <Modal
+        open={Boolean(showAssignAnotherAdmin && isCompanyOwner)}
+        onClose={() => setShowAssignAnotherAdmin(false)}
+        title={t("assignAdmin.title")}
+        subtitle={t("v2.assignAdminSubtitle")}
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              onClick={() => setShowAssignAnotherAdmin(false)}
+            >
+              {t("common.close")}
+            </Button>
+            <Button
+              variant="primary"
+              onClick={() => {
+                if (selectedNewAdmin && company) {
+                  sendCompany({ ...company, main_admin_id: selectedNewAdmin });
+                }
+              }}
+            >
+              {t("common.confirm")}
+            </Button>
+          </>
+        }
+      >
+        <div className={styles.radioList}>
+          {users.map((member: User) => {
+            const isSelected = member.id === selectedNewAdmin;
+            return (
+              <label
+                key={`assign_another_user_${member.id}`}
+                className={`${styles.radioOption} ${
+                  isSelected ? styles.radioOptionActive : ""
+                }`}
+              >
+                <span className={styles.radioOptionLeft}>
+                  <input
+                    type="radio"
+                    className={styles.radioInput}
+                    checked={isSelected}
+                    onChange={() => setSelectedNewAdmin(member.id)}
+                    name="select-another-admin"
+                  />
+                  <span className={styles.personAvatar}>
+                    {getInitials(member.name)}
+                  </span>
+                  <span className={styles.rowTitle}>{member.name}</span>
+                </span>
+                <Badge tone={isSelected ? "brand" : "neutral"}>
+                  {capitalize(member.user_role)}
+                </Badge>
+              </label>
+            );
+          })}
+        </div>
+      </Modal>
     </div>
   );
 }

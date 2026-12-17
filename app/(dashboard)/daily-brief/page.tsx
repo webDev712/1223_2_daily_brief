@@ -10,7 +10,7 @@ import { Company, Covered, Report, SavedBrief, Shift, User, IdName, DailyLogRow,
 import './page.css'
 import { downloadPDF, generateEmailHTML } from '@/lib/documents';
 import SmallLoader from '@/app/src/components/SmallLoader';
-import { useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { randomInt } from 'crypto';
 import capitalize from '@/lib/text';
 import UserCircle, { clearOfTheTo } from '@/app/src/components/UserCircle';
@@ -310,6 +310,7 @@ export default function DailyBrief() {
       savingRef.current = false;
     }
   };
+  const router = useRouter();
   const searchParams = useSearchParams();
 
   
@@ -604,6 +605,25 @@ export default function DailyBrief() {
         setInvenassetConnected(company_data[0]?.invenasset_connected === true);
         const departments_res = await fetch(`/api/departments?date=${dateString}`);
         const departments_data = (await departments_res.json()).filter((d: Department) => d.is_main);
+        if (!departments_data.length) {
+          const canConfigureReports =
+            me_user.id === me_user.main_admin_id ||
+            (me_user.permissions?.edit_reports === true && me_user.permissions?.see_reports_page !== false);
+          if (canConfigureReports) {
+            const [allDepsRes, allReportsRes] = await Promise.all([
+              fetch("/api/departments"),
+              fetch("/api/reports"),
+            ]);
+            if (allDepsRes.ok && allReportsRes.ok) {
+              const allDeps = (await allDepsRes.json()).filter((d: Department) => d.is_main);
+              const allReports = (await allReportsRes.json()).filter((r: Report) => !r.archived);
+              if (allDeps.length === 0 || allReports.length === 0) {
+                router.replace("/reports");
+                return;
+              }
+            }
+          }
+        }
         setDepartments(departments_data);
         const department_id = param_department_id
           || leads_data.find((lead: User) => lead.id === param_lead_id)?.department_id
@@ -1566,7 +1586,7 @@ export default function DailyBrief() {
                         </div>
                         {reports_sorted.filter((r: Report) => !r.holder_id && (filters.user_id === '') && (filters.day_time === '' || filters.day_time.toLowerCase() === r.day_time.toLowerCase())).map(
                           (r: Report, i: number) => (
-                            <div {...getReportDeadlineProps(r, b.date, i === 0 ? 'report reports-to-assign' : 'report')} key={`${r.id}+${crypto.randomUUID()}`}>
+                            <div key={r.id} {...getReportDeadlineProps(r, b.date, i === 0 ? 'report reports-to-assign' : 'report')}>
                               <div></div>
                               {renderReportTitle(r, b)}
                               <div>
@@ -1585,7 +1605,7 @@ export default function DailyBrief() {
                         )}
                         {reports_sorted.filter((r: Report) => r.holder_id === user.id && (filters.user_id === '' || filters.user_id === r.holder_id) && (filters.day_time === '' || filters.day_time.toLowerCase() === r.day_time.toLowerCase())).map(
                           (r: Report, i: number) => (
-                            <div {...getReportDeadlineProps(r, b.date, i === 0 ? 'report border-top reports-you-took' : 'report')} key={`${r.id}_${crypto.randomUUID()}`}>
+                            <div key={r.id} {...getReportDeadlineProps(r, b.date, i === 0 ? 'report border-top reports-you-took' : 'report')}>
                               <input className={savingReports.includes(r.id) || noAccessReport(b, r) ? 'd' : ''} disabled={savingReports.includes(r.id) || noAccessReport(b, r)} type='checkbox' checked={r.checked} onChange={() => {
                                 if (!r.checked && r.external_source === 'invenasset' && (r.external_payload?.steps?.length ?? 0) > 1) {
                                   openInvenassetStepModal(b, r);
@@ -1808,7 +1828,7 @@ export default function DailyBrief() {
                         )}
                         {reports_sorted.filter((r: Report) => r.holder_id && r.holder_id !== user.id && (filters.user_id === '' || filters.user_id === r.holder_id) && (filters.day_time === '' || filters.day_time.toLowerCase() === r.day_time.toLowerCase())).map(
                           (r: Report, i: number) => (
-                            <div {...getReportDeadlineProps(r, b.date, i === 0 ? 'report border-top reports-other-users-took' : 'report')} key={`${r.id}-${crypto.randomUUID()}`}>
+                            <div key={r.id} {...getReportDeadlineProps(r, b.date, i === 0 ? 'report border-top reports-other-users-took' : 'report')}>
                               <div></div>
                               {renderReportTitle(r, b)}
                               <div>

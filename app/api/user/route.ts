@@ -1,15 +1,7 @@
 import { NextResponse } from "next/server";
 import sql from "@/lib/db"
-import nodemailer from "nodemailer";
 import { auth } from "@/auth";
-
-const transporter = nodemailer.createTransport({
-    service: "gmail",
-    auth: {
-        user: process.env.GMAIL_USER,
-        pass: process.env.GMAIL_APP_PASSWORD,
-    },
-});
+import { escapeHtml, getAppBaseUrl, sendEmail } from "@/lib/mailer";
 
 export async function GET(request: Request) {
     try{
@@ -132,9 +124,12 @@ export async function POST(request: Request) {
         `;
         }
 
+        const safeName = escapeHtml(name);
+        const safeEmail = escapeHtml(email);
+        const appUrl = getAppBaseUrl();
+
         try {
-        await transporter.sendMail({
-            from: `"Daily Brief" <${process.env.GMAIL_USER}>`,
+        await sendEmail({
             to: email,
             subject: "Welcome to Daily Brief | Your account is ready!",
             html: `
@@ -232,7 +227,7 @@ export async function POST(request: Request) {
                                                 font-size: 27px;
                                                 line-height: 1.3;
                                             ">
-                                                Welcome, ${name}!
+                                                Welcome, ${safeName}!
                                             </h2>
 
                                             <p style="
@@ -270,7 +265,7 @@ export async function POST(request: Request) {
                                                             font-size: 14px;
                                                             font-weight: 600;
                                                         ">
-                                                            ${email}
+                                                            ${safeEmail}
                                                         </p>
                                                     </td>
                                                 </tr>
@@ -285,7 +280,7 @@ export async function POST(request: Request) {
                                                             background-color: #2563eb;
                                                             border-radius: 7px;
                                                         ">
-                                                        <a href="${process.env.AUTH_URL}/landing"
+                                                        <a href="${appUrl}/landing"
                                                             style="
                                                                 display: inline-block;
                                                                 padding: 14px 30px;
@@ -357,13 +352,6 @@ export async function POST(request: Request) {
                 </html>
             `,
         });
-            transporter.verify((error, success) => {
-                if (error) {
-                    console.error("GMAIL SMTP ERROR:", error);
-                } else {
-                    console.log("GMAIL SMTP READY:", success);
-                }
-            });
 
             console.log(`Welcome email sent to ${email}`);
         } catch (emailError) {
@@ -445,7 +433,6 @@ export async function PATCH(request: Request) {
         const company_id = session.user.company_id;
         const permissions = session.user.permissions;
 
-        // await requireRole("lead");
         const body = await request.json()
 
         const {
@@ -456,15 +443,61 @@ export async function PATCH(request: Request) {
             archived,
             role_id,
             department,
-            department_id
+            department_id,
+            phone
         } = body;
+
+        const ownerRows = await sql`
+            SELECT id FROM company WHERE id = ${company_id} AND main_admin_id = ${user_id}::uuid LIMIT 1;
+        `;
+        const isOwner = ownerRows.length > 0;
+        const canManageUsers = Boolean(
+            isOwner || permissions.add_users === true || permissions.archive_give_access_users === true
+        );
+        const editingSelf = String(id ?? "") === String(user_id);
+
+        if (!editingSelf && !canManageUsers) {
+            return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+        }
+
+        if (
+            editingSelf &&
+            !canManageUsers &&
+            permissions.edit_profile_settings !== true &&
+            permissions.edit_app_settings !== true
+        ) {
+            return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+        }
+
+        const hasPhone = Object.prototype.hasOwnProperty.call(body, "phone");
+        const nextPhone = hasPhone ? (phone ?? "") : null;
         const rawDepartment = department !== undefined ? department : department_id;
         const normalizedDepartmentId = typeof rawDepartment === "string" ? rawDepartment.trim() || null : rawDepartment ?? null;
-        await sql`
-            UPDATE website_user
-            SET email = ${email}, name = ${name}, lead_letter = ${lead_letter}, archived = ${archived}, role_id = ${role_id}, department_id = ${normalizedDepartmentId}
-            WHERE id = ${id} AND company_id = ${company_id};
-        `
+
+        if (!canManageUsers && editingSelf) {
+            await sql`
+                UPDATE website_user
+                SET
+                    email = ${email},
+                    name = ${name},
+                    phone = COALESCE(${nextPhone}, phone),
+                    archived = ${archived}
+                WHERE id = ${id} AND company_id = ${company_id};
+            `;
+        } else {
+            await sql`
+                UPDATE website_user
+                SET
+                    email = ${email},
+                    name = ${name},
+                    lead_letter = COALESCE(${lead_letter ?? null}, lead_letter),
+                    phone = COALESCE(${nextPhone}, phone),
+                    archived = ${archived},
+                    role_id = COALESCE(${role_id ?? null}, role_id),
+                    department_id = ${normalizedDepartmentId}
+                WHERE id = ${id} AND company_id = ${company_id};
+            `;
+        }
         return NextResponse.json({
             success: true,
             id: id

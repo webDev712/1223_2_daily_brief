@@ -1,0 +1,9 @@
+.card {
+  font-family: var(--db-font-sans);
+  background-color: var(--db-bg-surface);
+  border: 1px solid var(--db-border-subtle);
+  border-radius: var(--db-radius-lg);
+  box-shadow: var(--db-shadow-sm);
+  padding: 18px 20px;
+  box-sizing: border-box;
+}

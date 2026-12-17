@@ -1,0 +1,42 @@
+.switch {
+  width: 36px;
+  height: 20px;
+  min-width: 36px;
+  padding: 2px;
+  border: 0;
+  border-radius: var(--db-radius-pill);
+  background-color: var(--db-border-strong);
+  display: inline-flex;
+  align-items: center;
+  cursor: pointer;
+  box-sizing: border-box;
+  transition: background-color 0.15s ease;
+}
+
+.switchOn {
+  background-color: var(--db-brand);
+}
+
+.switch:focus-visible {
+  outline: none;
+  box-shadow: var(--db-focus-brand);
+}
+
+.switch:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.thumb {
+  width: 16px;
+  height: 16px;
+  border-radius: var(--db-radius-pill);
+  background-color: var(--db-bg-surface);
+  box-shadow: var(--db-shadow-xs);
+  transform: translateX(0);
+  transition: transform 0.15s ease;
+}
+
+.switchOn .thumb {
+  transform: translateX(16px);
+}

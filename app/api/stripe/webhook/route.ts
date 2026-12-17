@@ -59,11 +59,6 @@ export async function POST(request: NextRequest) {
             // 1. найти пользователя по email
             // 2. создать company
             // 3. создать billing
-            const department = await sql`
-                SELECT id 
-                FROM department
-                LIMIT 1;
-            `
             const company = await sql`
                 INSERT INTO company (name, plan_id, stripe_customer_id, created_at)
                 VALUES (${companyName}, ${planId}, ${stripeCustomerId}, NOW())
@@ -72,7 +67,7 @@ export async function POST(request: NextRequest) {
             const role = await sql`
                 INSERT INTO role (name, company_id, permissions)
                 VALUES ('Manager', ${company[0].id}, 
-                    '{"see_brief": true, "update_brief": true, "handoff_brief": true, "see_all_briefs": true, "see_dashboard": true, "see_briefs_history": true, "see_reports_page": true, "edit_reports": true, "see_team_roles": true, "archive_give_access_users": true, "add_users": true, "add_roles": true, "see_profile_settings": true, "edit_profile_settings": true, "see_app_settings": true, "edit_app_settings": true, "see_production_dashboard": true, "send_messages_to_all": true, "see_other_employees_messages": true, "see_action_tracker": true, "edit_action_tracker": true, "add_actions_to_io": true }'::jsonb
+                    '{"see_brief": true, "update_brief": true, "handoff_brief": true, "see_all_briefs": true, "reasign_reports": true, "see_dashboard": true, "see_briefs_history": true, "see_reports_page": true, "edit_reports": true, "see_team_roles": true, "archive_give_access_users": true, "add_users": true, "add_roles": true, "see_profile_settings": true, "edit_profile_settings": true, "see_app_settings": true, "edit_app_settings": true, "manage_configuration": true, "see_production_dashboard": true, "send_messages_to_all": true, "see_other_employees_messages": true, "see_action_tracker": true, "edit_action_tracker": true, "add_actions_to_io": true }'::jsonb
                 )
                 RETURNING id;
             `
@@ -91,7 +86,7 @@ export async function POST(request: NextRequest) {
                     ${role[0].id},
                     'Manager',
                     FALSE,
-                    ${department[0].id},
+                    ${null},
                     ${company[0].id}
                 )
                 RETURNING id;

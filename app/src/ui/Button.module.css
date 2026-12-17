@@ -1,0 +1,101 @@
+.button :where(*) {
+  transition: none;
+}
+
+.button {
+  font-family: var(--db-font-sans);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1px solid transparent;
+  box-sizing: border-box;
+  cursor: pointer;
+  white-space: nowrap;
+  user-select: none;
+  text-decoration: none;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.button:focus-visible {
+  outline: none;
+  box-shadow: var(--db-focus-brand);
+}
+
+.button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.sm {
+  height: 32px;
+  padding: 0 10px;
+  border-radius: var(--db-radius-sm);
+  font-size: 11px;
+  line-height: 1;
+  font-weight: 700;
+  text-box: trim-both cap alphabetic;
+}
+
+.md {
+  height: 38px;
+  padding: 0 14px;
+  border-radius: var(--db-radius-md);
+  font-size: 12.5px;
+  line-height: 1;
+  font-weight: 600;
+  text-box: trim-both cap alphabetic;
+}
+
+.iconSm {
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
+  padding: 0;
+  border-radius: var(--db-radius-sm);
+  text-box: normal;
+}
+
+.primary {
+  background-color: var(--db-brand);
+  border-color: var(--db-brand);
+  color: var(--db-text-inverse);
+}
+
+.primary:hover:not(:disabled) {
+  background-color: #3652D9;
+  border-color: #3652D9;
+}
+
+.secondary {
+  background-color: var(--db-bg-surface);
+  border-color: var(--db-border-strong);
+  color: var(--db-text-primary);
+  box-shadow: var(--db-shadow-xs);
+}
+
+.secondary:hover:not(:disabled) {
+  background-color: var(--db-bg-page);
+}
+
+.ghost {
+  background-color: transparent;
+  border-color: transparent;
+  color: var(--db-text-secondary);
+}
+
+.ghost:hover:not(:disabled) {
+  background-color: var(--db-bg-muted);
+  color: var(--db-text-primary);
+}
+
+.danger {
+  background-color: var(--db-bg-surface);
+  border-color: var(--db-danger-border);
+  color: var(--db-danger-text);
+  box-shadow: var(--db-shadow-xs);
+}
+
+.danger:hover:not(:disabled) {
+  background-color: var(--db-danger-tint);
+}
