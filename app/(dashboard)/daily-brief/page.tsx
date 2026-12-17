@@ -73,7 +73,8 @@ export default function DailyBrief() {
   const savingRef = useRef(false);
   const [savingCover, setSavingCover] = useState(false)
   const [savingFinding, setSavingFinding] = useState(false)
-  const [showAddCover, setShowAddCover] = useState(false)
+  const [coverModal, setCoverModal] = useState<{ brief: SavedBrief; driverId: string; driverName: string } | null>(null)
+  const [coveringFor, setCoveringFor] = useState('')
   const [showCallout, setShowCallout] = useState(false)
   const [showVideoGuide, setShowVideoGuide] = useState(false)
   const [reportToCallout, setReportToCallout] = useState<Report>()
@@ -141,7 +142,10 @@ export default function DailyBrief() {
 
   const addCover = async (b: SavedBrief, covered: Covered[]) => {
     setSavingCover(true);
-    if (await changeBrief(b, 'add_cover', {cover: covered[covered.length - 1]})) setShowAddCover(false);
+    if (await changeBrief(b, 'add_cover', {cover: covered[covered.length - 1]})) {
+      setCoverModal(null);
+      setCoveringFor('');
+    }
     setSavingCover(false);
   };
 
@@ -1178,6 +1182,74 @@ export default function DailyBrief() {
                   )}
                 </Modal>
                 <Modal
+                  open={Boolean(coverModal)}
+                  onClose={() => {
+                    if (savingCover) return;
+                    setCoverModal(null);
+                    setCoveringFor('');
+                  }}
+                  title={translation('add_coverage')}
+                  subtitle={coverModal?.driverName}
+                  footer={
+                    <div className={modalStyles.footerEnd}>
+                      <Button
+                        variant="secondary"
+                        size="md"
+                        disabled={savingCover}
+                        onClick={() => {
+                          setCoverModal(null);
+                          setCoveringFor('');
+                        }}
+                      >
+                        {translation('cancel')}
+                      </Button>
+                      <Button
+                        variant="primary"
+                        size="md"
+                        disabled={!coveringFor || savingCover}
+                        onClick={() => {
+                          if (!coverModal || !coveringFor) return;
+                          addCover(coverModal.brief, [{
+                            id: safeUUID(),
+                            driver_id: coverModal.driverId,
+                            covering_for: coveringFor,
+                            route_zone: '',
+                            van: '',
+                            stops: 0,
+                            windows: '',
+                          }]);
+                        }}
+                      >
+                        {translation('confirm')}
+                      </Button>
+                    </div>
+                  }
+                >
+                  {coverModal && (
+                    <Field label={translation('covering_for')}>
+                      <Select
+                        disabled={savingCover}
+                        value={coveringFor}
+                        onChange={(e) => setCoveringFor(e.target.value)}
+                      >
+                        <option value="">{translation('select_driver')}</option>
+                        <optgroup label={translation('department_employees')}>
+                          {leads
+                            .filter(u => !u.archived && u.id !== coverModal.driverId && u.department_id === coverModal.brief.department_id)
+                            .sort((a, b) => a.name.localeCompare(b.name))
+                            .map(u => <option key={u.id} value={u.name}>{u.name}</option>)}
+                        </optgroup>
+                        <optgroup label={translation('other_employees')}>
+                          {leads
+                            .filter(u => !u.archived && u.id !== coverModal.driverId && u.department_id !== coverModal.brief.department_id)
+                            .sort((a, b) => a.name.localeCompare(b.name))
+                            .map(u => <option key={u.id} value={u.name}>{u.department ? `${u.name} - ${u.department}` : u.name}</option>)}
+                        </optgroup>
+                      </Select>
+                    </Field>
+                  )}
+                </Modal>
+                <Modal
                   open={Boolean(decliningHandoff)}
                   onClose={() => {setDecliningHandoff(null); setDeclineReason("")}}
                   title={`${translation('decline_handoff')}?`}
@@ -1254,7 +1326,6 @@ export default function DailyBrief() {
                 if (user){
                 const duties = b.is_department_journal ? b.duties
                   : [{user_id: b.lead_id, name: b.lead_name, shift_id: b.shift_id, shift: b.shift, driving: b.driving, ended_at: null, handed_to: null}];
-                const drivers = duties.filter(d => !d.ended_at && d.driving && (manager || d.user_id === user.id));
                 const hasCoverage = Boolean(duties.some(d => !d.ended_at && d.driving) || (b.covered && b.covered.length > 0));
                 const reports_sorted = b.reports.sort((a: Report, b: Report) => {
                   const dayTimeOrder = ['opening', 'midday', 'closing', 'ongoing'];
@@ -1747,13 +1818,59 @@ export default function DailyBrief() {
                                       checked={d.driving}
                                       disabled={!canEditDriving}
                                       ariaLabel={translation('work_assignment')}
-                                      onChange={(checked) => changeDrivingStatus(b, checked, d.user_id)}
+                                      onChange={(checked) => {
+                                        void changeDrivingStatus(b, checked, d.user_id);
+                                        if (checked) {
+                                          setCoveringFor('');
+                                          setCoverModal({ brief: b, driverId: d.user_id, driverName: d.name });
+                                        }
+                                      }}
                                     />
                                     <span className={modalStyles.dutyAssignmentLabel}>
                                       {d.driving ? translation('driving') : translation('floor')}
                                     </span>
                                   </div>
                                 </div>
+                                {(() => {
+                                  const personCovers = (b.covered ?? []).filter(
+                                    (route: Covered) => (route.driver_id ?? (!b.is_department_journal ? b.lead_id : '')) === d.user_id
+                                  );
+                                  const canEditCover = !readOnly(b) && !d.ended_at && (manager || (!noAccessEdit(b) && d.user_id === user.id));
+                                  if (!personCovers.length && !(d.driving && canEditCover)) return null;
+                                  return (
+                                    <div className={modalStyles.dutyCoverRow}>
+                                      {personCovers.map((route: Covered, route_i: number) => (
+                                        <span key={route.id || `${d.user_id}_cover_${route_i}`} className={modalStyles.dutyCoverChip}>
+                                          <span>{translation('covering_for')}: {privateName(route.covering_for)}</span>
+                                          {canEditCover && (
+                                            <button
+                                              type="button"
+                                              className={modalStyles.dutyCoverRemove}
+                                              disabled={savingCover}
+                                              aria-label={translation('cancel')}
+                                              onClick={() => removeCover(b, route.id)}
+                                            >
+                                              ×
+                                            </button>
+                                          )}
+                                        </span>
+                                      ))}
+                                      {d.driving && canEditCover && (
+                                        <button
+                                          type="button"
+                                          className={modalStyles.dutyCoverBtn}
+                                          disabled={savingCover}
+                                          onClick={() => {
+                                            setCoveringFor('');
+                                            setCoverModal({ brief: b, driverId: d.user_id, driverName: d.name });
+                                          }}
+                                        >
+                                          + {translation('add_coverage')}
+                                        </button>
+                                      )}
+                                    </div>
+                                  );
+                                })()}
                                 <div className={modalStyles.dutyProgress}>
                                   <div className={modalStyles.dutyProgressText}>
                                     {translation('personal_report_counts', {taken: reports.length, done})}
@@ -1771,106 +1888,6 @@ export default function DailyBrief() {
                             {translation('no_active_shifts')}
                           </div>
                         )}
-                      </div>
-                      <div style={{display: hasCoverage ? 'flex' : 'none', height: 'max-content', padding: '10px 0 15px', border: '1px solid #c7d2fe'}}>
-                        {hasCoverage && (() => {
-                          const canAddCover = !readOnly(b) && (manager || !noAccessEdit(b)) && drivers.length > 0;
-                          return (
-                            <>
-                              <div style={{height: hasCoverage ? 'max-content' : 0}} className={!canAddCover ? 'shift-select d' : ''} onClick={() => {if (canAddCover) setShowAddCover(true)}}>+ {translation('add_coverage')}</div>
-                              {b.covered && b.covered.length > 0 && b.covered.map((route: Covered, route_i: number) => {
-                                const driver_id = route.driver_id ?? (!b.is_department_journal ? b.lead_id : '');
-                                const driver_name = route.driver_name ?? (!b.is_department_journal ? b.lead_name : '');
-                                const canEditCover = !readOnly(b) && (manager || (!noAccessEdit(b) && driver_id === user.id));
-                                return (
-                                <div style={{height: hasCoverage ? 'max-content' : 0}} key={`${b.id}_route_${route_i}`}>
-                                  <div className={!canEditCover ? 'shift-select d' : ''} onClick={() => {if (canEditCover) removeCover(b, route.id)}}>
-                                    <input className={!canEditCover ? 'shift-select d' : ''} type="button" />
-                                  </div>
-                                  <div>
-                                    <span>{translation('driver')}</span>
-                                    <select value={driver_id} disabled className="d">
-                                      {driver_id && !drivers.some(d => d.user_id === driver_id) && <option value={driver_id} hidden>{driver_name}</option>}
-                                      {drivers.map(d => <option key={d.user_id} value={d.user_id}>{d.name}</option>)}
-                                    </select>
-                                  </div>
-                                  <div>
-                                    <span>{translation('covering_for')}</span>
-                                    <input type="text" className="d" placeholder={translation('drive_out')} value={route.covering_for} onChange={() => {}} disabled />
-                                  </div>
-                                  <div>
-                                    <span>{translation('route_zone')}</span>
-                                    <input type="text" className="d" placeholder={translation('route_zone')} value={route.route_zone} onChange={() => {}} disabled />
-                                  </div>
-                                  <div>
-                                    <span>{translation('van')}</span>
-                                    <input type="text" className="d" placeholder={translation('van')} value={route.van} onChange={() => {}} disabled />
-                                  </div>
-                                  <div>
-                                    <span>{translation('stops')}</span>
-                                    <input type="number" className="d" placeholder={translation('stops')} value={route.stops} onChange={() => {}} disabled />
-                                  </div>
-                                  <div>
-                                    <span>{translation('window')}</span>
-                                    <input type="text" className="d" placeholder={translation('window')} value={route.windows} onChange={() => {}} disabled />
-                                  </div>
-                                  <div>
-                                    <div className=''></div>
-                                  </div>
-                                </div>);
-                              })}
-                              {savingCover === true && (<SmallLoader></SmallLoader>)}
-                              {showAddCover ? (<div>
-                                <div className={!canAddCover ? 'shift-select d' : ''} onClick={() => {if (canAddCover) setShowAddCover(false)}}>
-                                  <input type="button" />
-                                </div>
-                                <div>
-                                  <span>{translation('driver')}</span>
-                                  <select id={`${b.id}_driver`} defaultValue={drivers.some(d => d.user_id === user.id) ? user.id : drivers.length === 1 ? drivers[0].user_id : ''}>
-                                    <option value="" disabled>{translation('select_driver')}</option>
-                                    {drivers.map(d => <option key={d.user_id} value={d.user_id}>{d.name}</option>)}
-                                  </select>
-                                </div>
-                                <div>
-                                  <span>{translation('covering_for')}</span>
-                                  <input type="text" placeholder={translation('drive_out')} id={`${b.id}_covering_for`} />
-                                </div>
-                                <div>
-                                  <span>{translation('route_zone')}</span>
-                                  <input type="text" placeholder={translation('route_zone')} id={`${b.id}_route_zone`} />
-                                </div>
-                                <div>
-                                  <span>{translation('van')}</span>
-                                  <input type="text" placeholder={translation('van')} id={`${b.id}_van`} />
-                                </div>
-                                <div>
-                                  <span>{translation('stops')}</span>
-                                  <input type="number" placeholder={translation('stops')} id={`${b.id}_stops`} />
-                                </div>
-                                <div>
-                                  <span>{translation('window')}</span>
-                                  <input type="text" placeholder={translation('window')} id={`${b.id}_window`} />
-                                </div>
-                                <div>
-                                  <span></span>
-                                  <div className={!canAddCover ? 'button-w d' : 'button-w'} onClick={() => {
-                                    if (!canAddCover) return;
-                                    const newRoute = [...(b?.covered ?? []), {
-                                      id: safeUUID(),
-                                      driver_id: (document.getElementById(`${b.id}_driver`) as HTMLSelectElement)?.value || '',
-                                      covering_for: (document.getElementById(`${b.id}_covering_for`) as HTMLTextAreaElement)?.value || '',
-                                      route_zone: (document.getElementById(`${b.id}_route_zone`) as HTMLTextAreaElement)?.value || '',
-                                      van: (document.getElementById(`${b.id}_van`) as HTMLTextAreaElement)?.value || '',
-                                      stops: Number((document.getElementById(`${b.id}_stops`) as HTMLTextAreaElement)?.value) || 0,
-                                      windows: (document.getElementById(`${b.id}_window`) as HTMLTextAreaElement)?.value || '',
-                                    }];
-                                    addCover(b, newRoute);
-                                  }}>{translation('add')}</div>
-                                </div>
-                              </div>) : (<h3>{b?.covered.length === 0 ? translation('no_coverage_yet') : ""}</h3>)}
-                            </>
-                          );
-                        })()}
                       </div>
                       {(() => {
                         const myHandoffs = !readOnly(b) ? b.handoffs.filter(h => h.to_user_id === user.id) : [];
