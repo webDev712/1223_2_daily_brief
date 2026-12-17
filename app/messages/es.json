@@ -574,6 +574,27 @@
       "description": "Lo que cada rol puede ver y hacer en el sistema",
       "addRole": "Agregar rol",
       "members": "{count, plural, one {# miembro} other {# miembros}}"
+    },
+    "v2": {
+      "pageTitle": "Equipos y Roles",
+      "pageSubtitle": "Administra miembros del equipo, departamentos, roles y permisos.",
+      "activeBadge": "{count} activos",
+      "tabTeam": "Equipo ({count})",
+      "tabRoles": "Permisos de rol ({count})",
+      "searchPlaceholder": "Buscar por nombre, correo, rol o departamento...",
+      "statusAll": "Todos los estados",
+      "statusActive": "Activos",
+      "statusArchived": "Archivados",
+      "allDepartments": "Todos los departamentos",
+      "colMember": "MIEMBRO",
+      "colRole": "ROL",
+      "colDepartment": "DEPARTAMENTO",
+      "colActivity": "ACTIVIDAD 7D",
+      "colActions": "ACCIONES",
+      "emptyMembers": "Ningún miembro coincide con los filtros actuales.",
+      "archivedTag": "Archivado",
+      "roleManager": "Gerente",
+      "noPermissions": "Sin permisos habilitados"
     }
   },
   "ProductionDashboard": {

@@ -1,121 +1,336 @@
 "use client";
 
-import UserCircle from '@/app/src/components/UserCircle';
-import Loader from '@/app/src/components/Loader';
-import { useEffect, useState } from 'react';
-import { Department, Permission, SavedBrief, SelectedPermission, User, Role } from '@/lib/types';
+import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { useTranslations } from "next-intl";
 import { format } from "date-fns";
-import './page.css';
-import { toast } from 'sonner';
-import generatePhoneNumber from '@/lib/phone';
-import { getPermissions } from '@/lib/config';
-import capitalize, { randomEmployeeID } from '@/lib/text';
-import { useSearchParams } from 'next/navigation';
-import { useTranslations } from 'next-intl';
+import { toast } from "sonner";
+import UserCircle from "@/app/src/components/UserCircle";
+import Loader from "@/app/src/components/Loader";
+import {
+  Badge,
+  Button,
+  Card,
+  Field,
+  Input,
+  Modal,
+  PageHeader,
+  SegmentedTabs,
+  Select,
+  StatusLabel,
+  Switch,
+} from "@/app/src/ui";
+import {
+  Department,
+  Permission,
+  Role,
+  SavedBrief,
+  SelectedPermission,
+  User,
+} from "@/lib/types";
+import generatePhoneNumber from "@/lib/phone";
+import { getPermissions } from "@/lib/config";
+import capitalize, { randomEmployeeID } from "@/lib/text";
+import styles from "./teamsAndRoles.module.css";
 
+type ActiveTab = "team" | "roles";
+type StatusFilter = "active" | "all" | "archived";
 
+interface UserFormState {
+  email: string;
+  name: string;
+  user_role: string;
+  lead_letter: string;
+  phone: string;
+  department_id: string;
+}
 
+const EMPTY_USER_FORM: UserFormState = {
+  email: "",
+  name: "",
+  user_role: "",
+  lead_letter: "",
+  phone: "",
+  department_id: "",
+};
+
+function getRoleBadgeTone(roleName: string): "brand" | "purple" | "neutral" {
+  const normalized = roleName.toLowerCase();
+  if (normalized === "manager" || normalized === "owner" || normalized === "admin") {
+    return "purple";
+  }
+  if (normalized === "lead") {
+    return "brand";
+  }
+  return "neutral";
+}
 
 export default function TeamsAndRoles() {
-  const t = useTranslations('TeamsAndRoles');
+  const t = useTranslations("TeamsAndRoles");
+  const searchParams = useSearchParams();
+  const scrollToId = searchParams.get("scroll_to_id");
+
+  const permissions = useMemo(() => getPermissions() as Permission[], []);
+
   const [loading, setLoading] = useState(true);
-  const [me_user, setUser] = useState<User>();
+  const [reload, setReload] = useState(0);
+  const [activeTab, setActiveTab] = useState<ActiveTab>("team");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("active");
+  const [departmentFilter, setDepartmentFilter] = useState("all");
+
+  const [meUser, setMeUser] = useState<User>();
   const [users, setUsers] = useState<User[]>([]);
-  const [departments, setDeparments] = useState<Department[]>([]);
+  const [departments, setDepartments] = useState<Department[]>([]);
   const [briefs, setBriefs] = useState<SavedBrief[]>([]);
-  const [roles, setRoles] = useState<Role[]>()
-  const [selectedPermissionsNewRole, setSelectedPermissionsNewRole] = useState<SelectedPermission[]>();
-  const [showConfirmDelete, setShowConfirmDelete] = useState(false);
-  const [showConfirmGiveAccess, setShowConfirmGiveAccess] = useState(false);
+  const [roles, setRoles] = useState<Role[]>([]);
+
+  const [selectedPermissionsNewRole, setSelectedPermissionsNewRole] = useState<
+    SelectedPermission[]
+  >([]);
+  const [newRoleName, setNewRoleName] = useState("");
   const [showAddRoleForm, setShowAddRoleForm] = useState(false);
   const [showEditRoleForm, setShowEditRoleForm] = useState(false);
-  const [roleToEdit, setRoleToEdit] = useState<Role | null>(null)
+  const [roleToEdit, setRoleToEdit] = useState<Role | null>(null);
+  const [roleToDelete, setRoleToDelete] = useState<Role | null>(null);
+  const [showConfirmDeleteRole, setShowConfirmDeleteRole] = useState(false);
+
   const [showAddUser, setShowAddUser] = useState(false);
   const [userToEdit, setUserToEdit] = useState<User | null>(null);
+  const [userForm, setUserForm] = useState<UserFormState>(EMPTY_USER_FORM);
   const [userFormBusy, setUserFormBusy] = useState(false);
-  const [showConfirmDeleteRole, setShowConfirmDeleteRole] = useState(false);
   const [userToDelete, setUserToDelete] = useState<User | null>(null);
-  const [roleToDelete, setRoleToDelete] = useState<Role | null>(null);
-  const [reload, setReload] = useState(0);
+  const [showConfirmDelete, setShowConfirmDelete] = useState(false);
+  const [showConfirmGiveAccess, setShowConfirmGiveAccess] = useState(false);
+  const [highlightedUserId, setHighlightedUserId] = useState<string | null>(null);
 
-  const permissions = getPermissions()
-  const isOwner = !!me_user && me_user.id === me_user.main_admin_id;
-  const canEditUsers = isOwner || !!me_user?.permissions.add_users;
+  const isOwner = !!meUser && meUser.id === meUser.main_admin_id;
+  const canEditUsers = isOwner || !!meUser?.permissions.add_users;
 
-
-  const archiveUser = (user: User | null) => {
-    if (user === null) return;
-    fetch("/api/user", {
-      method: "PATCH",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({...user, department: user.department_id ?? null, archived: true}),
-    }).then(res => {
-      if (res.status === 200) {
-        toast.success(t('toasts.archivedUser', { name: user.name }))
-        setReload(prev => prev + 1);
-        setShowConfirmDelete(false);
-      }
-      else{
-        toast.error(t('toasts.errorEditingUser'))
-      }
-    });
-
+  const triggerReload = () => {
+    setLoading(true);
+    setReload((prev) => prev + 1);
   };
 
-  const deleteRole = (role: Role | null) => {
-    if (role === null) return;
-    fetch("/api/role", {method: "DELETE", headers: {"Content-Type": "application/json"}, body: JSON.stringify(role)})
-    .then(res => {
-      if (res.status === 200) {
-        toast.success(t('toasts.deletedRole', { name: role.name }));
-        setReload(prev => prev + 1);
-        setShowConfirmDeleteRole(false);
-      }
-      else if (res.status === 409) {
-        toast.info(t('toasts.changeRolesBeforeDelete'))
-      }
-      else{
-        toast.error(t('toasts.errorEditingRole'))
-      }
-    })
-  }
+  useEffect(() => {
+    let active = true;
+    async function load() {
+      try {
+        const meRes = await fetch("/api/me");
+        const meData = await meRes.json();
+        if (!active) return;
+        setMeUser(meData);
 
-  const addUser = async () => {
-    if (userFormBusy) return;
-    const user = {
-      email: (document.getElementById('email') as HTMLInputElement)?.value || '',
-      name: (document.getElementById('name') as HTMLInputElement)?.value || '',
-      user_role: (document.getElementById('role') as HTMLInputElement)?.value || '',
-      lead_letter: (document.getElementById('letter') as HTMLInputElement)?.value || '',
-      phone: (document.getElementById('phone') as HTMLInputElement)?.value || '',
-      department_id: (document.getElementById('department') as HTMLInputElement)?.value || '',
+        setSelectedPermissionsNewRole(
+          permissions.map((permission) => ({ ...permission, selected: false }))
+        );
+
+        const daysAgo = new Date();
+        daysAgo.setDate(daysAgo.getDate() - 7);
+        const dateStringFrom = format(daysAgo, "yyyy-MM-dd");
+        const dateStringTo = format(new Date(), "yyyy-MM-dd");
+
+        const [briefsRes, usersRes, departmentsRes, rolesRes] = await Promise.all([
+          fetch(`/api/brief_history?date_from=${dateStringFrom}&date_to=${dateStringTo}`),
+          fetch("/api/users"),
+          fetch("/api/departments"),
+          fetch("/api/roles"),
+        ]);
+
+        if (!active) return;
+
+        if (!briefsRes.ok) {
+          console.error("Failed to load brief history");
+          setLoading(false);
+          return;
+        }
+        const briefsData: SavedBrief[] = await briefsRes.json();
+
+        const usersDataRaw: User[] = await usersRes.json();
+        const usersData = [...usersDataRaw].sort((a, b) => {
+          if (a.archived !== b.archived) return Number(a.archived) - Number(b.archived);
+          const aCount = Object.keys(a.permissions).filter(
+            (key) => a.permissions[key as keyof typeof a.permissions] === true
+          ).length;
+          const bCount = Object.keys(b.permissions).filter(
+            (key) => b.permissions[key as keyof typeof b.permissions] === true
+          ).length;
+          return bCount - aCount;
+        });
+
+        if (!departmentsRes.ok) {
+          console.error("Failed to load departments");
+          setLoading(false);
+          return;
+        }
+        const departmentsRaw: Department[] = await departmentsRes.json();
+        const departmentsData = departmentsRaw.filter((dep) => dep.is_main === true);
+
+        if (!rolesRes.ok) {
+          console.error("Failed to load roles");
+          setLoading(false);
+          return;
+        }
+        const rolesRaw: Role[] = await rolesRes.json();
+        const rolesData = [...rolesRaw].sort((a, b) => {
+          const aCount = Object.keys(a.permissions).filter(
+            (key) => a.permissions[key] === true
+          ).length;
+          const bCount = Object.keys(b.permissions).filter(
+            (key) => b.permissions[key] === true
+          ).length;
+          return bCount - aCount;
+        });
+
+        if (!active) return;
+        setBriefs(briefsData);
+        setUsers(usersData);
+        setDepartments(departmentsData);
+        setRoles(rolesData);
+      } finally {
+        if (active) setLoading(false);
+      }
     }
+    void load();
+    return () => {
+      active = false;
+    };
+  }, [reload, permissions]);
+
+  useEffect(() => {
+    if (loading || !scrollToId || users.length === 0) return;
+    const targetUser = users.find((u) => String(u.id) === scrollToId);
+    if (!targetUser) return;
+
+    const timerSwitch = setTimeout(() => {
+      setActiveTab("team");
+      if (targetUser.archived) setStatusFilter("all");
+    }, 0);
+
+    const timerScroll = setTimeout(() => {
+      const userElement = document.getElementById(scrollToId);
+      userElement?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 100);
+
+    const timerHighlight = setTimeout(() => {
+      setHighlightedUserId(scrollToId);
+    }, 600);
+
+    const timerClear = setTimeout(() => {
+      setHighlightedUserId(null);
+    }, 2200);
+
+    return () => {
+      clearTimeout(timerSwitch);
+      clearTimeout(timerScroll);
+      clearTimeout(timerHighlight);
+      clearTimeout(timerClear);
+    };
+  }, [loading, scrollToId, users]);
+
+  const openAddUserModal = () => {
+    setUserToEdit(null);
+    setUserForm({
+      email: "",
+      name: "",
+      user_role: roles[0]?.id ? String(roles[0].id) : "",
+      lead_letter: randomEmployeeID(),
+      phone: "",
+      department_id: "",
+    });
+    setShowAddUser(true);
+  };
+
+  const openEditUserModal = (target: User) => {
+    setShowAddUser(false);
+    setUserToEdit({ ...target });
+    setUserForm({
+      email: target.email ?? "",
+      name: target.name ?? "",
+      user_role: target.role_id ? String(target.role_id) : "",
+      lead_letter: target.lead_letter ?? "",
+      phone: target.phone ?? "",
+      department_id: target.department_id ?? "",
+    });
+  };
+
+  const closeUserModal = () => {
+    if (userFormBusy) return;
+    setShowAddUser(false);
+    setUserToEdit(null);
+  };
+
+  const archiveUser = (target: User | null) => {
+    if (!target) return;
+    fetch("/api/user", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        ...target,
+        department: target.department_id ?? null,
+        archived: true,
+      }),
+    }).then((res) => {
+      if (res.status === 200) {
+        toast.success(t("toasts.archivedUser", { name: target.name }));
+        triggerReload();
+        setShowConfirmDelete(false);
+      } else {
+        toast.error(t("toasts.errorEditingUser"));
+      }
+    });
+  };
+
+  const giveUserAccess = (target: User | null) => {
+    if (!target) return;
+    fetch("/api/user", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        ...target,
+        department: target.department_id ?? null,
+        archived: false,
+      }),
+    }).then((res) => {
+      if (res.status === 200) {
+        toast.success(t("toasts.userHasAccess", { name: target.name }));
+        triggerReload();
+        setShowConfirmGiveAccess(false);
+      }
+    });
+  };
+
+  const submitUserForm = async () => {
+    if (userFormBusy) return;
     setUserFormBusy(true);
     try {
       const res = await fetch("/api/user", {
         method: userToEdit ? "PUT" : "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(userToEdit ? {...user, id: userToEdit.id, role_id: user.user_role} : user),
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(
+          userToEdit
+            ? { ...userForm, id: userToEdit.id, role_id: userForm.user_role }
+            : userForm
+        ),
       });
       if (res.status === 200) {
-        toast.success(userToEdit ? t('toasts.userSaved') : t('toasts.addedUser', { name: user.name }))
-        setReload(prev => prev + 1);
+        toast.success(
+          userToEdit
+            ? t("toasts.userSaved")
+            : t("toasts.addedUser", { name: userForm.name })
+        );
+        triggerReload();
         setShowAddUser(false);
         setUserToEdit(null);
       } else {
         const body = await res.json();
-        toast.error(t(body.error_translation_key || 'toasts.errorSavingUser'));
+        toast.error(t(body.error_translation_key || "toasts.errorSavingUser"));
       }
     } catch {
-      toast.error(t('toasts.errorSavingUser'));
+      toast.error(t("toasts.errorSavingUser"));
     } finally {
       setUserFormBusy(false);
     }
-
   };
 
   const resendInvite = async () => {
@@ -124,496 +339,896 @@ export default function TeamsAndRoles() {
     try {
       const res = await fetch("/api/user", {
         method: "POST",
-        headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({id: userToEdit.id, resend_invite: true}),
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: userToEdit.id, resend_invite: true }),
       });
-      if (res.ok) toast.success(t('toasts.invitationSent'));
-      else toast.error(t('toasts.errorSendingInvitation'));
+      if (res.ok) toast.success(t("toasts.invitationSent"));
+      else toast.error(t("toasts.errorSendingInvitation"));
     } catch {
-      toast.error(t('toasts.errorSendingInvitation'));
+      toast.error(t("toasts.errorSendingInvitation"));
     } finally {
       setUserFormBusy(false);
     }
   };
 
   const updateUser = (userToUpdate: User) => {
-    if (userToUpdate.role_id !== roles?.find((el: Role) => el.name === userToUpdate.user_role)?.id) userToUpdate.selectedAnotherRole = true;
-    else userToUpdate.selectedAnotherRole = false;
+    const matchedRoleId = roles.find(
+      (el) => el.name === userToUpdate.user_role
+    )?.id;
+    userToUpdate.selectedAnotherRole = userToUpdate.role_id !== matchedRoleId;
     if (userToUpdate.newDepartment !== undefined) {
-      if (userToUpdate.newDepartment !== (userToUpdate.department_id ?? '')){
+      if (userToUpdate.newDepartment !== (userToUpdate.department_id ?? "")) {
         userToUpdate.selectedAnotherDepartment = true;
         userToUpdate.department = userToUpdate.newDepartment;
-      }
-      else{
+      } else {
         userToUpdate.selectedAnotherDepartment = false;
       }
       userToUpdate.newDepartment = undefined;
     }
-    setUsers((prev: User[]) => prev.map((user: User) => {
-      return user.id === userToUpdate.id ? userToUpdate : user
-    }))
-  }
+    setUsers((prev) =>
+      prev.map((item) => (item.id === userToUpdate.id ? userToUpdate : item))
+    );
+  };
 
-  const saveUser = (user: User) => {
-    setLoading(true)
-    fetch('/api/user', {method: 'PATCH', headers: {"Content-Type": "application/json"}, body: JSON.stringify({...user})}).then(res => {
+  const saveUser = (target: User) => {
+    setLoading(true);
+    fetch("/api/user", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...target }),
+    }).then((res) => {
       if (res.status === 200) {
-        setReload(prev => prev + 1)
-        toast.success(t('toasts.userSaved'))
+        toast.success(t("toasts.userSaved"));
+      } else {
+        toast.error(t("toasts.errorSavingUser"));
       }
-      else{
-        toast.error(t('toasts.errorSavingUser'))
-      }
-      setReload(prev => prev + 1)
-    })
-  }
+      triggerReload();
+    });
+  };
 
+  const openAddRoleModal = () => {
+    setNewRoleName("");
+    setSelectedPermissionsNewRole(
+      permissions.map((permission) => ({ ...permission, selected: false }))
+    );
+    setShowAddRoleForm(true);
+  };
+
+  const openEditRoleModal = (role: Role) => {
+    setRoleToEdit({ ...role });
+    setSelectedPermissionsNewRole(
+      permissions.map((permission) => ({
+        ...permission,
+        selected: role.permissions[permission.js_name],
+      }))
+    );
+    setShowEditRoleForm(true);
+  };
 
   const addRole = () => {
-    if (selectedPermissionsNewRole?.filter((permission: SelectedPermission) => permission.selected === true).length === 0) {
-      toast.error(t('toasts.selectPermission'))
+    if (
+      selectedPermissionsNewRole.filter((permission) => permission.selected === true)
+        .length === 0
+    ) {
+      toast.error(t("toasts.selectPermission"));
       return;
     }
-    const role = {
-      name: (document.getElementById('new_role') as HTMLInputElement)?.value || '',
+    const payload = {
+      name: newRoleName,
       permissions: selectedPermissionsNewRole,
-    }
+    };
     fetch("/api/role", {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(role),
-    }).then(res => {
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }).then((res) => {
       if (res.status === 200) {
-        toast.success(t('toasts.addedRole', {
-          name: role.name,
-          count: role.permissions?.filter((permission: SelectedPermission) => permission.selected === true).length ?? 0,
-        }))
-        setReload(prev => prev + 1);
+        toast.success(
+          t("toasts.addedRole", {
+            name: payload.name,
+            count: payload.permissions.filter((p) => p.selected === true).length,
+          })
+        );
+        triggerReload();
         setShowAddRoleForm(false);
       }
     });
-  }
+  };
 
   const editRole = () => {
-    const role = {
-      id: roleToEdit?.id,
-      name: roleToEdit?.name,
+    if (!roleToEdit) return;
+    const payload = {
+      id: roleToEdit.id,
+      name: roleToEdit.name,
       permissions: selectedPermissionsNewRole,
-    }
+    };
     fetch("/api/role", {
       method: "PATCH",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(role),
-    }).then(res => {
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }).then((res) => {
       if (res.status === 200) {
-        toast.success(t('toasts.editedRole', {
-          name: role.name ?? '',
-          count: role.permissions?.filter((permission: SelectedPermission) => permission.selected === true).length ?? 0,
-        }))
-        setReload(prev => prev + 1);
+        toast.success(
+          t("toasts.editedRole", {
+            name: payload.name ?? "",
+            count: payload.permissions.filter((p) => p.selected === true).length,
+          })
+        );
+        triggerReload();
         setShowEditRoleForm(false);
       }
     });
-  }
+  };
 
-  const updateRole = (roleToUpdate: Role) => {
-    setRoles(prev =>
-      prev?.map((role: Role) => 
-        role.id === roleToUpdate.id ? roleToUpdate : role
-      )
-    )
-  }
-
-  const giveUserAccess = (user: User | null) => {
-    if (user === null) return;
-    fetch("/api/user", {
-      method: "PATCH",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({...user, department: user.department_id ?? null, archived: false}),
-    }).then(res => {
+  const deleteRole = (role: Role | null) => {
+    if (!role) return;
+    fetch("/api/role", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(role),
+    }).then((res) => {
       if (res.status === 200) {
-        toast.success(t('toasts.userHasAccess', { name: user.name }))
-        setReload(prev => prev + 1);
-        setShowConfirmGiveAccess(false);
+        toast.success(t("toasts.deletedRole", { name: role.name }));
+        triggerReload();
+        setShowConfirmDeleteRole(false);
+      } else if (res.status === 409) {
+        toast.info(t("toasts.changeRolesBeforeDelete"));
+      } else {
+        toast.error(t("toasts.errorEditingRole"));
       }
     });
-
   };
- 
+
   const changePermissions = (updatedPermission: SelectedPermission) => {
-    setSelectedPermissionsNewRole((prev: any) => 
-      prev.map((permission: any) => 
+    setSelectedPermissionsNewRole((prev) =>
+      prev.map((permission) =>
         permission.id === updatedPermission.id ? updatedPermission : permission
       )
-    )
-  }
-  
-  useEffect(() => {
-    async function load() {
-      setLoading(true)
-      const me_res = await fetch("/api/me");
-      const me_user = await me_res.json();
-      setUser(me_user)
+    );
+  };
 
-      setSelectedPermissionsNewRole(permissions.map((permission: Permission) => { return {...permission, selected: false} }))
-      const daysAgo = new Date();
-      daysAgo.setDate(daysAgo.getDate() - 7);
+  const activeUsersCount = useMemo(
+    () => users.filter((u) => u.archived !== true).length,
+    [users]
+  );
 
-      let dateStringFrom = format(daysAgo, "yyyy-MM-dd");
-      let dateStringTo = format(new Date(), "yyyy-MM-dd");
-
-      const briefs_res = await fetch(`/api/brief_history?date_from=${dateStringFrom}&date_to=${dateStringTo}`);
-      if (!briefs_res.ok) {
-          console.error("Failed to load brief history");
-          setLoading(false)
-          return;
-        }
-      let briefs_data = await briefs_res.json();
-      setBriefs(briefs_data)
-      const users_res = await fetch("/api/users");
-      let users_data = await users_res.json();
-      users_data = await users_data.sort((a: User, b: User) => { if (a.archived !== b.archived) { return Number(a.archived) - Number(b.archived);}
-          return Object.keys(b.permissions).filter(key => b.permissions[key] === true).length - Object.keys(a.permissions).filter(key => a.permissions[key] === true).length;})
-      setUsers(users_data)
-
-      let departments_res = await fetch("/api/departments");
-      if (!departments_res.ok){
-        console.error("Failed to load departments");
-        setLoading(false)
-        return;
+  const filteredUsers = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    return users.filter((item) => {
+      if (statusFilter === "active" && item.archived === true) return false;
+      if (statusFilter === "archived" && item.archived !== true) return false;
+      if (departmentFilter !== "all" && (item.department_id ?? "") !== departmentFilter) {
+        return false;
       }
-      let departments_data = await departments_res.json();
-      departments_data = departments_data.filter((department: Department) => department.is_main === true)
-      setDeparments(departments_data)
-      
-      let roles_res = await fetch("/api/roles");
-      if (!roles_res.ok){
-        console.error("Failed to load roles");
-        setLoading(false);
-        return;
-      }
-      let roles_data = await roles_res.json();
-      roles_data = roles_data.sort((a: Role, b: Role) => Object.keys(b.permissions).filter(key => b.permissions[key] === true).length - Object.keys(a.permissions).filter(key => a.permissions[key] === true).length);
-      setRoles(roles_data)
-
-
-      setLoading(false)
-    }
-    load();
-  }, [reload]);
-  
-  const searchParams = useSearchParams();
-  const scrollToId = searchParams.get('scroll_to_id');
-  const [highlightedUserId, setHighlightedUserId] = useState<string | null>(null);
-  useEffect(() => {
-    if (loading || !scrollToId || users.length === 0) return;
-
-    const user = users.find(user => String(user.id) === scrollToId);
-    if (!user) return;
-
-    const userElement = document.getElementById(scrollToId);
-    if (!userElement) return;
-
-    userElement.scrollIntoView({
-      behavior: 'smooth',
-      block: 'center',
+      if (!query) return true;
+      const haystacks = [
+        item.name,
+        item.email,
+        item.phone,
+        item.user_role,
+        item.department,
+      ];
+      return haystacks.some((val) => val?.toLowerCase().includes(query));
     });
+  }, [users, searchQuery, statusFilter, departmentFilter]);
 
+  if (loading) {
+    return (
+      <div className={styles.page}>
+        <Loader />
+      </div>
+    );
+  }
 
-    const timeout_0 = setTimeout(() => {
-      setHighlightedUserId(scrollToId);
-    }, 800);
-    // clearTimeout(timeout_0);
-    const timeout_1 = setTimeout(() => {
-      setHighlightedUserId(null);
-    }, 2000);
-
-    return () => clearTimeout(timeout_1);
-  }, [loading, scrollToId, users]);  
   return (
-    <div className="teams-and-roles">
-      {loading ? (<Loader></Loader>) :
-        (<div>
-          {showConfirmDelete && (
-            <div className='confirm'>
-              <div>
-                <h1>{t('confirm.archiveTitle')}</h1>
-                <p>{t('confirm.archiveText')}</p>
-                <div>
-                  <div className='button-w-bl' onClick={() => {setShowConfirmDelete(false)}}>{t('common.cancel')}</div>
-                  <div className='button-d-bl' onClick={() => {archiveUser(userToDelete)}}>{t('confirm.archiveButton')}</div>
-                </div>
-              </div>
-            </div>
-          )}
-          {showConfirmDeleteRole && (
-            <div className='confirm'>
-              <div>
-                <h1>{t('confirm.deleteRoleTitle')}</h1>
-                <p>{t('toasts.changeRolesBeforeDelete')}</p>
-                <div>
-                  <div className='button-w-bl' onClick={() => {setShowConfirmDeleteRole(false)}}>{t('common.cancel')}</div>
-                  <div className='button-d-bl' onClick={() => { deleteRole(roleToDelete) }}>{t('confirm.deleteRoleButton')}</div>
-                </div>
-              </div>
-            </div>
-          )}
-          {showConfirmGiveAccess && (
-            <div className='confirm'>
-              <div>
-                <h1>{t('confirm.giveAccessTitle')}</h1>
-                <div>
-                  <div className='button-w-bl' onClick={() => {setShowConfirmGiveAccess(false)}}>{t('common.cancel')}</div>
-                  <div className='button-d-bl' onClick={() => {giveUserAccess(userToDelete)}}>{t('confirm.giveAccessButton')}</div>
-                </div>
-              </div>
-            </div>
-          )}
-          {(showAddUser || userToEdit) && (
-            <div className='confirm add-user-form'>
-              <div>
-                <form id='add-user-form' onSubmit={(e) => {
-                    e.preventDefault();
-                    addUser();
-                  }}>
-                  <h1>{userToEdit ? t('editUser.title') : t('addUser.title')}</h1>
-                  <div>
-                    <label>
-                      <div>{t('addUser.name')}</div>
-                      <input style={{textTransform: 'none'}} type="text" id='name' required defaultValue={userToEdit?.name} />
-                    </label>
-                    <label>
-                      <div>{t('addUser.email')}</div>
-                      <input style={{textTransform: 'none'}} type="email" id='email' required defaultValue={userToEdit?.email} />
-                    </label>
-                    <label>
-                      <div>{t('addUser.phone')}</div>
-                      <input onChange={(e) => e.target.value = generatePhoneNumber(e.target.value)} type="phone" id='phone' pattern="^\+?[0-9\s\-()]{7,20}$" defaultValue={userToEdit?.phone} />
-                    </label>
-                    <label>
-                      <div>{t('addUser.role')}</div>
-                      <select id='role' required defaultValue={userToEdit?.role_id} disabled={!!userToEdit && userToEdit.id === me_user?.id && !isOwner} >
-                        {roles?.map(role => (<option key={`new_user_role_${role.id}`} value={role.id}>{capitalize(role.name)}</option>))}
-                      </select>
-                    </label>
-                    <label>
-                      <div>{t('addUser.employeeId')}</div>
-                      <input type="text" id='letter' pattern="[A-Za-z]{1,2}" defaultValue={userToEdit ? userToEdit.lead_letter : randomEmployeeID()} />
-                    </label>
-                    <label>
-                      <div>{t('addUser.department')}</div>
-                      <select id='department' defaultValue={userToEdit?.department_id ?? ''} disabled={!!userToEdit && userToEdit.id === me_user?.id && !isOwner}>
-                        <option value="">{t('addUser.noDepartment')}</option>
-                        {userToEdit?.department_id && !departments.some(dep => dep.id === userToEdit.department_id) && (
-                          <option value={userToEdit.department_id}>{userToEdit.department}</option>
-                        )}
-                        {departments.map((dep: Department) => (
-                          <option key={`department_${dep.id}`} value={dep.id}>{dep.name}</option>
-                        ))}
-                      </select>
-                    </label>
-                  </div>
+    <div className={styles.page}>
+      <PageHeader
+        title={t("v2.pageTitle")}
+        badge={t("v2.activeBadge", { count: activeUsersCount })}
+        badgeTone="brand"
+        subtitle={t("v2.pageSubtitle")}
+        controls={
+          <div className={styles.headerControls}>
+            {activeTab === "team" && meUser?.permissions.add_users && (
+              <Button variant="primary" size="md" onClick={openAddUserModal}>
+                + {t("addUser.button")}
+              </Button>
+            )}
+            {activeTab === "roles" && meUser?.permissions.add_roles && (
+              <Button variant="primary" size="md" onClick={openAddRoleModal}>
+                + {t("rolePermissions.addRole")}
+              </Button>
+            )}
+          </div>
+        }
+      />
 
+      <div className={styles.toolbar}>
+        <SegmentedTabs<ActiveTab>
+          value={activeTab}
+          onChange={setActiveTab}
+          options={[
+            { value: "team", label: t("v2.tabTeam", { count: users.length }) },
+            { value: "roles", label: t("v2.tabRoles", { count: roles.length }) },
+          ]}
+        />
 
-                  <div>
-                    <div className='button-w-bl' onClick={() => {setShowAddUser(false); setUserToEdit(null)}}>{t('common.cancel')}</div>
-                    {userToEdit && (<button className={userFormBusy || userToEdit.archived ? 'button-w-bl d' : 'button-w-bl'} type='button' disabled={userFormBusy || userToEdit.archived} onClick={resendInvite}>{t('editUser.resendInvite')}</button>)}
-                    <button className={userFormBusy ? 'button-d-bl d' : 'button-d-bl'} type='submit' form="add-user-form" disabled={userFormBusy}>{userToEdit ? t('common.save') : t('addUser.submit')}</button>
-                  </div>
-                </form>
-              </div>
-            </div>
-          )}
-          {showAddRoleForm && (
-            <div className='confirm add-role-form'>
-              <div>
-                <form id='add-role-form' onSubmit={(e) => {
-                    e.preventDefault();
-                    addRole();
-                  }}>
-                  <h1>{t('roleForm.createTitle')}</h1>
-                  <div>
-                    <label>
-                      <div>{t('roleForm.name')}</div>
-                      <input type="text" name='role' id='new_role' required />
-                    </label>
-                  </div>
-                  <h3>{t('roleForm.permissionsIntro')}</h3>
-                  <div style={{flexDirection: 'column'}}>
-                    {selectedPermissionsNewRole && selectedPermissionsNewRole.map((permission: SelectedPermission) => (
-                      <label key={`select_permission_role_${permission.id}`}>
-                        <input type="checkbox" checked={permission.selected ?? false} onChange={(e) => {
-                          changePermissions({...permission, selected: e.target.checked})
-                        }} />
-                        {permission.name}
-                      </label>
-                    ))}
-                  </div>
+        {activeTab === "team" && (
+          <div className={styles.filterGroup}>
+            <Input
+              className={styles.searchInput}
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder={t("v2.searchPlaceholder")}
+            />
+            <Select
+              className={styles.filterSelect}
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
+            >
+              <option value="active">{t("v2.statusActive")}</option>
+              <option value="all">{t("v2.statusAll")}</option>
+              <option value="archived">{t("v2.statusArchived")}</option>
+            </Select>
+            <Select
+              className={styles.filterSelect}
+              value={departmentFilter}
+              onChange={(e) => setDepartmentFilter(e.target.value)}
+            >
+              <option value="all">{t("v2.allDepartments")}</option>
+              {departments.map((dep) => (
+                <option key={dep.id} value={dep.id}>
+                  {dep.name}
+                </option>
+              ))}
+            </Select>
+          </div>
+        )}
+      </div>
 
-                  <div>
-                    <div className='button-w-bl' onClick={() => {setShowAddRoleForm(false)}}>{t('common.cancel')}</div>
-                    <button className='button-d-bl' type='submit' form="add-role-form">{t('roleForm.addSubmit')}</button>
-                  </div>
-                </form>
-              </div>
-            </div>
-          )}
-          {showEditRoleForm && (
-            <div className='confirm add-role-form'>
-              <div>
-                <form id='add-role-form' onSubmit={(e) => {
-                    e.preventDefault();
-                    editRole();
-                  }}>
-                  <h1>{t('roleForm.editTitle')}</h1>
-                  <div>
-                    <label>
-                      <div>{t('roleForm.name')}</div>
-                      <input type="text" name='role' id='new_role' value={roleToEdit?.name} required onChange={(e) => {
-                        if (roleToEdit){
-                          setRoleToEdit({...roleToEdit, name: e.target.value})
-                        }
-                      }}/>
-                    </label>
-                  </div>
-                  <h3>{t('roleForm.permissionsIntro')}</h3>
-                  <div style={{flexDirection: 'column'}}>
-                    {selectedPermissionsNewRole && selectedPermissionsNewRole.map((permission: SelectedPermission) => (
-                      <label key={`select_permission_role_${permission.id}`}>
-                        <input type="checkbox" checked={permission.selected ?? false} onChange={(e) => {
-                          changePermissions({...permission, selected: e.target.checked})
-                        }} />
-                        {permission.name}
-                      </label>
-                    ))}
-                  </div>
+      {activeTab === "team" && (
+        <Card className={styles.tableCard}>
+          <div className={styles.tableHeader}>
+            <span className={styles.overline}>{t("v2.colMember")}</span>
+            <span className={styles.overline}>{t("v2.colRole")}</span>
+            <span className={styles.overline}>{t("v2.colDepartment")}</span>
+            <span className={styles.overline}>{t("v2.colActivity")}</span>
+            <span className={styles.overline}>{t("v2.colActions")}</span>
+          </div>
 
-                  <div>
-                    <div className='button-w-bl' onClick={() => {setShowEditRoleForm(false)}}>{t('common.cancel')}</div>
-                    <button className='button-d-bl' type='submit' form="add-role-form">{t('roleForm.editSubmit')}</button>
-                  </div>
-                </form>
-              </div>
-            </div>
-          )}
-          {me_user?.permissions.add_users && (<div className='button-d-bl-sm add-user' onClick={() => {setShowAddUser(true)}}>{t('addUser.button')}</div>)}
-          <div className='employees-container'>
-            {users.map(user => {
+          {filteredUsers.length === 0 ? (
+            <div className={styles.emptyState}>{t("v2.emptyMembers")}</div>
+          ) : (
+            filteredUsers.map((user) => {
+              const userBriefs = briefs.filter(
+                (brief) =>
+                  brief.lead_id === user.id ||
+                  brief.duties?.some((d) => d.user_id === user.id)
+              );
+              const findingsCount = userBriefs.reduce(
+                (acc, brief) => acc + (brief.findings ? brief.findings.length : 0),
+                0
+              );
+              const tasksCount = userBriefs.reduce(
+                (acc, brief) => acc + (brief.tasks ? brief.tasks.length : 0),
+                0
+              );
+              const isSelfLocked = meUser?.id === user.id && !isOwner;
+              const rowClasses = [
+                styles.memberRow,
+                user.archived === true ? styles.memberRowArchived : "",
+                highlightedUserId === String(user.id)
+                  ? styles.memberRowHighlighted
+                  : "",
+              ]
+                .filter(Boolean)
+                .join(" ");
+
               return (
-                <div key={`user_${user.id}`} id={user.id} className={[
-                  'employee',
-                  user.archived === true ? 'archived' : '',
-                  highlightedUserId === String(user.id) ? 'highlighted' : '',
-                ].filter(Boolean).join(' ')}>
-                  <div>
-                    <UserCircle user_name={user.name} size={40} />
-                    <div>
-                      <div>{user.name}</div>
-                      <div>
-                        <select defaultValue={roles?.find((el: Role) => el.name === user.user_role)?.id} onChange={(e) => {updateUser({...user, role_id: e.target.value})}} disabled={me_user?.id === user.id && !isOwner} className={me_user?.id === user.id && !isOwner ? 'd' : ''}>
-                          {roles?.map((role) => (
-                            <option key={`update_role_${user.id}_${role.id}`} value={role.id}>{role.name}</option>
-                          ))}
-                        </select>
-                        {user.selectedAnotherRole === true && (<div className='button-d-bl-sm' onClick={() => {saveUser({...user, department: user.selectedAnotherDepartment ? (user.department || '') : (user.department_id ?? '')})}}>{t('common.save')}</div>)}
+                <div key={`user_${user.id}`} id={user.id} className={rowClasses}>
+                  <div className={styles.memberIdentity}>
+                    <UserCircle user_name={user.name} size={36} />
+                    <div className={styles.memberText}>
+                      <div className={styles.memberNameRow}>
+                        <span className={styles.memberName}>{user.name}</span>
+                        <Badge tone={getRoleBadgeTone(user.user_role)}>
+                          {capitalize(user.user_role)}
+                        </Badge>
+                        {user.archived === true && (
+                          <Badge tone="danger">{t("v2.archivedTag")}</Badge>
+                        )}
                       </div>
-                      <div>
-                        <select onChange={(e) => {updateUser({...user, newDepartment: e.target.value})}} defaultValue={user.department_id ?? ''} disabled={me_user?.id === user.id && !isOwner} className={me_user?.id === user.id && !isOwner ? 'd' : ''} >
-                          <option value="">{t('addUser.noDepartment')}</option>
-                          {user.department_id && !departments.some((dep: Department) => dep.id === user.department_id) && (
-                            <option value={user.department_id}>{user.department}</option>
-                          )}
-                          {departments.map((department: Department) => {
-                            return (
-                              <option key={`update_department_${user.id}_${department.id}`} value={department.id}>{department.name}</option>
-                            )
-                          })}
-                        </select>
-                        {user.selectedAnotherDepartment === true && (<div className='button-d-bl-sm' onClick={() => {saveUser(user)}}>{t('common.save')}</div>)}
-                      </div>
-                    </div>
-                    <div>
-                      <div className={user.user_role}>{`• ${user.user_role}`}</div>
+                      <span className={styles.memberMeta}>
+                        {user.email}
+                        {user.phone?.trim() ? ` · ${user.phone}` : ""}
+                      </span>
                     </div>
                   </div>
-                  {/* TODO: change selecting roles when adding new user */}
-                  {/* TODO: add possibility to change roles */}
-                  {/* TODO: create admin role */}
-                  <div>
-                    <div data-img="email">{user.email}</div>
-                    {user.phone?.trim() ? <div data-img="phone">{user.phone}</div> : null}
+
+                  <div className={styles.inlineEditCell}>
+                    <Select
+                      className={styles.cellSelect}
+                      value={
+                        user.role_id ||
+                        roles.find((el) => el.name === user.user_role)?.id ||
+                        ""
+                      }
+                      disabled={isSelfLocked}
+                      onChange={(e) =>
+                        updateUser({ ...user, role_id: e.target.value })
+                      }
+                    >
+                      {roles.map((role) => (
+                        <option
+                          key={`update_role_${user.id}_${role.id}`}
+                          value={role.id}
+                        >
+                          {capitalize(role.name)}
+                        </option>
+                      ))}
+                    </Select>
+                    {user.selectedAnotherRole === true && (
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        onClick={() =>
+                          saveUser({
+                            ...user,
+                            department: user.selectedAnotherDepartment
+                              ? user.department || ""
+                              : user.department_id ?? "",
+                          })
+                        }
+                      >
+                        {t("common.save")}
+                      </Button>
+                    )}
                   </div>
-                  {user.user_role !== 'manager' ? (
-                    <div>
-                      <div>
-                        <div>{briefs.filter((brief: SavedBrief) => brief.lead_id === user.id || brief.duties?.some(d => d.user_id === user.id)).length}</div>
-                        <span>{t('employee.briefs')}</span>
-                      </div>
-                      <div>
-                        <div>{briefs.filter((brief: SavedBrief) => brief.lead_id === user.id || brief.duties?.some(d => d.user_id === user.id)).reduce((a: number, brief: SavedBrief) => brief.findings ? brief.findings?.length + a : a, 0)}</div>
-                        <span>{t('employee.findings')}</span>
-                      </div>
-                      <div>
-                        <div>{briefs.filter((brief: SavedBrief) => brief.lead_id === user.id || brief.duties?.some(d => d.user_id === user.id)).reduce((a: number, brief: SavedBrief) => brief.tasks ? brief.tasks?.length + a : a, 0)}</div>
-                        <span>{t('employee.tasks')}</span>
-                      </div>
-                    </div>
-                  ) : (<div></div>)}
-                  <div style={{display: 'flex', gap: 10}}>
-                  {canEditUsers && (<div className='button-d-bl-sm' onClick={() => {setUserToEdit({...user}); setShowAddUser(false)}}>{t('common.edit')}</div>)}
-                  {me_user && me_user.permissions.archive_give_access_users && user.archived !== true && (
-                    <div className='button-r-sm' onClick={() => {
-                      setUserToDelete(user);
-                      setShowConfirmDelete(true)
-                    }}>{t('confirm.archiveButton')}</div>
-                  )}
-                  {me_user && me_user.permissions.archive_give_access_users && user.archived === true && (
-                    <div className='button-d-bl-sm' onClick={() => {
-                      setUserToDelete(user);
-                      setShowConfirmGiveAccess(true)
-                    }}>{t('confirm.giveAccessButton')}</div>
-                  )}
+
+                  <div className={styles.inlineEditCell}>
+                    <Select
+                      className={styles.cellSelect}
+                      value={
+                        user.selectedAnotherDepartment
+                          ? user.department ?? ""
+                          : user.department_id ?? ""
+                      }
+                      disabled={isSelfLocked}
+                      onChange={(e) =>
+                        updateUser({ ...user, newDepartment: e.target.value })
+                      }
+                    >
+                      <option value="">{t("addUser.noDepartment")}</option>
+                      {user.department_id &&
+                        !departments.some((dep) => dep.id === user.department_id) && (
+                          <option value={user.department_id}>{user.department}</option>
+                        )}
+                      {departments.map((department) => (
+                        <option
+                          key={`update_department_${user.id}_${department.id}`}
+                          value={department.id}
+                        >
+                          {department.name}
+                        </option>
+                      ))}
+                    </Select>
+                    {user.selectedAnotherDepartment === true && (
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        onClick={() => saveUser(user)}
+                      >
+                        {t("common.save")}
+                      </Button>
+                    )}
+                  </div>
+
+                  <div className={styles.activityCell}>
+                    {user.user_role !== "manager" ? (
+                      <>
+                        <span className={styles.metricPill}>
+                          <span className={styles.metricPillValue}>
+                            {userBriefs.length}
+                          </span>{" "}
+                          {t("employee.briefs")}
+                        </span>
+                        <span className={styles.metricPill}>
+                          <span className={styles.metricPillValue}>
+                            {findingsCount}
+                          </span>{" "}
+                          {t("employee.findings")}
+                        </span>
+                        <span className={styles.metricPill}>
+                          <span className={styles.metricPillValue}>
+                            {tasksCount}
+                          </span>{" "}
+                          {t("employee.tasks")}
+                        </span>
+                      </>
+                    ) : (
+                      <StatusLabel tone="brand">{t("v2.roleManager")}</StatusLabel>
+                    )}
+                  </div>
+
+                  <div className={styles.rowActions}>
+                    {canEditUsers && (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => openEditUserModal(user)}
+                      >
+                        {t("common.edit")}
+                      </Button>
+                    )}
+                    {meUser?.permissions.archive_give_access_users &&
+                      user.archived !== true && (
+                        <Button
+                          variant="danger"
+                          size="sm"
+                          onClick={() => {
+                            setUserToDelete(user);
+                            setShowConfirmDelete(true);
+                          }}
+                        >
+                          {t("confirm.archiveButton")}
+                        </Button>
+                      )}
+                    {meUser?.permissions.archive_give_access_users &&
+                      user.archived === true && (
+                        <Button
+                          variant="primary"
+                          size="sm"
+                          onClick={() => {
+                            setUserToDelete(user);
+                            setShowConfirmGiveAccess(true);
+                          }}
+                        >
+                          {t("confirm.giveAccessButton")}
+                        </Button>
+                      )}
                   </div>
                 </div>
-              )
+              );
+            })
+          )}
+        </Card>
+      )}
+
+      {activeTab === "roles" && (
+        <>
+          <div className={styles.rolesHeader}>
+            <div className={styles.rolesTitleBlock}>
+              <h2 className={styles.sectionTitle}>{t("rolePermissions.title")}</h2>
+              <p className={styles.sectionSubtitle}>
+                {t("rolePermissions.description")}
+              </p>
+            </div>
+          </div>
+
+          <div className={styles.rolesGrid}>
+            {roles.map((role) => {
+              const membersCount = users.filter(
+                (u) => u.user_role === role.name
+              ).length;
+              const enabledPermissions = permissions.filter(
+                (permission) => role.permissions[permission.js_name] === true
+              );
+              return (
+                <Card key={`role_${role.id}`} className={styles.roleCard}>
+                  <div className={styles.roleCardHeader}>
+                    <div className={styles.roleTitleGroup}>
+                      <h3 className={styles.roleName}>{role.name}</h3>
+                      <div>
+                        <Badge tone="neutral">
+                          {t("rolePermissions.members", { count: membersCount })}
+                        </Badge>
+                      </div>
+                    </div>
+                    <div className={styles.roleCardActions}>
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => openEditRoleModal(role)}
+                      >
+                        {t("common.edit")}
+                      </Button>
+                      {meUser?.permissions.add_roles && (
+                        <Button
+                          variant="danger"
+                          size="sm"
+                          onClick={() => {
+                            setRoleToDelete(role);
+                            setShowConfirmDeleteRole(true);
+                          }}
+                        >
+                          {t("common.delete")}
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+
+                  {enabledPermissions.length === 0 ? (
+                    <p className={styles.noPermissions}>{t("v2.noPermissions")}</p>
+                  ) : (
+                    <div className={styles.permissionsList}>
+                      {enabledPermissions.map((permission) => (
+                        <span
+                          key={`role_${role.id}_permission_${permission.id}`}
+                          className={styles.permissionChip}
+                        >
+                          {permission.name}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </Card>
+              );
             })}
           </div>
-          <div className="role-permissions">
+        </>
+      )}
+
+      <Modal
+        open={showConfirmDelete}
+        onClose={() => setShowConfirmDelete(false)}
+        title={t("confirm.archiveTitle")}
+        subtitle={userToDelete?.name}
+        footer={
+          <div className={styles.footerEnd}>
+            <Button
+              variant="secondary"
+              size="md"
+              onClick={() => setShowConfirmDelete(false)}
+            >
+              {t("common.cancel")}
+            </Button>
+            <Button
+              variant="danger"
+              size="md"
+              onClick={() => archiveUser(userToDelete)}
+            >
+              {t("confirm.archiveButton")}
+            </Button>
+          </div>
+        }
+      >
+        <div className={styles.dangerBanner}>{t("confirm.archiveText")}</div>
+      </Modal>
+
+      <Modal
+        open={showConfirmGiveAccess}
+        onClose={() => setShowConfirmGiveAccess(false)}
+        title={t("confirm.giveAccessTitle")}
+        subtitle={userToDelete?.name}
+        footer={
+          <div className={styles.footerEnd}>
+            <Button
+              variant="secondary"
+              size="md"
+              onClick={() => setShowConfirmGiveAccess(false)}
+            >
+              {t("common.cancel")}
+            </Button>
+            <Button
+              variant="primary"
+              size="md"
+              onClick={() => giveUserAccess(userToDelete)}
+            >
+              {t("confirm.giveAccessButton")}
+            </Button>
+          </div>
+        }
+      >
+        <div className={styles.infoBanner}>{userToDelete?.email}</div>
+      </Modal>
+
+      <Modal
+        open={showConfirmDeleteRole}
+        onClose={() => setShowConfirmDeleteRole(false)}
+        title={t("confirm.deleteRoleTitle")}
+        subtitle={roleToDelete?.name}
+        footer={
+          <div className={styles.footerEnd}>
+            <Button
+              variant="secondary"
+              size="md"
+              onClick={() => setShowConfirmDeleteRole(false)}
+            >
+              {t("common.cancel")}
+            </Button>
+            <Button
+              variant="danger"
+              size="md"
+              onClick={() => deleteRole(roleToDelete)}
+            >
+              {t("confirm.deleteRoleButton")}
+            </Button>
+          </div>
+        }
+      >
+        <div className={styles.dangerBanner}>
+          {t("toasts.changeRolesBeforeDelete")}
+        </div>
+      </Modal>
+
+      <Modal
+        open={Boolean(showAddUser || userToEdit)}
+        onClose={closeUserModal}
+        title={userToEdit ? t("editUser.title") : t("addUser.title")}
+        subtitle={userToEdit?.name}
+        footer={
+          <div className={styles.footerBetween}>
             <div>
-              <div>
-                <h3>{t('rolePermissions.title')}</h3>
-                <p>{t('rolePermissions.description')}</p>
-              </div>
-              {me_user?.permissions.add_roles && (<div className="button-d-bl-sm" onClick={() => setShowAddRoleForm(true)}>{t('rolePermissions.addRole')}</div>)}
+              {userToEdit && (
+                <Button
+                  variant="secondary"
+                  size="md"
+                  disabled={userFormBusy || userToEdit.archived}
+                  onClick={resendInvite}
+                >
+                  {t("editUser.resendInvite")}
+                </Button>
+              )}
             </div>
-            <div>
-              {roles && roles.map((role: Role) => (
-                <div key={`role_${role.id}`}>
-                  <div>
-                    <div>
-                      <h6>{role.name}</h6>
-                      <span>{t('rolePermissions.members', { count: users.filter((user: User) => user.user_role === role.name).length })}</span>
-                    </div>
-                    <div className='button-d-bl-sm' onClick={() => {setShowEditRoleForm(true); setRoleToEdit(role);
-                    setSelectedPermissionsNewRole(permissions.map((permission: Permission) => { return {...permission, selected: role.permissions[permission.js_name]} }))
-                    }}>{t('common.edit')}</div>
-                  </div>
-                  {permissions && permissions.map((permission: Permission) => {
-                    if (role.permissions[permission.js_name] === true) {
-                      return (<p key={`role_${role.id}_permission_${permission.id}`}>{permission.name}</p>)
-                    }
-                  })}
-                  {me_user?.permissions.add_roles && (<div className='button-r-sm' onClick={() => {setRoleToDelete(role); setShowConfirmDeleteRole(true)}}>{t('common.delete')}</div>)}
-                </div>))}
+            <div className={styles.inlineActions}>
+              <Button
+                variant="secondary"
+                size="md"
+                disabled={userFormBusy}
+                onClick={closeUserModal}
+              >
+                {t("common.cancel")}
+              </Button>
+              <Button
+                variant="primary"
+                size="md"
+                type="submit"
+                form="add-user-form"
+                disabled={userFormBusy}
+              >
+                {userToEdit ? t("common.save") : t("addUser.submit")}
+              </Button>
             </div>
           </div>
-        </div>)}
+        }
+      >
+        <form
+          id="add-user-form"
+          className={styles.modalForm}
+          onSubmit={(e) => {
+            e.preventDefault();
+            void submitUserForm();
+          }}
+        >
+          <div className={styles.rowTwo}>
+            <Field label={t("addUser.name")}>
+              <Input
+                type="text"
+                required
+                value={userForm.name}
+                onChange={(e) =>
+                  setUserForm((prev) => ({ ...prev, name: e.target.value }))
+                }
+              />
+            </Field>
+            <Field label={t("addUser.email")}>
+              <Input
+                type="email"
+                required
+                value={userForm.email}
+                onChange={(e) =>
+                  setUserForm((prev) => ({ ...prev, email: e.target.value }))
+                }
+              />
+            </Field>
+          </div>
+
+          <div className={styles.rowTwo}>
+            <Field label={t("addUser.phone")}>
+              <Input
+                type="tel"
+                pattern="^\+?[0-9\s\-()]{7,20}$"
+                value={userForm.phone}
+                onChange={(e) =>
+                  setUserForm((prev) => ({
+                    ...prev,
+                    phone: generatePhoneNumber(e.target.value),
+                  }))
+                }
+              />
+            </Field>
+            <Field label={t("addUser.employeeId")}>
+              <Input
+                type="text"
+                pattern="[A-Za-z]{1,2}"
+                value={userForm.lead_letter}
+                onChange={(e) =>
+                  setUserForm((prev) => ({
+                    ...prev,
+                    lead_letter: e.target.value,
+                  }))
+                }
+              />
+            </Field>
+          </div>
+
+          <div className={styles.rowTwo}>
+            <Field label={t("addUser.role")}>
+              <Select
+                required
+                disabled={!!userToEdit && userToEdit.id === meUser?.id && !isOwner}
+                value={userForm.user_role}
+                onChange={(e) =>
+                  setUserForm((prev) => ({ ...prev, user_role: e.target.value }))
+                }
+              >
+                {roles.map((role) => (
+                  <option key={`new_user_role_${role.id}`} value={role.id}>
+                    {capitalize(role.name)}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field label={t("addUser.department")}>
+              <Select
+                disabled={!!userToEdit && userToEdit.id === meUser?.id && !isOwner}
+                value={userForm.department_id}
+                onChange={(e) =>
+                  setUserForm((prev) => ({
+                    ...prev,
+                    department_id: e.target.value,
+                  }))
+                }
+              >
+                <option value="">{t("addUser.noDepartment")}</option>
+                {userToEdit?.department_id &&
+                  !departments.some((dep) => dep.id === userToEdit.department_id) && (
+                    <option value={userToEdit.department_id}>
+                      {userToEdit.department}
+                    </option>
+                  )}
+                {departments.map((dep) => (
+                  <option key={`department_${dep.id}`} value={dep.id}>
+                    {dep.name}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal
+        open={showAddRoleForm}
+        onClose={() => setShowAddRoleForm(false)}
+        title={t("roleForm.createTitle")}
+        footer={
+          <div className={styles.footerEnd}>
+            <Button
+              variant="secondary"
+              size="md"
+              onClick={() => setShowAddRoleForm(false)}
+            >
+              {t("common.cancel")}
+            </Button>
+            <Button
+              variant="primary"
+              size="md"
+              type="submit"
+              form="add-role-form"
+            >
+              {t("roleForm.addSubmit")}
+            </Button>
+          </div>
+        }
+      >
+        <form
+          id="add-role-form"
+          className={styles.modalForm}
+          onSubmit={(e) => {
+            e.preventDefault();
+            addRole();
+          }}
+        >
+          <Field label={t("roleForm.name")}>
+            <Input
+              type="text"
+              required
+              value={newRoleName}
+              onChange={(e) => setNewRoleName(e.target.value)}
+            />
+          </Field>
+          <div className={styles.overline}>{t("roleForm.permissionsIntro")}</div>
+          <div className={styles.permissionsChecklist}>
+            {selectedPermissionsNewRole.map((permission) => (
+              <div
+                key={`select_permission_role_${permission.id}`}
+                className={styles.permissionToggleRow}
+              >
+                <span className={styles.permissionToggleLabel}>
+                  {permission.name}
+                </span>
+                <Switch
+                  checked={permission.selected ?? false}
+                  ariaLabel={permission.name}
+                  onChange={(checked) =>
+                    changePermissions({ ...permission, selected: checked })
+                  }
+                />
+              </div>
+            ))}
+          </div>
+        </form>
+      </Modal>
+
+      <Modal
+        open={showEditRoleForm}
+        onClose={() => setShowEditRoleForm(false)}
+        title={t("roleForm.editTitle")}
+        subtitle={roleToEdit?.name}
+        footer={
+          <div className={styles.footerEnd}>
+            <Button
+              variant="secondary"
+              size="md"
+              onClick={() => setShowEditRoleForm(false)}
+            >
+              {t("common.cancel")}
+            </Button>
+            <Button
+              variant="primary"
+              size="md"
+              type="submit"
+              form="edit-role-form"
+            >
+              {t("roleForm.editSubmit")}
+            </Button>
+          </div>
+        }
+      >
+        <form
+          id="edit-role-form"
+          className={styles.modalForm}
+          onSubmit={(e) => {
+            e.preventDefault();
+            editRole();
+          }}
+        >
+          <Field label={t("roleForm.name")}>
+            <Input
+              type="text"
+              required
+              value={roleToEdit?.name ?? ""}
+              onChange={(e) => {
+                if (roleToEdit) {
+                  setRoleToEdit({ ...roleToEdit, name: e.target.value });
+                }
+              }}
+            />
+          </Field>
+          <div className={styles.overline}>{t("roleForm.permissionsIntro")}</div>
+          <div className={styles.permissionsChecklist}>
+            {selectedPermissionsNewRole.map((permission) => (
+              <div
+                key={`edit_permission_role_${permission.id}`}
+                className={styles.permissionToggleRow}
+              >
+                <span className={styles.permissionToggleLabel}>
+                  {permission.name}
+                </span>
+                <Switch
+                  checked={permission.selected ?? false}
+                  ariaLabel={permission.name}
+                  onChange={(checked) =>
+                    changePermissions({ ...permission, selected: checked })
+                  }
+                />
+              </div>
+            ))}
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }

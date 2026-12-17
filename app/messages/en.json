@@ -574,6 +574,27 @@
       "description": "What each role can see and do in the system",
       "addRole": "Add Role",
       "members": "{count, plural, one {# member} other {# members}}"
+    },
+    "v2": {
+      "pageTitle": "Teams & Roles",
+      "pageSubtitle": "Manage team members, department assignments, roles, and permissions.",
+      "activeBadge": "{count} active",
+      "tabTeam": "Team ({count})",
+      "tabRoles": "Role Permissions ({count})",
+      "searchPlaceholder": "Search by name, email, role, or department...",
+      "statusAll": "All statuses",
+      "statusActive": "Active",
+      "statusArchived": "Archived",
+      "allDepartments": "All departments",
+      "colMember": "MEMBER",
+      "colRole": "ROLE",
+      "colDepartment": "DEPARTMENT",
+      "colActivity": "7D ACTIVITY",
+      "colActions": "ACTIONS",
+      "emptyMembers": "No team members match the current filters.",
+      "archivedTag": "Archived",
+      "roleManager": "Manager",
+      "noPermissions": "No permissions enabled"
     }
   },
   "ProductionDashboard": {

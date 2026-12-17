@@ -1,0 +1,397 @@
+.page :where(*) {
+  transition: none;
+}
+
+.page {
+  font-family: var(--db-font-sans);
+  padding: 28px 32px 48px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  max-width: 1320px;
+  width: 100%;
+  box-sizing: border-box;
+  color: var(--db-text-primary);
+}
+
+.headerControls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.filterGroup {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  flex: 1;
+  min-width: 260px;
+}
+
+.searchInput {
+  flex: 1;
+  min-width: 220px;
+  max-width: 340px;
+}
+
+.filterSelect {
+  width: 180px;
+}
+
+.tableCard {
+  padding: 0;
+  overflow: hidden;
+}
+
+.tableHeader {
+  display: grid;
+  grid-template-columns: minmax(230px, 2.2fr) minmax(150px, 1.1fr) minmax(170px, 1.2fr) minmax(145px, 1fr) minmax(170px, auto);
+  gap: 12px;
+  align-items: center;
+  padding: 12px 20px;
+  border-bottom: 1px solid var(--db-border-subtle);
+  background-color: var(--db-bg-page);
+}
+
+.overline {
+  font-size: 10px;
+  line-height: 14px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--db-text-muted);
+}
+
+.memberRow {
+  display: grid;
+  grid-template-columns: minmax(230px, 2.2fr) minmax(150px, 1.1fr) minmax(170px, 1.2fr) minmax(145px, 1fr) minmax(170px, auto);
+  gap: 12px;
+  align-items: center;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--db-border-subtle);
+  background-color: var(--db-bg-surface);
+  transition: background-color 0.15s ease, box-shadow 0.2s ease;
+}
+
+.memberRow:last-child {
+  border-bottom: 0;
+}
+
+.memberRow:hover {
+  background-color: var(--db-bg-page);
+}
+
+.memberRowArchived {
+  background-color: var(--db-bg-muted);
+  opacity: 0.85;
+}
+
+.memberRowHighlighted {
+  background-color: var(--db-brand-tint);
+  box-shadow: inset 3px 0 0 var(--db-brand);
+}
+
+.memberIdentity {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.memberText {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.memberNameRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.memberName {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--db-text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.memberMeta {
+  font-size: 12px;
+  color: var(--db-text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.inlineEditCell {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.cellSelect {
+  height: 34px;
+  font-size: 12.5px;
+  padding-top: 4px;
+  padding-bottom: 4px;
+}
+
+.activityCell {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.metricPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: var(--db-radius-pill);
+  background-color: var(--db-bg-muted);
+  border: 1px solid var(--db-border-subtle);
+  font-size: 11.5px;
+  color: var(--db-text-secondary);
+}
+
+.metricPillValue {
+  font-weight: 700;
+  color: var(--db-text-primary);
+}
+
+.rowActions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.emptyState {
+  padding: 36px 20px;
+  text-align: center;
+  font-size: 13.5px;
+  color: var(--db-text-secondary);
+}
+
+.rolesHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.rolesTitleBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sectionTitle {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--db-text-primary);
+}
+
+.sectionSubtitle {
+  margin: 0;
+  font-size: 13px;
+  color: var(--db-text-secondary);
+}
+
+.rolesGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+  gap: 16px;
+}
+
+.roleCard {
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.roleCardHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.roleTitleGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.roleName {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--db-text-primary);
+  text-transform: capitalize;
+}
+
+.roleCardActions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.permissionsList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.permissionChip {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: var(--db-radius-sm);
+  background-color: var(--db-bg-page);
+  border: 1px solid var(--db-border-subtle);
+  font-size: 12px;
+  color: var(--db-text-primary);
+}
+
+.noPermissions {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--db-text-muted);
+}
+
+.modalForm {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.rowTwo {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.footerBetween {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  flex-wrap: wrap;
+}
+
+.footerEnd {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  width: 100%;
+}
+
+.inlineActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.permissionsChecklist {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 320px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.permissionToggleRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 12px;
+  border-radius: var(--db-radius-sm);
+  border: 1px solid var(--db-border-subtle);
+  background-color: var(--db-bg-page);
+}
+
+.permissionToggleLabel {
+  font-size: 13px;
+  color: var(--db-text-primary);
+  font-weight: 500;
+}
+
+.dangerBanner {
+  padding: 10px 12px;
+  border-radius: var(--db-radius-sm);
+  background-color: var(--db-danger-tint);
+  border: 1px solid var(--db-danger-border);
+  color: var(--db-danger-text);
+  font-size: 13px;
+  line-height: 19px;
+}
+
+.infoBanner {
+  padding: 10px 12px;
+  border-radius: var(--db-radius-sm);
+  background-color: var(--db-brand-tint);
+  border: 1px solid var(--db-brand-border);
+  color: var(--db-text-primary);
+  font-size: 13px;
+  line-height: 19px;
+}
+
+@media (max-width: 1020px) {
+  .tableHeader {
+    display: none;
+  }
+
+  .memberRow {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+
+  .rowActions {
+    justify-content: flex-start;
+  }
+}
+
+@media (max-width: 640px) {
+  .page {
+    padding: 20px 16px 36px;
+  }
+
+  .rowTwo {
+    grid-template-columns: 1fr;
+  }
+
+  .searchInput,
+  .filterSelect {
+    max-width: 100%;
+    width: 100%;
+  }
+}
