@@ -1,3 +1,5 @@
+import http from "node:http";
+import https from "node:https";
 import { getCurrentUser } from "@/lib/auth";
 import { ensureDepartmentBrief } from "@/lib/briefs";
 import { companyDate } from "@/lib/date";
@@ -34,20 +36,71 @@ export async function invenassetOwner() {
     return isManager ? user : null;
 }
 
+const httpKeepAliveAgent = new http.Agent({ keepAlive: true, maxSockets: 16 });
+const httpsKeepAliveAgent = new https.Agent({ keepAlive: true, maxSockets: 16 });
+
 export async function requestInvenasset(body: Record<string, unknown>, token?: string, timeoutMs = 15000) {
     const config = invenassetConfig();
-    const response = await fetch(`${config.issuer}/api/integration.php`, {
-        method: "POST",
-        headers: {
-            "Content-Type": "application/json",
-            ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-        body: JSON.stringify(body),
-        signal: AbortSignal.timeout(timeoutMs),
-        cache: "no-store",
-        redirect: "error",
+    const issuerUrl = new URL(config.issuer);
+    const internalBase = process.env.INVENASSET_INTERNAL_URL?.trim();
+    const targetUrl = new URL("/api/integration.php", internalBase || config.issuer);
+    const payload = JSON.stringify(body);
+    const headers: Record<string, string | number> = {
+        "Content-Type": "application/json",
+        "Content-Length": Buffer.byteLength(payload),
+    };
+    if (token) headers.Authorization = `Bearer ${token}`;
+    if (internalBase) headers.Host = issuerUrl.host;
+
+    return await new Promise<{ response: { ok: boolean; status: number }; data: any }>((resolve, reject) => {
+        let settled = false;
+        const finishError = (err: unknown) => {
+            if (settled) return;
+            settled = true;
+            reject(err);
+        };
+        const isHttps = targetUrl.protocol === "https:";
+        const req = (isHttps ? https : http).request(
+            targetUrl,
+            {
+                method: "POST",
+                headers,
+                agent: isHttps ? httpsKeepAliveAgent : httpKeepAliveAgent,
+                ...(isHttps && internalBase ? { servername: issuerUrl.hostname } : {}),
+            },
+            (res) => {
+                const status = res.statusCode ?? 0;
+                if (status >= 300 && status < 400) {
+                    res.resume();
+                    finishError(new Error("invenasset_redirect"));
+                    return;
+                }
+                const chunks: Buffer[] = [];
+                res.on("data", (chunk) => chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)));
+                res.on("end", () => {
+                    if (settled) return;
+                    settled = true;
+                    try {
+                        const raw = Buffer.concat(chunks).toString("utf8");
+                        const data = JSON.parse(raw);
+                        resolve({
+                            response: { ok: status >= 200 && status < 300, status },
+                            data,
+                        });
+                    } catch (err) {
+                        reject(err);
+                    }
+                });
+                res.on("error", finishError);
+            }
+        );
+        req.setTimeout(timeoutMs, () => {
+            req.destroy(new Error("invenasset_timeout"));
+        });
+        req.on("error", finishError);
+        req.write(payload);
+        req.end();
     });
-    return { response, data: await response.json() };
 }
 
 export function invenassetWebhookUrl(requestUrl: string, companyId: string) {
@@ -132,6 +185,17 @@ export async function submitInvenassetSupplyRequest(params: {
     };
 }
 
+const RECONCILE_THROTTLE_MS = 10000;
+const reconcileInFlight = new Map<string, Promise<boolean>>();
+const reconcileLastAt = new Map<string, number>();
+
+export function clearInvenassetReconcileThrottle(companyId: string) {
+    const prefix = `${companyId}:`;
+    for (const key of reconcileLastAt.keys()) {
+        if (key.startsWith(prefix)) reconcileLastAt.delete(key);
+    }
+}
+
 export async function reconcileInvenassetBriefs(companyId: string, briefs: any[], directSourceIds: string[] = []): Promise<boolean> {
     if (!briefs.length && !directSourceIds.length) return false;
     let connection: { companyId: number; token: string };
@@ -176,191 +240,207 @@ export async function reconcileInvenassetBriefs(companyId: string, briefs: any[]
     const checkedSupplyIds = new Set(Array.from(supplyReqIds).slice(0, 200));
     if (!checkedIssueIds.size && !checkedSupplyIds.size && !cleanSourceIds.length) return false;
 
-    const [issueSync, supplySync] = await Promise.all([
-        (checkedIssueIds.size || cleanSourceIds.length)
-            ? requestInvenasset({
-                action: "issue.sync",
-                request_ids: Array.from(checkedIssueIds),
-                source_ids: cleanSourceIds,
-            }, connection.token, 4000).catch(() => null)
-            : Promise.resolve(null),
-        (checkedSupplyIds.size || cleanSourceIds.length)
-            ? requestInvenasset({
-                action: "supply.sync",
-                request_ids: Array.from(checkedSupplyIds),
-                source_ids: cleanSourceIds,
-            }, connection.token, 4000).catch(() => null)
-            : Promise.resolve(null),
-    ]);
+    const scopeKey = `${companyId}:${Array.from(checkedIssueIds).sort((a, b) => a - b).join(",")}:${Array.from(checkedSupplyIds).sort((a, b) => a - b).join(",")}:${cleanSourceIds.slice().sort().join(",")}`;
+    const existingInFlight = reconcileInFlight.get(scopeKey);
+    if (existingInFlight) return existingInFlight;
+    const lastAt = reconcileLastAt.get(scopeKey);
+    if (lastAt !== undefined && Date.now() - lastAt < RECONCILE_THROTTLE_MS) return false;
 
-    const issueOk = Boolean(issueSync?.response?.ok && issueSync.data?.connected && issueSync.data?.company_id === connection.companyId && issueSync.data?.by_request);
-    const supplyOk = Boolean(supplySync?.response?.ok && supplySync.data?.connected && supplySync.data?.company_id === connection.companyId && supplySync.data?.by_request);
-    if (!issueOk && !supplyOk) return false;
+    const run = (async () => {
+        reconcileLastAt.set(scopeKey, Date.now());
+        const [issueSync, supplySync] = await Promise.all([
+            (checkedIssueIds.size || cleanSourceIds.length)
+                ? requestInvenasset({
+                    action: "issue.sync",
+                    request_ids: Array.from(checkedIssueIds),
+                    source_ids: cleanSourceIds,
+                }, connection.token, 4000).catch(() => null)
+                : Promise.resolve(null),
+            (checkedSupplyIds.size || cleanSourceIds.length)
+                ? requestInvenasset({
+                    action: "supply.sync",
+                    request_ids: Array.from(checkedSupplyIds),
+                    source_ids: cleanSourceIds,
+                }, connection.token, 4000).catch(() => null)
+                : Promise.resolve(null),
+        ]);
 
-    const issueByReq: Record<string, { status: number; event_ts: number | null }> = issueOk ? issueSync!.data.by_request : {};
-    const issueBySrc: Record<string, { deleted: boolean; items: { status: number; event_ts: number | null }[] }> = issueOk ? (issueSync!.data.by_source ?? {}) : {};
-    const supplyByReq: Record<string, { status: number; event_ts: number | null }> = supplyOk ? supplySync!.data.by_request : {};
-    const supplyBySrc: Record<string, { deleted: boolean; items: { status: number; event_ts: number | null }[] }> = supplyOk ? (supplySync!.data.by_source ?? {}) : {};
+        const issueOk = Boolean(issueSync?.response?.ok && issueSync.data?.connected && issueSync.data?.company_id === connection.companyId && issueSync.data?.by_request);
+        const supplyOk = Boolean(supplySync?.response?.ok && supplySync.data?.connected && supplySync.data?.company_id === connection.companyId && supplySync.data?.by_request);
+        if (!issueOk && !supplyOk) return false;
 
-    const client = await pool.connect();
-    let changed = false;
-    try {
-        await client.query("BEGIN");
-        if (candidateBriefIds.size) {
-            const lockedBriefs = await client.query(
-                `SELECT id, findings FROM saved_brief WHERE company_id = $1 AND id = ANY($2::integer[]) FOR UPDATE`,
-                [companyId, Array.from(candidateBriefIds)]
-            );
-            for (const row of lockedBriefs.rows) {
-                const findings = Array.isArray(row.findings) ? row.findings : [];
-                let briefChanged = false;
-                const nextFindings: any[] = [];
-                const deletedFindingIds: string[] = [];
-                const resolvedUpdates: { findingId: string; ts: number | null }[] = [];
+        const issueByReq: Record<string, { status: number; event_ts: number | null }> = issueOk ? issueSync!.data.by_request : {};
+        const issueBySrc: Record<string, { deleted: boolean; items: { status: number; event_ts: number | null }[] }> = issueOk ? (issueSync!.data.by_source ?? {}) : {};
+        const supplyByReq: Record<string, { status: number; event_ts: number | null }> = supplyOk ? supplySync!.data.by_request : {};
+        const supplyBySrc: Record<string, { deleted: boolean; items: { status: number; event_ts: number | null }[] }> = supplyOk ? (supplySync!.data.by_source ?? {}) : {};
 
-                for (const f of findings) {
-                    if (Number(f?.invenasset?.company_id) !== connection.companyId) {
-                        nextFindings.push(f);
-                        continue;
-                    }
-                    if (f?.invenasset?.target === "supply" && Array.isArray(f.invenasset.requests) && supplyOk) {
-                        const prevReqs = f.invenasset.requests;
-                        const nextReqs: any[] = [];
-                        let itemChanged = false;
-                        for (const rq of prevReqs) {
-                            const numRid = Number(rq?.request_id);
-                            if (!checkedSupplyIds.has(numRid)) {
-                                nextReqs.push(rq);
-                                continue;
-                            }
-                            const rid = String(numRid);
-                            if (!(rid in supplyByReq)) {
-                                itemChanged = true;
-                                continue;
-                            }
-                            const remote = supplyByReq[rid];
-                            if (Number(remote.status) >= 1 && rq?.status !== "Ordered") {
-                                itemChanged = true;
-                                const orderedIso = new Date(((remote.event_ts || Math.floor(Date.now() / 1000))) * 1000).toISOString();
-                                nextReqs.push({ ...rq, status: "Ordered", ordered_at: rq?.ordered_at || orderedIso });
-                            } else {
-                                nextReqs.push(rq);
-                            }
-                        }
-                        if (!nextReqs.length) {
-                            briefChanged = true;
-                            if (f?.id) deletedFindingIds.push(String(f.id));
-                            continue;
-                        }
-                        const allOrdered = nextReqs.every(rq => rq?.status === "Ordered");
-                        const nextStatus = allOrdered ? "Ordered" : "Requested";
-                        if (itemChanged || f.invenasset.status !== nextStatus) {
-                            briefChanged = true;
-                            const latestOrderedIso = nextReqs.map(rq => rq?.ordered_at).filter(Boolean).sort().pop() || new Date().toISOString();
-                            nextFindings.push({
-                                ...f,
-                                invenasset: {
-                                    ...f.invenasset,
-                                    status: nextStatus,
-                                    ...(allOrdered ? { resolved_at: f.invenasset.resolved_at || latestOrderedIso } : {}),
-                                    requests: nextReqs,
-                                },
-                            });
-                            if (allOrdered && f?.id) {
-                                resolvedUpdates.push({
-                                    findingId: String(f.id),
-                                    ts: Math.floor(new Date(latestOrderedIso).getTime() / 1000) || null,
-                                });
-                            }
-                        } else {
-                            nextFindings.push(f);
-                        }
-                    } else if (f?.invenasset?.request_id != null && issueOk && checkedIssueIds.has(Number(f.invenasset.request_id))) {
-                        const rid = String(Number(f.invenasset.request_id));
-                        if (!(rid in issueByReq)) {
-                            briefChanged = true;
-                            if (f?.id) deletedFindingIds.push(String(f.id));
-                            continue;
-                        }
-                        const remote = issueByReq[rid];
-                        if (Number(remote.status) >= 4 && f.invenasset.status !== "Resolved") {
-                            briefChanged = true;
-                            const resolvedIso = new Date(((remote.event_ts || Math.floor(Date.now() / 1000))) * 1000).toISOString();
-                            nextFindings.push({
-                                ...f,
-                                invenasset: {
-                                    ...f.invenasset,
-                                    status: "Resolved",
-                                    resolved_at: resolvedIso,
-                                },
-                            });
-                            if (f?.id) {
-                                resolvedUpdates.push({ findingId: String(f.id), ts: remote.event_ts });
-                            }
-                        } else {
-                            nextFindings.push(f);
-                        }
-                    } else {
-                        nextFindings.push(f);
-                    }
-                }
-
-                if (briefChanged) {
-                    changed = true;
-                    await client.query(
-                        `UPDATE saved_brief SET findings = $1::jsonb, updated_at = clock_timestamp() WHERE id = $2 AND company_id = $3`,
-                        [JSON.stringify(nextFindings), row.id, companyId]
-                    );
-                    if (deletedFindingIds.length) {
-                        await client.query(
-                            `DELETE FROM daily_log WHERE company_id = $1 AND saved_brief_id = $2 AND finding_id = ANY($3::text[])`,
-                            [companyId, row.id, deletedFindingIds]
-                        );
-                    }
-                    for (const resUpd of resolvedUpdates) {
-                        await client.query(
-                            `UPDATE daily_log SET status = 'Resolved', date_resolved = COALESCE(date_resolved, COALESCE(to_timestamp($1), clock_timestamp()))
-                             WHERE company_id = $2 AND saved_brief_id = $3 AND finding_id = $4`,
-                            [resUpd.ts, companyId, row.id, resUpd.findingId]
-                        );
-                    }
-                }
-            }
-        }
-
-        for (const sid of cleanSourceIds) {
-            const issueEntry = issueBySrc[sid];
-            const supplyEntry = supplyBySrc[sid];
-            const entry = issueEntry || supplyEntry;
-            if (!entry) continue;
-            if (entry.deleted) {
-                const del = await client.query(
-                    `DELETE FROM daily_log WHERE id = $1::uuid AND company_id = $2::uuid RETURNING id`,
-                    [sid, companyId]
+        const client = await pool.connect();
+        let changed = false;
+        try {
+            await client.query("BEGIN");
+            if (candidateBriefIds.size) {
+                const lockedBriefs = await client.query(
+                    `SELECT id, findings FROM saved_brief WHERE company_id = $1 AND id = ANY($2::integer[]) FOR UPDATE`,
+                    [companyId, Array.from(candidateBriefIds)]
                 );
-                if (del.rows.length) changed = true;
-            } else if (Array.isArray(entry.items) && entry.items.length) {
-                const threshold = issueEntry ? 4 : 1;
-                if (entry.items.every(it => Number(it.status) >= threshold)) {
-                    const latestTs = entry.items.map(it => Number(it.event_ts) || 0).filter(t => t > 0).sort((a, b) => b - a)[0] || null;
-                    const upd = await client.query(
-                        `UPDATE daily_log SET status = 'Resolved', date_resolved = COALESCE(date_resolved, COALESCE(to_timestamp($1), clock_timestamp()))
-                         WHERE id = $2::uuid AND company_id = $3::uuid AND status <> 'Resolved' RETURNING id`,
-                        [latestTs, sid, companyId]
-                    );
-                    if (upd.rows.length) changed = true;
+                for (const row of lockedBriefs.rows) {
+                    const findings = Array.isArray(row.findings) ? row.findings : [];
+                    let briefChanged = false;
+                    const nextFindings: any[] = [];
+                    const deletedFindingIds: string[] = [];
+                    const resolvedUpdates: { findingId: string; ts: number | null }[] = [];
+
+                    for (const f of findings) {
+                        if (Number(f?.invenasset?.company_id) !== connection.companyId) {
+                            nextFindings.push(f);
+                            continue;
+                        }
+                        if (f?.invenasset?.target === "supply" && Array.isArray(f.invenasset.requests) && supplyOk) {
+                            const prevReqs = f.invenasset.requests;
+                            const nextReqs: any[] = [];
+                            let itemChanged = false;
+                            for (const rq of prevReqs) {
+                                const numRid = Number(rq?.request_id);
+                                if (!checkedSupplyIds.has(numRid)) {
+                                    nextReqs.push(rq);
+                                    continue;
+                                }
+                                const rid = String(numRid);
+                                if (!(rid in supplyByReq)) {
+                                    itemChanged = true;
+                                    continue;
+                                }
+                                const remote = supplyByReq[rid];
+                                if (Number(remote.status) >= 1 && rq?.status !== "Ordered") {
+                                    itemChanged = true;
+                                    const orderedIso = new Date(((remote.event_ts || Math.floor(Date.now() / 1000))) * 1000).toISOString();
+                                    nextReqs.push({ ...rq, status: "Ordered", ordered_at: rq?.ordered_at || orderedIso });
+                                } else {
+                                    nextReqs.push(rq);
+                                }
+                            }
+                            if (!nextReqs.length) {
+                                briefChanged = true;
+                                if (f?.id) deletedFindingIds.push(String(f.id));
+                                continue;
+                            }
+                            const allOrdered = nextReqs.every(rq => rq?.status === "Ordered");
+                            const nextStatus = allOrdered ? "Ordered" : "Requested";
+                            if (itemChanged || f.invenasset.status !== nextStatus) {
+                                briefChanged = true;
+                                const latestOrderedIso = nextReqs.map(rq => rq?.ordered_at).filter(Boolean).sort().pop() || new Date().toISOString();
+                                nextFindings.push({
+                                    ...f,
+                                    invenasset: {
+                                        ...f.invenasset,
+                                        status: nextStatus,
+                                        ...(allOrdered ? { resolved_at: f.invenasset.resolved_at || latestOrderedIso } : {}),
+                                        requests: nextReqs,
+                                    },
+                                });
+                                if (allOrdered && f?.id) {
+                                    resolvedUpdates.push({
+                                        findingId: String(f.id),
+                                        ts: Math.floor(new Date(latestOrderedIso).getTime() / 1000) || null,
+                                    });
+                                }
+                            } else {
+                                nextFindings.push(f);
+                            }
+                        } else if (f?.invenasset?.request_id != null && issueOk && checkedIssueIds.has(Number(f.invenasset.request_id))) {
+                            const rid = String(Number(f.invenasset.request_id));
+                            if (!(rid in issueByReq)) {
+                                briefChanged = true;
+                                if (f?.id) deletedFindingIds.push(String(f.id));
+                                continue;
+                            }
+                            const remote = issueByReq[rid];
+                            if (Number(remote.status) >= 4 && f.invenasset.status !== "Resolved") {
+                                briefChanged = true;
+                                const resolvedIso = new Date(((remote.event_ts || Math.floor(Date.now() / 1000))) * 1000).toISOString();
+                                nextFindings.push({
+                                    ...f,
+                                    invenasset: {
+                                        ...f.invenasset,
+                                        status: "Resolved",
+                                        resolved_at: resolvedIso,
+                                    },
+                                });
+                                if (f?.id) {
+                                    resolvedUpdates.push({ findingId: String(f.id), ts: remote.event_ts });
+                                }
+                            } else {
+                                nextFindings.push(f);
+                            }
+                        } else {
+                            nextFindings.push(f);
+                        }
+                    }
+
+                    if (briefChanged) {
+                        changed = true;
+                        await client.query(
+                            `UPDATE saved_brief SET findings = $1::jsonb, updated_at = clock_timestamp() WHERE id = $2 AND company_id = $3`,
+                            [JSON.stringify(nextFindings), row.id, companyId]
+                        );
+                        if (deletedFindingIds.length) {
+                            await client.query(
+                                `DELETE FROM daily_log WHERE company_id = $1 AND saved_brief_id = $2 AND finding_id = ANY($3::text[])`,
+                                [companyId, row.id, deletedFindingIds]
+                            );
+                        }
+                        for (const resUpd of resolvedUpdates) {
+                            await client.query(
+                                `UPDATE daily_log SET status = 'Resolved', date_resolved = COALESCE(date_resolved, COALESCE(to_timestamp($1), clock_timestamp()))
+                                 WHERE company_id = $2 AND saved_brief_id = $3 AND finding_id = $4`,
+                                [resUpd.ts, companyId, row.id, resUpd.findingId]
+                            );
+                        }
+                    }
                 }
             }
-        }
 
-        await client.query("COMMIT");
-    } catch {
-        await client.query("ROLLBACK").catch(() => {});
-        return false;
-    } finally {
-        client.release();
-    }
-    return changed;
+            for (const sid of cleanSourceIds) {
+                const issueEntry = issueBySrc[sid];
+                const supplyEntry = supplyBySrc[sid];
+                const entry = issueEntry || supplyEntry;
+                if (!entry) continue;
+                if (entry.deleted) {
+                    const del = await client.query(
+                        `DELETE FROM daily_log WHERE id = $1::uuid AND company_id = $2::uuid RETURNING id`,
+                        [sid, companyId]
+                    );
+                    if (del.rows.length) changed = true;
+                } else if (Array.isArray(entry.items) && entry.items.length) {
+                    const threshold = issueEntry ? 4 : 1;
+                    if (entry.items.every(it => Number(it.status) >= threshold)) {
+                        const latestTs = entry.items.map(it => Number(it.event_ts) || 0).filter(t => t > 0).sort((a, b) => b - a)[0] || null;
+                        const upd = await client.query(
+                            `UPDATE daily_log SET status = 'Resolved', date_resolved = COALESCE(date_resolved, COALESCE(to_timestamp($1), clock_timestamp()))
+                             WHERE id = $2::uuid AND company_id = $3::uuid AND status <> 'Resolved' RETURNING id`,
+                            [latestTs, sid, companyId]
+                        );
+                        if (upd.rows.length) changed = true;
+                    }
+                }
+            }
+
+            await client.query("COMMIT");
+        } catch {
+            await client.query("ROLLBACK").catch(() => {});
+            return false;
+        } finally {
+            client.release();
+        }
+        return changed;
+    })().finally(() => {
+        if (reconcileInFlight.get(scopeKey) === run) {
+            reconcileInFlight.delete(scopeKey);
+        }
+    });
+
+    reconcileInFlight.set(scopeKey, run);
+    return run;
 }
 
 export async function reconcileInvenassetDailyLogs(companyId: string, rows: any[]): Promise<boolean> {
@@ -798,6 +878,68 @@ export async function syncInvenassetMaintenanceTasks(companyId: string, date: st
     });
     maintenanceSyncInFlight.set(key, promise);
     return promise;
+}
+
+const OPTIONS_FRESH_MS = 30000;
+const OPTIONS_TTL_MS = 180000;
+const optionsCache = new Map<string, { data: Record<string, unknown>; ts: number }>();
+const optionsInFlight = new Map<string, Promise<Record<string, unknown>>>();
+
+export function clearInvenassetOptionsCache(companyId: string) {
+    optionsCache.delete(`${companyId}:issue`);
+    optionsCache.delete(`${companyId}:supply`);
+}
+
+async function fetchInvenassetOptionsDirect(companyId: string, target: "issue" | "supply"): Promise<Record<string, unknown>> {
+    const key = `${companyId}:${target}`;
+    const existing = optionsInFlight.get(key);
+    if (existing) return existing;
+    const promise = (async () => {
+        let connection: { companyId: number; token: string };
+        try {
+            connection = await invenassetCompanyConnection(companyId);
+        } catch (err) {
+            clearInvenassetOptionsCache(companyId);
+            throw err;
+        }
+        const { response, data } = await requestInvenasset(
+            { action: target === "supply" ? "supply.options" : "issue.options" },
+            connection.token
+        );
+        if (!response.ok) {
+            throw Object.assign(new Error("invenasset_unavailable"), {
+                status: response.status === 401 || response.status === 403 ? 409 : 503,
+            });
+        }
+        if (data.company_id !== connection.companyId) {
+            throw new Error("Company mismatch");
+        }
+        const record = data as Record<string, unknown>;
+        optionsCache.set(key, { data: record, ts: Date.now() });
+        return record;
+    })().finally(() => {
+        if (optionsInFlight.get(key) === promise) {
+            optionsInFlight.delete(key);
+        }
+    });
+    optionsInFlight.set(key, promise);
+    return promise;
+}
+
+export async function getInvenassetOptionsCached(companyId: string, target: "issue" | "supply"): Promise<Record<string, unknown>> {
+    const key = `${companyId}:${target}`;
+    const entry = optionsCache.get(key);
+    if (entry) {
+        const age = Date.now() - entry.ts;
+        if (age < OPTIONS_FRESH_MS) {
+            return entry.data;
+        }
+        if (age < OPTIONS_TTL_MS) {
+            void fetchInvenassetOptionsDirect(companyId, target).catch(() => {});
+            return entry.data;
+        }
+    }
+    return fetchInvenassetOptionsDirect(companyId, target);
 }
 
 export const invenassetCookie = "daily_brief_invenasset_flow";

@@ -1932,6 +1932,7 @@
 }
 
 .daily-brief .brief-loading-skeleton { display: flex; flex-direction: column; gap: 24px; }
+.daily-brief .brief-leads-skeleton { flex: 1; min-height: 36px; padding: 8px 14px; }
 .daily-brief .brief-loading-skeleton > .block-loader:nth-child(2) { min-height: 112px; }
 .daily-brief .brief-loading-columns { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 24px; }
 .daily-brief .brief-loading-columns > .block-loader { min-height: 420px; }

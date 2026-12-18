@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Script from "next/script";
 import { useUser } from "./UserProvider";
+import { fetchCachedJson } from "@/lib/clientCache";
 
 type WidgetUser = {
   email: string;
@@ -79,12 +80,20 @@ export default function FeedbackWidget() {
 
     async function loadUsers() {
       try {
-        const res = await fetch("/api/users", { cache: "no-store" });
-        if (!res.ok) {
-          if (!cancelled) setUsers([]);
-          return;
-        }
-        const data: ApiUserRow[] = await res.json();
+        const data = await fetchCachedJson<ApiUserRow[]>("/api/users", {
+          onUpdate: (fresh) => {
+            if (!cancelled && Array.isArray(fresh)) {
+              setUsers(
+                fresh
+                  .filter((u) => !u.archived && getWidgetAccess(u, user.main_admin_id) !== null)
+                  .map((u) => ({
+                    email: u.email!.trim(),
+                    name: (u.name || u.email || "").trim(),
+                  }))
+              );
+            }
+          },
+        });
         if (!Array.isArray(data)) {
           if (!cancelled) setUsers([]);
           return;

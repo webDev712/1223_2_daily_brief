@@ -4,6 +4,8 @@ import { Department, Report, ReportSchedule, SavedBrief, Shift, User } from "@/l
 import getReportsTypes, { getWeekDays } from "@/lib/config";
 import scrollToElement from "@/lib/html_document";
 import Loader from "@/app/src/components/Loader";
+import { useUser } from "@/app/src/components/UserProvider";
+import { fetchCachedJson } from "@/lib/clientCache";
 import { sortShifts } from "../settings/page";
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
@@ -34,7 +36,7 @@ export default function Reports() {
   const [shifts, setShifts] = useState<Shift[]>([]);
   const [reportsObject, setReportsObject] = useState<Record<string, Report[]>>({});
   const [briefs, setBriefs] = useState([]);
-  const [user, setUser] = useState<User | null>(null);
+  const user = useUser();
   const [leads, setLeads] = useState<User[]>([])
   const [allUsers, setAllUsers] = useState<User[]>([])
   const [departments, setDeparments] = useState<Department[]>([]);
@@ -276,39 +278,48 @@ export default function Reports() {
     }
   }
   useEffect(() => {
+    let active = true;
     async function load() {
       setLoading(true)
-      const me_res = await fetch("/api/me");
-      const me_user = await me_res.json();
-      setUser(me_user)
-
-      let departments_res = await fetch("/api/departments");
-      if (!departments_res.ok){
-          console.error("Failed to load departments");
+      const dateString = format(new Date(), "yyyy-MM-dd");
+      try {
+        const [departments_res, reports_res, res, leads_raw, shifts_raw] = await Promise.all([
+          fetch("/api/departments"),
+          fetch(`/api/reports`),
+          fetch(`/api/brief_history?date_from=${dateString}&date_to=${dateString}&sync=false`),
+          fetchCachedJson<User[]>(`/api/users`),
+          fetchCachedJson<Shift[]>('/api/shifts').catch(() => []),
+        ]);
+        if (!active) return;
+        if (!departments_res.ok){
+            console.error("Failed to load departments");
+            setLoading(false)
+            return;
+        }
+        if (!reports_res.ok || !res.ok) {
+          console.error("Failed to load brief history");
           setLoading(false)
           return;
-      }
-      let departments_data = await departments_res.json();
-      departments_data = departments_data
-      .filter((department: Department) => department.is_main)
-      .sort((a: Department, b: Department) => {
-        if (a.name === me_user?.department) return -1;
-        if (b.name === me_user?.department) return 1;
+        }
+        const [departments_raw, reports_raw, data] = await Promise.all([
+          departments_res.json(),
+          reports_res.json(),
+          res.json(),
+        ]);
+        if (!active) return;
 
-        return a.name.localeCompare(b.name);
-      });
+        const departments_data = departments_raw
+        .filter((department: Department) => department.is_main)
+        .sort((a: Department, b: Department) => {
+          if (a.name === user?.department) return -1;
+          if (b.name === user?.department) return 1;
 
-      setDeparments(departments_data)
-      const reports_res = await fetch(`/api/reports`);
+          return a.name.localeCompare(b.name);
+        });
+        setDeparments(departments_data)
 
-      if (!reports_res.ok) {
-        console.error("Failed to load brief history");
-        setLoading(false)
-        return;
-      }
-      let reports_data = await reports_res.json();
-      reports_data = reports_data.filter((r: Report) => !r.archived)
-      setReports(reports_data)
+        const reports_data = reports_raw.filter((r: Report) => !r.archived)
+        setReports(reports_data)
 
       reports_data.forEach((report: Report) => {
         if (report.assigned_to.department.assigned === true || report.assigned_to.all.assigned === true) {
@@ -324,34 +335,16 @@ export default function Reports() {
           })
         }
       })
-      reportsObject['Shared Reports'] = [ ...reports_data ]
-      const dateString = format(new Date(), "yyyy-MM-dd");
-
-      const res = await fetch(`/api/brief_history?date_from=${dateString}&date_to=${dateString}`);
-
-      if (!res.ok) {
-        console.error("Failed to load brief history");
-        setLoading(false);
-        return;
+        reportsObject['Shared Reports'] = [ ...reports_data ]
+        setBriefs(data);
+        setAllUsers(leads_raw);
+        if (shifts_raw.length) setShifts(shifts_raw);
+        setLeads(leads_raw.filter((a: User) => a.archived !== true));
+      } catch (error) {
+        console.error(error);
+      } finally {
+        if (active) setLoading(false);
       }
-
-      const data = await res.json();
-      setBriefs(data);
-      const users_res = await fetch(`/api/users`);
-      
-      if (!users_res.ok) {
-        console.error("Failed to load leads");
-        setLoading(false)
-        return;
-      }  
-      let leads_data = await users_res.json();
-      setAllUsers(leads_data);
-      const shifts_res = await fetch('/api/shifts');
-      if (shifts_res.ok) setShifts(await shifts_res.json());
-      leads_data = leads_data.filter((a: User) => a.archived !== true);
-      setLeads(leads_data);
-
-      setLoading(false);
       if (scrollToIdAfterReload) {
         setTimeout(() => {
           scrollToElement(scrollToIdAfterReload);
@@ -360,6 +353,7 @@ export default function Reports() {
       }
     }
     load();
+    return () => { active = false; };
   }, [reload]);
 
   const assignReport = (report: Report | null) => {

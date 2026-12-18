@@ -171,9 +171,9 @@ export default function ActivityCalendar({
     }
     return { total, review };
   }, [cells, days, month, today]);
-  briefs = briefs.sort((a: SavedBrief, b: SavedBrief) => a.department_name.localeCompare(b.department_name));
-  const briefsWithErrors = briefs.filter((b: SavedBrief) => findErrors(b));
-  const briefsCompleted = briefs.filter((b: SavedBrief) => !briefsWithErrors.includes(b));
+  const sortedBriefs = [...briefs].sort((a: SavedBrief, b: SavedBrief) => a.department_name.localeCompare(b.department_name));
+  const briefsWithErrors = sortedBriefs.filter((b: SavedBrief) => findErrors(b));
+  const briefsCompleted = sortedBriefs.filter((b: SavedBrief) => !briefsWithErrors.includes(b));
   return (
     <div className="ac-container">
       <section className="ac" aria-label={labels.title}>
@@ -286,7 +286,7 @@ export default function ActivityCalendar({
             <div className="red">{shiftsFinished} of {leads.length}</div>
             <div className="flex gap-1" style={{flexWrap: 'wrap'}}>
                 <div>{shiftsNotFinishedObject.length} not closed</div>
-                {shiftsNotFinishedObject.map((b: SavedBrief) => (<div key={crypto.randomUUID()}>· {b.department_name}</div>))}
+                {shiftsNotFinishedObject.map((b: SavedBrief) => (<div key={b.id}>· {b.department_name}</div>))}
             </div>
           </div>
           <div>

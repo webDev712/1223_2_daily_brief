@@ -26,6 +26,23 @@ export async function GET(request: Request) {
             WITH saved AS (
                 SELECT department_id FROM saved_brief
                 WHERE company_id = ${company_id} AND date = ${date}::date AND is_department_journal
+            ),
+            scheduled_reports AS (
+                SELECT r.assigned_to
+                FROM report r
+                JOIN report_schedule s ON s.report_id = r.id AND s.company_id = r.company_id
+                WHERE r.company_id = ${company_id} AND r.archived IS NOT TRUE
+                  AND (s.once_per = 'day'
+                       OR (s.once_per = 'month' AND s.month_day = EXTRACT(DAY FROM ${date}::date)::int)
+                       OR (s.once_per = 'week' AND (s.weekday_mask & (1 << EXTRACT(DOW FROM ${date}::date)::int)) <> 0))
+            ),
+            all_scheduled AS (
+                SELECT EXISTS (SELECT 1 FROM scheduled_reports WHERE assigned_to->'all'->>'assigned' = 'true') AS has_all
+            ),
+            scheduled_depts AS (
+                SELECT DISTINCT elem::uuid AS department_id
+                FROM scheduled_reports,
+                     jsonb_array_elements_text(CASE WHEN assigned_to->'department'->>'assigned' = 'true' AND jsonb_typeof(assigned_to->'department'->'list') = 'array' THEN assigned_to->'department'->'list' ELSE '[]'::jsonb END) elem
             )
             SELECT
                 d.*,
@@ -40,27 +57,19 @@ export async function GET(request: Request) {
                     '[]'::json
                 ) AS users
             FROM department d
+            CROSS JOIN all_scheduled
             LEFT JOIN website_user u
                 ON d.id = u.department_id
                 AND u.company_id = ${company_id}
             WHERE d.company_id = ${company_id}
               AND (
-                d.id IN (SELECT department_id FROM saved)
+                all_scheduled.has_all
+                OR d.id IN (SELECT department_id FROM saved)
+                OR d.id IN (SELECT department_id FROM scheduled_depts)
                 OR EXISTS (
                     SELECT 1 FROM saved_report sr
                     WHERE sr.company_id = ${company_id} AND sr.department_id = d.id
                         AND sr.transfer_at = ${date}::date AND sr.cancelled_at IS NULL
-                )
-                OR EXISTS (
-                    SELECT 1 FROM report r
-                    JOIN report_schedule s ON s.report_id = r.id AND s.company_id = r.company_id
-                    WHERE r.company_id = ${company_id} AND r.archived IS NOT TRUE
-                      AND (r.assigned_to->'all'->>'assigned' = 'true'
-                           OR (r.assigned_to->'department'->>'assigned' = 'true'
-                               AND r.assigned_to->'department'->'list' @> jsonb_build_array(d.id::text)))
-                      AND (s.once_per = 'day'
-                           OR (s.once_per = 'month' AND s.month_day = EXTRACT(DAY FROM ${date}::date)::int)
-                           OR (s.once_per = 'week' AND (s.weekday_mask & (1 << EXTRACT(DOW FROM ${date}::date)::int)) <> 0))
                 )
                 OR EXISTS (
                     SELECT 1 FROM saved_task t
@@ -70,7 +79,7 @@ export async function GET(request: Request) {
                     ) AND t.checked IS NOT TRUE AND t.roll_to_next_brief = true
                 )
               )
-            GROUP BY d.id
+            GROUP BY d.id, all_scheduled.has_all
         ` : await sql`
             SELECT
                 d.*,

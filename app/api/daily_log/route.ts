@@ -4,7 +4,7 @@ import { IdName } from "@/lib/types";
 import { getCurrentUser } from "@/lib/auth";
 import { managesBriefs } from "@/lib/briefs";
 import { getActionLogCategories } from "@/lib/config";
-import { formatInvenassetSupplySummary, invenassetCompanyConnection, invenassetWebhookUrl, reconcileInvenassetDailyLogs, requestInvenasset, submitInvenassetSupplyRequest } from "@/lib/invenasset";
+import { clearInvenassetReconcileThrottle, formatInvenassetSupplySummary, invenassetCompanyConnection, invenassetWebhookUrl, reconcileInvenassetDailyLogs, requestInvenasset, submitInvenassetSupplyRequest } from "@/lib/invenasset";
 
 export async function GET(request: NextRequest) {
     try{
@@ -31,6 +31,8 @@ export async function GET(request: NextRequest) {
         const category = searchParams.get("category") || null;
         const page_size = Math.max(1, Number(searchParams.get("pageSize")) || 20);
         const page = Math.max(1, Number(searchParams.get("page")) || 1);
+        const sync = searchParams.get("sync") !== "false";
+        const rowsOnly = searchParams.get("rows_only") === "true" || searchParams.get("rows_only") === "1";
 
         const filterParams = [
             company_id,
@@ -101,8 +103,22 @@ export async function GET(request: NextRequest) {
             `, [...filterParams, page_size, (page - 1) * page_size])
         ]);
 
-        let [rows_count, rows] = await queryList();
-        if (await reconcileInvenassetDailyLogs(company_id, rows)) {
+        const allRowsPromise = rowsOnly
+            ? Promise.resolve([])
+            : sql(`
+                SELECT dl.*, u.name AS u_name, d.name AS d_name, au.name AS assigned_to_name
+                FROM daily_log dl
+                JOIN department d ON d.id = dl.department_id
+                JOIN website_user u ON u.id = dl.user_id
+                LEFT JOIN website_user au ON au.id = dl.assigned_to_user_id AND au.company_id = dl.company_id
+                WHERE dl.company_id = $1
+                    AND u.company_id = $1
+                    AND ($2::boolean OR dl.department_id = $3::uuid OR dl.user_id = $4::uuid OR dl.assigned_to_user_id = $4::uuid)
+            `, [company_id, canSeeAll, user.department_id ?? null, user_id]);
+
+        const [initialList, all_rows] = await Promise.all([queryList(), allRowsPromise]);
+        let [rows_count, rows] = initialList;
+        if (sync && await reconcileInvenassetDailyLogs(company_id, rows)) {
             [rows_count, rows] = await queryList();
         }
         
@@ -111,17 +127,6 @@ export async function GET(request: NextRequest) {
         const departments = <IdName[]>[];
         const severities = <string[]>[];
         const categories = <string[]>[];
-        
-        const all_rows = await sql(`
-            SELECT dl.*, u.name AS u_name, d.name AS d_name, au.name AS assigned_to_name
-            FROM daily_log dl
-            JOIN department d ON d.id = dl.department_id
-            JOIN website_user u ON u.id = dl.user_id
-            LEFT JOIN website_user au ON au.id = dl.assigned_to_user_id AND au.company_id = dl.company_id
-            WHERE dl.company_id = $1
-                AND u.company_id = $1
-                AND ($2::boolean OR dl.department_id = $3::uuid OR dl.user_id = $4::uuid OR dl.assigned_to_user_id = $4::uuid)
-        `, [company_id, canSeeAll, user.department_id ?? null, user_id]);
         
         all_rows.map((row: any) => {
             if (row.status)
@@ -318,6 +323,9 @@ export async function POST(request: NextRequest) {
                 date_resolved = ${status === 'Resolved' || date_resolved !== null ? date_resolved : null}
             WHERE daily_log.company_id = ${company_id};
         `
+        if (isInvenassetSupply || isInvenassetIssue) {
+            clearInvenassetReconcileThrottle(company_id);
+        }
         return NextResponse.json({success: true})
     } catch (error) {
         console.log(error);

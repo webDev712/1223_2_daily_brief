@@ -5,7 +5,7 @@ import isBlobLink, { getImageUrl } from "@/lib/img";
 import capitalize from "@/lib/text";
 import { Duty, Report, SavedBrief, User } from "@/lib/types";
 import { _Translator } from "next-intl";
-import { SetStateAction } from "react";
+import { SetStateAction, useMemo } from "react";
 import { toast } from "sonner";
 
 interface ReportsProps {
@@ -44,6 +44,7 @@ const Reports = ({ reports_sorted, b, leads, manager, readOnly, getReportDeadlin
     setShowCallout, user, savingReports, timezone, noAccessReport, now, updateReports, 
     noAccessEdit, addReportFinding, openInvenassetStepModal, briefTime }: ReportsProps) => {
     
+    const leadsById = useMemo(() => new Map(leads.map((lead) => [lead.id, lead])), [leads]);
     const reportsToShow = reports_sorted.filter((r: Report) => reportPassesFilter(r));
     return (
         <div>
@@ -81,7 +82,7 @@ const Reports = ({ reports_sorted, b, leads, manager, readOnly, getReportDeadlin
                               </div>
                               <div>{renderReportSource(r)}</div>
                               <div>
-                                <div style={{display: 'flex', gap: '5px'}}><UserCircle round user_name={leads.find((lead: User) => lead.id === r.holder_id)?.name || 'A'} size={25}></UserCircle><span>{privateName(leads.find((lead: User) => lead.id === r.holder_id)?.name)} (You)</span></div>
+                                <div style={{display: 'flex', gap: '5px'}}><UserCircle round user_name={(r.holder_id && leadsById.get(r.holder_id)?.name) || 'A'} size={25}></UserCircle><span>{privateName(r.holder_id ? leadsById.get(r.holder_id)?.name : undefined)} (You)</span></div>
                                 {r.is_time_off_cover && r.planned_holder_name && <div className="time-off-assignment">{translation.rich('time_off_covers', { name: r.planned_holder_name, privateName })}</div>}
                               </div>
                               <div>
@@ -291,7 +292,7 @@ const Reports = ({ reports_sorted, b, leads, manager, readOnly, getReportDeadlin
                             {r.check_before && (<div className="check_before-b">{translation('check_before')}: {r.check_before}</div>)}
                         </div>
                         <div>{renderReportSource(r)}</div>
-                        {r.holder_id ? (<div><div className='' style={{display: 'flex', gap: '5px'}}><UserCircle round user_name={leads.find((lead: User) => lead.id === r.holder_id)?.name || 'A'} size={25}></UserCircle><span>{privateName(leads.find((lead: User) => lead.id === r.holder_id)?.name)}</span></div>{r.is_time_off_cover && r.planned_holder_name && <div className="time-off-assignment">{translation.rich('time_off_covers', { name: r.planned_holder_name, privateName })}</div>}</div>) : (<div>—</div>)}
+                        {r.holder_id ? (<div><div className='' style={{display: 'flex', gap: '5px'}}><UserCircle round user_name={leadsById.get(r.holder_id)?.name || 'A'} size={25}></UserCircle><span>{privateName(leadsById.get(r.holder_id)?.name)}</span></div>{r.is_time_off_cover && r.planned_holder_name && <div className="time-off-assignment">{translation.rich('time_off_covers', { name: r.planned_holder_name, privateName })}</div>}</div>) : (<div>—</div>)}
                         <div>
                         <div style={{ display: 'flex', flexDirection: 'column', color: '#000000', fontSize: 14, fontFamily: 'inherit' }}>
                         <div className="metric-container">

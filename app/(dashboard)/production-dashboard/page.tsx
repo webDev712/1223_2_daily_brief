@@ -381,7 +381,7 @@ export default function ProductionDashboard() {
 
       const [depsRes, briefsRes, usersRes, ppohRes, prevPpohRes] = await Promise.all([
         fetch("/api/departments"),
-        fetch(`/api/brief_history?date_from=${briefFetchRange.from}&date_to=${briefFetchRange.to}`),
+        fetch(`/api/brief_history?date_from=${briefFetchRange.from}&date_to=${briefFetchRange.to}&sync=false`),
         fetch("/api/users"),
         fetch(`/api/ppohMaster?page=1&page_size=10000&from_date=${fromStr}&to_date=${toStr}`),
         fetch(`/api/ppohMaster?page=1&page_size=10000&from_date=${prevFromStr}&to_date=${prevToStr}`),

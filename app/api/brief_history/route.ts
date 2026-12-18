@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
-import { ensureDepartmentBrief, getBriefs, managesBriefs } from "@/lib/briefs";
+import { ensureDepartmentBrief, getBriefCalendarSummary, getBriefPerformanceSummary, getBriefs, managesBriefs } from "@/lib/briefs";
 import sql, { pool } from "@/lib/db";
 import { companyDate } from "@/lib/date";
 import { syncInvenassetMaintenanceTasks } from "@/lib/invenasset";
@@ -20,7 +20,13 @@ export async function GET(request: Request) {
         if (includesToday && searchParams.get("sync") !== "false") {
             await syncInvenassetMaintenanceTasks(user.company_id, today, user.timezone);
         }
-        let rows = await getBriefs(user, filters);
+        const summary = searchParams.get("summary");
+        const loadRows = () => summary === "calendar"
+            ? getBriefCalendarSummary(user, filters)
+            : summary === "performance"
+                ? getBriefPerformanceSummary(user, filters)
+                : getBriefs(user, filters);
+        let rows = await loadRows();
         if (includesToday) {
             const departments = await sql(`
                 SELECT id FROM department WHERE company_id = $1 AND is_main
@@ -41,7 +47,7 @@ export async function GET(request: Request) {
                 } finally {
                     client.release();
                 }
-                rows = await getBriefs(user, filters);
+                rows = await loadRows();
             }
         }
         return NextResponse.json(rows);

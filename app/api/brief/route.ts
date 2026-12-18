@@ -54,13 +54,15 @@ export async function GET(request: Request) {
         }
         let rows = await getBriefs(user, { id: searchParams.get("id") });
         const today = companyDate(user.timezone);
-        if (synchronize && rows.some((b: any) => b.is_department_journal && !b.freezed && b.date === today)) {
-            if (await syncInvenassetMaintenanceTasks(user.company_id, today, user.timezone)) {
+        if (synchronize) {
+            const shouldSyncMaintenance = rows.some((b: any) => b.is_department_journal && !b.freezed && b.date === today);
+            const [maintenanceUpdated, reconciled] = await Promise.all([
+                shouldSyncMaintenance ? syncInvenassetMaintenanceTasks(user.company_id, today, user.timezone) : Promise.resolve(false),
+                reconcileInvenassetBriefs(user.company_id, rows),
+            ]);
+            if (maintenanceUpdated || reconciled) {
                 rows = await getBriefs(user, { id: searchParams.get("id") });
             }
-        }
-        if (synchronize && await reconcileInvenassetBriefs(user.company_id, rows)) {
-            return NextResponse.json(await getBriefs(user, { id: searchParams.get("id") }));
         }
         return NextResponse.json(rows);
     } catch (error) {

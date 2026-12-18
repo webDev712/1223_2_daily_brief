@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import sql, { pool } from "@/lib/db";
-import { invenassetConfig, invenassetRequestConfig, invenassetCookie, invenassetOwner, requestInvenasset } from "@/lib/invenasset";
+import { clearInvenassetOptionsCache, invenassetConfig, invenassetRequestConfig, invenassetCookie, invenassetOwner, requestInvenasset } from "@/lib/invenasset";
 
 export async function GET() {
     const user = await invenassetOwner();
@@ -77,6 +77,7 @@ export async function DELETE(request: NextRequest) {
                 client.release();
             }
         }
+        clearInvenassetOptionsCache(user.company_id);
         return NextResponse.json({ disconnected: true }, { headers: { "Cache-Control": "no-store" } });
     } catch {
         return NextResponse.json({ error: "integration_unavailable" }, { status: 503 });

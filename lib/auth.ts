@@ -37,8 +37,6 @@ export async function getCurrentUser(): Promise<User | null> {
     if (users.length === 0) {
         return null;
     }
-    console.log('users[0]')
-    console.log(users[0])
 
     return users[0] as User;
 }

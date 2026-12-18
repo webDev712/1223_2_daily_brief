@@ -36,6 +36,8 @@ GitHub Actions устанавливает зависимости по lockfile, 
 
 Для входа Google нужны `GOOGLE_CLIENT_ID` и `GOOGLE_CLIENT_SECRET`, а в Google Cloud необходимо разрешить `https://<beta-domain>/api/auth/callback/google`. Почта и Stripe используют отдельные параметры `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM`, `MAIL_FROM_NAME`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`.
 
+Опционально для ускорения запросов к Invenasset на одном VPS можно задать `INVENASSET_INTERNAL_URL` (например, `http://127.0.0.1` или `https://127.0.0.1`): серверные запросы пойдут локально с заголовком `Host: invenasset.com` (и SNI для HTTPS), а при отсутствии переменной используется `https://invenasset.com`.
+
 `MIGRATION_BLOB_TOKEN` используется только разовым инструментом миграции на Fedora и не переносится в приложение, GitHub Secrets или runtime.env. Пароль БД не передаётся в GitHub Actions. Для CI используются Secrets `VPS_SSH_KEY`, `VPS_HOST`, `VPS_USER`, `VPS_KNOWN_HOSTS`. Адрес, пользователь, ключ проверки сервера и абсолютные пути не публикуются в файлах workflow.
 
 ## Однократная настройка ISPConfig

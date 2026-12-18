@@ -10,6 +10,7 @@ import Chat from "./Chat";
 import LanguageSwitcher from "./LanguageSwitch";
 import { SidebarNavIcon, SidebarIconName } from "./SidebarNavIcons";
 import { SIDEBAR_LEGACY_UI } from "./sidebarConfig";
+import { fetchCachedJson } from "@/lib/clientCache";
 import styles from "./css/Sidebar.module.css";
 
 interface NavItemConfig {
@@ -53,9 +54,11 @@ export default function Sidebar({ user }: { user: User }) {
     let active = true;
     const load = async () => {
       try {
-        const company_res = await fetch("/api/company");
-        if (!company_res.ok) return;
-        const company_data = await company_res.json();
+        const company_data = await fetchCachedJson<{ name?: string }[]>("/api/company", {
+          onUpdate: (fresh) => {
+            if (active) setCompanyName(fresh[0]?.name || "");
+          },
+        });
         if (active) setCompanyName(company_data[0]?.name || "");
       } catch {}
     };

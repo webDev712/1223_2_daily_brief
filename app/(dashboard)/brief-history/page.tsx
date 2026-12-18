@@ -193,8 +193,8 @@ export default function BriefHistory() {
       const [briefsRes, usersRes, departmentsRes] = await Promise.all([
         fetch(
           days === "all"
-            ? "/api/brief_history"
-            : `/api/brief_history?date_from=${dateBounds.from}&date_to=${dateBounds.to}`
+            ? "/api/brief_history?sync=false"
+            : `/api/brief_history?date_from=${dateBounds.from}&date_to=${dateBounds.to}&sync=false`
         ),
         fetch("/api/users"),
         fetch("/api/departments"),

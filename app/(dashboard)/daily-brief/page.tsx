@@ -1,8 +1,10 @@
 'use client';
 
 import { useDate } from '../../src/components/DateContext';
+import { useUser } from '../../src/components/UserProvider';
 import Loader from '../../src/components/Loader';
-import { useEffect, useState, useRef } from 'react';
+import { fetchCachedJson, getCachedJson, invalidateClientCache } from '@/lib/clientCache';
+import { useEffect, useMemo, useState, useRef } from 'react';
 import getColorsFromName from '@/lib/color';
 import { addDays, format, isToday, isYesterday, parse } from "date-fns";
 import { toast } from 'sonner';
@@ -38,11 +40,25 @@ import Reports from './Reports';
 
 
 export default function DailyBrief() {
-  const [user, setUser] = useState<User | null>(null);
+  const user = useUser();
   const { date, setDate, today: todayString, timezone, now } = useDate();
   const locale = useLocale();
-  const briefTime = new Intl.DateTimeFormat(locale, { timeZone: timezone, hour: 'numeric', minute: '2-digit' });
-  const transferDate = new Intl.DateTimeFormat(locale, { timeZone: 'UTC', dateStyle: 'medium' });
+  const briefTime = useMemo(
+    () => new Intl.DateTimeFormat(locale, { timeZone: timezone, hour: 'numeric', minute: '2-digit' }),
+    [locale, timezone]
+  );
+  const transferDate = useMemo(
+    () => new Intl.DateTimeFormat(locale, { timeZone: 'UTC', dateStyle: 'medium' }),
+    [locale]
+  );
+  const dueYmdFormatter = useMemo(
+    () => new Intl.DateTimeFormat('en-US', { timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit' }),
+    [timezone]
+  );
+  const dueDateFormatter = useMemo(
+    () => new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric', year: 'numeric' }),
+    []
+  );
   const manager = !!user && (user.id === user.main_admin_id || user.permissions.reasign_reports === true
     || (user.permissions.see_all_briefs === true && user.permissions.update_brief === true));
   const readOnly = (b: SavedBrief) => !b.is_department_journal || b.freezed || b.date !== todayString;
@@ -384,17 +400,34 @@ export default function DailyBrief() {
   }, [findingFormOpen]);
 
   useEffect(() => {
-  if (!findingFormOpen || !isInvenassetEquipment) return;
-  const controller = new AbortController();
-    setInvenassetLoading(true);
-    setInvenassetError('');
-    fetch('/api/integrations/invenasset/options', {signal: AbortSignal.any([controller.signal, AbortSignal.timeout(20000)]), cache: 'no-store'})
-      .then(async response => {
-        const data = await response.json();
-        if (!response.ok) throw new Error(data.error);
-        setInvenassetOptions(data);
-      }).catch(error => {
-        if (!controller.signal.aborted) {
+    if (!findingFormOpen || !isInvenassetEquipment) return;
+    let active = true;
+    let settled = false;
+    const url = '/api/integrations/invenasset/options';
+    const cached = getCachedJson<typeof invenassetOptions>(url);
+    if (!cached) {
+      Promise.resolve().then(() => {
+        if (active && !settled) setInvenassetLoading(true);
+      });
+    }
+    fetchCachedJson<NonNullable<typeof invenassetOptions>>(url, {
+      freshMs: 30000,
+      ttlMs: 300000,
+      staleWhileRevalidate: true,
+      onUpdate: (data) => {
+        if (active) setInvenassetOptions(data);
+      },
+    })
+      .then(data => {
+        settled = true;
+        if (active) {
+          setInvenassetError('');
+          setInvenassetOptions(data);
+        }
+      })
+      .catch(error => {
+        settled = true;
+        if (active && !cached) {
           setInvenassetOptions(null);
           if (error.message === 'invenasset_not_connected') {
             setInvenassetConnected(false);
@@ -403,24 +436,49 @@ export default function DailyBrief() {
             setInvenassetError('invenasset_unavailable');
           }
         }
-      }).finally(() => {if (!controller.signal.aborted) setInvenassetLoading(false)});
-    return () => controller.abort();
+      })
+      .finally(() => {
+        if (active) setInvenassetLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, [findingFormOpen, isInvenassetEquipment]);
   useEffect(() => {
-  if (!findingFormOpen || !isInvenassetSupply) return;
-    const controller = new AbortController();
-    setInvenassetSupplyLoading(true);
-    setInvenassetSupplyError('');
-    fetch('/api/integrations/invenasset/options?target=supply', {signal: AbortSignal.any([controller.signal, AbortSignal.timeout(20000)]), cache: 'no-store'})
-      .then(async response => {
-        const data = await response.json();
-        if (!response.ok) throw new Error(data.error);
-        setInvenassetSupplyOptions(data);
-        if (Array.isArray(data.warehouses) && data.warehouses.length > 0) {
-          setInvenassetSupplyWarehouse(prev => prev && data.warehouses.some((w: InvenassetSupplyWarehouseOption) => String(w.id) === prev) ? prev : String(data.warehouses[0].id));
+    if (!findingFormOpen || !isInvenassetSupply) return;
+    let active = true;
+    let settled = false;
+    const url = '/api/integrations/invenasset/options?target=supply';
+    const applySupplyData = (data: NonNullable<typeof invenassetSupplyOptions>) => {
+      setInvenassetSupplyOptions(data);
+      if (Array.isArray(data.warehouses) && data.warehouses.length > 0) {
+        setInvenassetSupplyWarehouse(prev => prev && data.warehouses.some((w: InvenassetSupplyWarehouseOption) => String(w.id) === prev) ? prev : String(data.warehouses[0].id));
+      }
+    };
+    const cached = getCachedJson<typeof invenassetSupplyOptions>(url);
+    if (!cached) {
+      Promise.resolve().then(() => {
+        if (active && !settled) setInvenassetSupplyLoading(true);
+      });
+    }
+    fetchCachedJson<NonNullable<typeof invenassetSupplyOptions>>(url, {
+      freshMs: 30000,
+      ttlMs: 300000,
+      staleWhileRevalidate: true,
+      onUpdate: (data) => {
+        if (active) applySupplyData(data);
+      },
+    })
+      .then(data => {
+        settled = true;
+        if (active) {
+          setInvenassetSupplyError('');
+          applySupplyData(data);
         }
-      }).catch(error => {
-        if (!controller.signal.aborted) {
+      })
+      .catch(error => {
+        settled = true;
+        if (active && !cached) {
           setInvenassetSupplyOptions(null);
           if (error.message === 'invenasset_not_connected') {
             setInvenassetConnected(false);
@@ -429,17 +487,26 @@ export default function DailyBrief() {
             setInvenassetSupplyError('invenasset_unavailable');
           }
         }
-      }).finally(() => {if (!controller.signal.aborted) setInvenassetSupplyLoading(false)});
-    return () => controller.abort();
+      })
+      .finally(() => {
+        if (active) setInvenassetSupplyLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, [findingFormOpen, isInvenassetSupply]);
   const [showAddTask, setShowAddTask] = useState<number | null>(null)
   const [editingTask, setEditingTask] = useState<{id: string; text: string; taskType: string; confirmingDelete?: boolean} | null>(null)
   const [calloutHolderId, setCalloutHolderId] = useState<string>('NULL')
   const privateName = (name: React.ReactNode) => <span className="rr-mask">{name}</span>;
   const [shifts, setShifts] = useState<Shift[]>([])
-  const [selectedDepartment, setSelectedDepartment] = useState<string | null>(null)
+  const [selectedDepartment, setSelectedDepartment] = useState<string | null>(() => searchParams.get('department_id') || (!param_lead_id ? user.department_id ?? null : null))
   const [departments, setDepartments] = useState<Department[]>([])
+  const [departmentsLoading, setDepartmentsLoading] = useState(true)
   const [company, setCompany] = useState<Company>();
+  const leadsRef = useRef<User[]>([]);
+  const companyRef = useRef<Company | undefined>(undefined);
+  const companyPromiseRef = useRef<Promise<Company | undefined> | null>(null);
   const translation = useTranslations('DailyBrief');
   const isReportPastDeadline = (r: Report, briefDate: string) => {
     if (r.transfer_at) return false;
@@ -479,12 +546,7 @@ export default function DailyBrief() {
     if (r.external_source !== 'invenasset') return null;
     const schedTs = Number(r.external_payload?.schedule_date ?? 0);
     if (!Number.isFinite(schedTs) || schedTs <= 0) return null;
-    const parts = new Intl.DateTimeFormat('en-US', {
-      timeZone: timezone,
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-    }).formatToParts(new Date(schedTs * 1000));
+    const parts = dueYmdFormatter.formatToParts(new Date(schedTs * 1000));
     const year = parts.find(p => p.type === 'year')?.value;
     const month = parts.find(p => p.type === 'month')?.value;
     const day = parts.find(p => p.type === 'day')?.value;
@@ -495,12 +557,7 @@ export default function DailyBrief() {
     const briefMs = /^\d{4}-\d{2}-\d{2}$/.test(briefYmd) ? Date.parse(`${briefYmd}T00:00:00Z`) : NaN;
     if (!Number.isFinite(dueMs)) return null;
     const overdueDays = Number.isFinite(briefMs) ? Math.max(0, Math.round((briefMs - dueMs) / 86400000)) : 0;
-    const formattedDate = new Intl.DateTimeFormat('en-US', {
-      timeZone: 'UTC',
-      month: 'short',
-      day: 'numeric',
-      year: 'numeric',
-    }).format(new Date(`${dueYmd}T12:00:00Z`));
+    const formattedDate = dueDateFormatter.format(new Date(`${dueYmd}T12:00:00Z`));
     return { formattedDate, overdueDays };
   };
   const renderReportTitle = (r: Report, b: SavedBrief) => {
@@ -616,6 +673,7 @@ export default function DailyBrief() {
       return;
     }
     const data: {shift: Shift} = await shift_res.json();
+    invalidateClientCache('/api/shifts');
     setShifts(prev => sortShifts([...prev, data.shift]));
     setShowAddShift(false);
     setReload(prev => prev + 1);
@@ -633,50 +691,70 @@ export default function DailyBrief() {
     setActiveBriefId(param_brief_id);
   }, [param_brief_id]);
   
-  const [initialLoading, setInitialLoading] = useState(true)
   const [loading, setLoading] = useState(true)
   const [updating, setUpdating] = useState(false)
-  const hasSelectedDepartment = Boolean(selectedDepartment);
   useEffect(() => {
     if (!loading && param_finding_id && briefs.length > 0) {
       setTimeout(() => scrollToElement(`finding_div_${param_finding_id}`), 150);
     }
   }, [loading, param_finding_id, briefs.length]);
   useEffect(() => {
-    async function load() {
-      try {
-        const [me_res, users_res, company_res, departments_res] = await Promise.all([
-          fetch("/api/me"),
-          fetch("/api/users"),
-          fetch("/api/company"),
-          fetch(`/api/departments?date=${dateString}&sync=false`),
-        ]);
-        const [me_user, leads_data, company_data, departments_raw] = await Promise.all([
-          me_res.json(),
-          users_res.json(),
-          company_res.json(),
-          departments_res.json(),
-        ]);
-        setUser(me_user);
+    let active = true;
+    fetchCachedJson<User[]>("/api/users", {
+      onUpdate: (fresh) => {
+        if (!active) return;
+        leadsRef.current = fresh;
+        setLeads(fresh);
+      },
+    })
+      .then((leads_data) => {
+        if (!active) return;
+        leadsRef.current = leads_data;
         setLeads(leads_data);
+        if (!param_department_id && param_lead_id) {
+          const leadDepartmentId = leads_data.find((lead: User) => lead.id === param_lead_id)?.department_id || user.department_id || null;
+          setSelectedDepartment((current) => current ?? leadDepartmentId);
+        }
+      })
+      .catch(() => {
+        if (active) toast.error(translation('load_failed'));
+      });
+
+    companyPromiseRef.current = fetchCachedJson<Company[]>("/api/company", {
+      onUpdate: (fresh) => {
+        if (!active) return;
+        companyRef.current = fresh[0];
+        setCompany(fresh[0]);
+        setInvenassetConnected(fresh[0]?.invenasset_connected === true);
+      },
+    })
+      .then((company_data) => {
+        if (!active) return company_data[0];
+        companyRef.current = company_data[0];
         setCompany(company_data[0]);
         setInvenassetConnected(company_data[0]?.invenasset_connected === true);
-        const departments_data = departments_raw.filter((d: Department) => d.is_main);
-        setDepartments(departments_data);
-        const department_id = param_department_id
-          || leads_data.find((lead: User) => lead.id === param_lead_id)?.department_id
-          || me_user.department_id;
-        setSelectedDepartment(departments_data.some((d: Department) => d.id === department_id)
-          ? department_id : departments_data[0]?.id ?? null);
-        if (!departments_data.length) setLoading(false);
-      } catch {
-        toast.error(translation('load_failed'));
-        setLoading(false);
-      } finally {
-        setInitialLoading(false);
-      }
-    }
-    load();
+        return company_data[0];
+      })
+      .catch(() => {
+        if (active) toast.error(translation('load_failed'));
+        return undefined;
+      });
+
+    fetchCachedJson<Shift[]>("/api/shifts", {
+      onUpdate: (fresh) => {
+        if (active) setShifts(sortShifts(fresh));
+      },
+    })
+      .then((shifts_data) => {
+        if (active) setShifts(sortShifts(shifts_data));
+      })
+      .catch(() => {
+        console.log("Failed while fetching shifts");
+      });
+
+    return () => {
+      active = false;
+    };
   }, []);
 
   useEffect(() => {
@@ -694,13 +772,37 @@ export default function DailyBrief() {
   }, [allBriefs, selectedDepartment, activeBriefId]);
 
   useEffect(() => {
-    if (!hasSelectedDepartment) return;
     if (activeBriefId && allBriefs.some(b => b.id === Number(activeBriefId) && b.date !== dateString)) {
       setActiveBriefId(null);
       return;
     }
     let active = true;
     let fetching = false;
+    let loadedDepartments = false;
+    async function loadDepartments() {
+      try {
+        const deptRes = await fetch(`/api/departments?date=${dateString}&sync=false`);
+        if (deptRes.ok) {
+          const deptData = (await deptRes.json()).filter((d: Department) => d.is_main);
+          if (active) {
+            loadedDepartments = true;
+            setDepartments(deptData);
+            const preferredId = param_department_id
+              || (param_lead_id ? leadsRef.current.find((lead: User) => lead.id === param_lead_id)?.department_id : null)
+              || user.department_id;
+            if (!activeBriefId) {
+              setSelectedDepartment(current => {
+                if (current && deptData.some((d: Department) => d.id === current)) return current;
+                if (preferredId && deptData.some((d: Department) => d.id === preferredId)) return preferredId;
+                return deptData[0]?.id ?? null;
+              });
+            }
+          }
+        }
+      } finally {
+        if (active) setDepartmentsLoading(false);
+      }
+    }
     async function load(background = false, sync = true) {
       if (fetching) return;
       fetching = true;
@@ -708,18 +810,6 @@ export default function DailyBrief() {
       if (!background) setLoading(true);
       const syncQuery = sync ? '' : '&sync=false';
       try {
-        const deptRes = await fetch(`/api/departments?date=${dateString}${syncQuery}`);
-        if (deptRes.ok) {
-          const deptData = (await deptRes.json()).filter((d: Department) => d.is_main);
-          if (active) {
-            setDepartments(deptData);
-            if (deptData.length) {
-              setSelectedDepartment(current =>
-                current && deptData.some((d: Department) => d.id === current) ? current : deptData[0].id
-              );
-            }
-          }
-        }
         const url = activeBriefId ? `/api/brief?id=${activeBriefId}${syncQuery}`
           : `/api/brief_history?date_from=${dateString}&date_to=${dateString}${syncQuery}`;
         const res = await fetch(url);
@@ -742,8 +832,11 @@ export default function DailyBrief() {
         if (active && background) setUpdating(false);
       }
     }
-    load(false, false).then(loaded => {
-      if (active && loaded && dateString === todayString) {
+    loadDepartments();
+    load(false, false).then(async loaded => {
+      if (!active || !loaded || dateString !== todayString) return;
+      const loadedCompany = companyRef.current ?? (companyPromiseRef.current ? await companyPromiseRef.current : undefined);
+      if (active && loadedCompany?.invenasset_connected) {
         setUpdating(true);
         load(true, true);
       }
@@ -751,9 +844,10 @@ export default function DailyBrief() {
     const refresh = () => {
       if (dateString !== todayString || document.visibilityState !== 'visible' || savingRef.current
         || document.activeElement?.matches('input, textarea, select, [contenteditable="true"]')) return;
+      if (!loadedDepartments) void loadDepartments();
       load(true, true);
     };
-    const interval = dateString === todayString ? setInterval(refresh, 5000) : null;
+    const interval = dateString === todayString ? setInterval(refresh, 15000) : null;
     window.addEventListener('focus', refresh);
     document.addEventListener('visibilitychange', refresh);
     return () => {
@@ -762,22 +856,16 @@ export default function DailyBrief() {
       window.removeEventListener('focus', refresh);
       document.removeEventListener('visibilitychange', refresh);
     };
-  }, [hasSelectedDepartment, date, reload, activeBriefId, todayString]);
+  }, [date, reload, activeBriefId, todayString]);
 
-    useEffect(() => {
-      async function load() {
-        const shifts_res = await fetch(`/api/shifts`)
-        if (!shifts_res.ok) {
-          console.log("Failed while fetching shifts")
-          setLoading(false)
-          return;
-        }
-        let shifts = await shifts_res.json()
-        setShifts(sortShifts(shifts))
-      }
-
-      load();
-    }, [])
+  useEffect(() => {
+    if (!invenassetConnected || (!manager && !user.permissions.update_brief)) return;
+    const timer = setTimeout(() => {
+      void fetchCachedJson('/api/integrations/invenasset/options', { freshMs: 30000, ttlMs: 300000 }).catch(() => {});
+      void fetchCachedJson('/api/integrations/invenasset/options?target=supply', { freshMs: 30000, ttlMs: 300000 }).catch(() => {});
+    }, 800);
+    return () => clearTimeout(timer);
+  }, [invenassetConnected, manager, user.permissions.update_brief]);
 
   const addReportFinding = (r: Report, b: SavedBrief) => {
     setFindingReport(r);
@@ -1049,10 +1137,10 @@ export default function DailyBrief() {
   
   return (
     <div className="daily-brief">
-      {!initialLoading && <div className='db-header flex _1'>
+      <div className='db-header flex _1'>
         <div>
           <div className='flex _2'>
-            <h1>{departments.find((dep) => dep.id === selectedDepartment)?.name ?? "Daily work"} <span style={{ color: '#98A2B3' }}>— Daily Brief</span></h1>
+            <h1>{departments.find((dep) => dep.id === selectedDepartment)?.name ?? (selectedDepartment === user.department_id ? user.department : null) ?? "Daily work"} <span style={{ color: '#98A2B3' }}>— Daily Brief</span></h1>
             <div className='role'>{user?.role && capitalize(user?.role)}</div>
           </div>
           <div className='time'>{format(date, 'EEEE, MMMM dd, yyyy')} · {getGreeting()}, {user?.name}{updating && <span className='spinner-border brief-updating' role='status' aria-label={translation('updating')} />}</div>
@@ -1076,9 +1164,16 @@ export default function DailyBrief() {
           }}>{exportingPDF === departmentBrief?.id ? <span className='spinner-border brief-updating' role='status' aria-label={translation('updating')} /> : null}{translation('save_as_pdf')}</div>
           {canStart && user && !((departmentBrief?.duties ?? duties).some((d) => d.user_id === user.id && !d.ended_at)) && (<div className='button-w join-shift' onClick={() => {setPendingHandoff(null); setSelectedShift(""); setShowSelectShift(true)}}>{translation('start_duty')}</div>)}
         </div>
-      </div>}
+      </div>
       <div>
-        {!initialLoading && departments_to_display.length > 0 && (
+        {departmentsLoading ? (
+          <div className="leads" style={{display: "flex", gap: "10px", alignItems: "center"}}>
+            <div className='choose'>
+              <span>{translation('choose_department')}</span>
+            </div>
+            <Loader block small className="brief-leads-skeleton" />
+          </div>
+        ) : departments_to_display.length > 0 && (
           <div className="leads" style={{display: departments_to_display.length > 0 ? "flex" : "none", gap: "10px"}}>
             <div className='choose'>
               <span>{translation('choose_department')}</span>
@@ -1343,7 +1438,7 @@ export default function DailyBrief() {
                 const duties = b.is_department_journal ? b.duties
                   : [{user_id: b.lead_id, name: b.lead_name, shift_id: b.shift_id, shift: b.shift, driving: b.driving, ended_at: null, handed_to: null}];
                 const hasCoverage = Boolean(duties.some(d => !d.ended_at && d.driving) || (b.covered && b.covered.length > 0));
-                const reports_sorted = b.reports.sort((a: Report, b: Report) => {
+                const reports_sorted = [...b.reports].sort((a: Report, b: Report) => {
                   const dayTimeOrder = ['opening', 'midday', 'closing', 'ongoing'];
 
                   const dayTimeDiff = dayTimeOrder.indexOf(a.day_time) - dayTimeOrder.indexOf(b.day_time);
@@ -1363,6 +1458,30 @@ export default function DailyBrief() {
                     return toMinutes(a.check_before) - toMinutes(b.check_before);
                   else return 0
               });
+                const pastDeadlineReports: Report[] = [];
+                const pendingReports: Report[] = [];
+                const unassignedReports: Report[] = [];
+                const doneReports: Report[] = [];
+                let pastDeadlineCount = 0;
+                let pendingCount = 0;
+                let unassignedCount = 0;
+                let doneCount = 0;
+                for (const r of reports_sorted) {
+                  const passes = reportPassesFilter(r);
+                  if (r.checked) {
+                    doneReports.push(r);
+                    if (passes) doneCount++;
+                  } else if (!r.holder_id) {
+                    unassignedReports.push(r);
+                    if (passes) unassignedCount++;
+                  } else if (isReportPastDeadline(r, b.date)) {
+                    pastDeadlineReports.push(r);
+                    if (passes) pastDeadlineCount++;
+                  } else {
+                    pendingReports.push(r);
+                    if (passes) pendingCount++;
+                  }
+                }
                 return (
                   <div className='brief' id={`b-${b.id}`} key={`b-${b.id}`}>
                     <Modal
@@ -1599,7 +1718,7 @@ export default function DailyBrief() {
                     <div className='reports'>
                       <div className='flex'>
                         <div className='duties-filter'>
-                          {leads.sort((a: User, b: User) => a.name.localeCompare(b.name)).filter((a: User) => a.department_id === b.department_id || b.reports.find((report_local: Report) => report_local.holder_id === a.id)).sort((a: User, b: User) => (b.id === user.id ? 1 : 0) - (a.id === user.id ? 1 : 0)).map((user_local: User) => {
+                          {[...leads].sort((a: User, b: User) => a.name.localeCompare(b.name)).filter((a: User) => a.department_id === b.department_id || b.reports.find((report_local: Report) => report_local.holder_id === a.id)).sort((a: User, b: User) => (b.id === user.id ? 1 : 0) - (a.id === user.id ? 1 : 0)).map((user_local: User) => {
                             if (user.archived !== true)
                             return (
                               <div className={filters.user_id === user_local.id ? "selected" : ""} key={`daily-brief-filters-filter-user-${user_local.id}`} onClick={() => {setFilters(prev => {return {...prev, user_id: user_local.id}})}}>{user_local.id === user.id ? 'My work' : user_local.name}{duties.find((d) => d.user_id === user_local.id) ? "" : " (inactive)"} · {briefs.flatMap((b) => b.reports.filter((r) => reportPassesFilter(r, undefined, undefined, user_local.id))).length}</div>
@@ -1644,10 +1763,10 @@ export default function DailyBrief() {
                           <label>
                             <input type="checkbox" />
                             <span>PAST DEADLINE</span>
-                            <div>{reports_sorted.filter((r) => !r.checked && r.holder_id && isReportPastDeadline(r, b.date) && reportPassesFilter(r)).length}</div>
+                            <div>{pastDeadlineCount}</div>
                           </label>
                           <Reports 
-                            reports_sorted={reports_sorted.filter((r) => !r.checked && r.holder_id && isReportPastDeadline(r, b.date))}
+                            reports_sorted={pastDeadlineReports}
                             b={b}
                             leads={leads}
                             manager={manager}
@@ -1678,10 +1797,10 @@ export default function DailyBrief() {
                           <label>
                             <input type="checkbox" />
                             <span>PENDING</span>
-                            <div>{reports_sorted.filter((r) => r.holder_id && !r.checked && !isReportPastDeadline(r, b.date) && reportPassesFilter(r)).length}</div>
+                            <div>{pendingCount}</div>
                           </label>
                           <Reports
-                            reports_sorted={reports_sorted.filter((r) => r.holder_id && !r.checked && !isReportPastDeadline(r, b.date))}
+                            reports_sorted={pendingReports}
                             b={b}
                             leads={leads}
                             manager={manager}
@@ -1711,10 +1830,10 @@ export default function DailyBrief() {
                           <label>
                             <input type="checkbox" />
                             <span>UNASSIGNED · TO DO</span>
-                            <div>{reports_sorted.filter((r) => !r.holder_id && reportPassesFilter(r)).length} Free to take for your position</div>
+                            <div>{unassignedCount} Free to take for your position</div>
                           </label>
                           <Reports
-                            reports_sorted={reports_sorted.filter((r) => !r.holder_id)}
+                            reports_sorted={unassignedReports}
                             b={b}
                             leads={leads}
                             manager={manager}
@@ -1744,10 +1863,10 @@ export default function DailyBrief() {
                         <label>
                           <input type="checkbox" />
                           <span>DONE</span>
-                          <div>{reports_sorted.filter((r) => r.checked && reportPassesFilter(r)).length}</div>
+                          <div>{doneCount}</div>
                         </label>
                         <Reports
-                          reports_sorted={reports_sorted.filter((r) => r.checked)}
+                          reports_sorted={doneReports}
                           b={b}
                           leads={leads}
                           manager={manager}

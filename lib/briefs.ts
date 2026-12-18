@@ -102,17 +102,23 @@ export async function getBriefs(user: User, filters: {
                         (SELECT max(origin.date)::text FROM saved_report origin
                          WHERE origin.company_id = sr.company_id AND origin.department_id = sr.department_id
                             AND origin.report_id = sr.report_id AND origin.slot_key = sr.slot_key
-                            AND origin.transfer_at = sr.date AND origin.cancelled_at IS NULL) AS transferred_from,
+                            AND origin.transfer_at = sr.date AND origin.cancelled_at IS NULL AND origin.transfer_at IS NOT NULL) AS transferred_from,
                         hu.name AS holder_name, pu.name AS planned_holder_name,
                         cu.name AS completed_by_name
-                    FROM saved_report sr
+                    FROM (
+                        SELECT sr.*
+                        FROM saved_report sr
+                        WHERE sr.saved_brief_id = b.id AND sr.company_id = b.company_id AND sr.cancelled_at IS NULL
+                        UNION ALL
+                        SELECT sr.*
+                        FROM brief_report br
+                        JOIN saved_report sr ON sr.id = br.saved_report_id
+                        WHERE br.saved_brief_id = b.id AND sr.company_id = b.company_id
+                            AND sr.cancelled_at IS NULL AND sr.saved_brief_id IS DISTINCT FROM b.id
+                    ) sr
                     LEFT JOIN website_user hu ON hu.id = sr.holder_id AND hu.company_id = sr.company_id
                     LEFT JOIN website_user pu ON pu.id = sr.planned_holder_id AND pu.company_id = sr.company_id
                     LEFT JOIN website_user cu ON cu.id = sr.completed_by AND cu.company_id = sr.company_id
-                    WHERE sr.company_id = b.company_id AND sr.cancelled_at IS NULL
-                        AND (sr.saved_brief_id = b.id OR EXISTS (
-                            SELECT 1 FROM brief_report br WHERE br.saved_brief_id = b.id AND br.saved_report_id = sr.id
-                        ))
                 ) r
             ), '[]'::json) AS reports,
             COALESCE((SELECT json_agg(task ORDER BY task.id) FROM (
@@ -143,6 +149,106 @@ export async function getBriefs(user: User, filters: {
                         AND (dl.saved_brief_id = b.id OR (dl.saved_brief_id IS NULL AND dl.department_id = b.department_id AND dl.date::date = b.date))
                 )))
         ORDER BY b.date DESC NULLS LAST, b.lead_name, b.id
+    `, [user.company_id, filters.id ?? null, filters.from ?? null, filters.to ?? null,
+        filters.department ?? null,
+        managesBriefs(user) || user.permissions.see_all_briefs === true || user.permissions.see_dashboard === true,
+        user.department_id, user.id]);
+}
+
+export async function getBriefPerformanceSummary(user: User, filters: {
+    id?: string | number | null; from?: string | null; to?: string | null; department?: string | null;
+}) {
+    return sql(`
+        SELECT b.id, b.date::text AS date, b.department_id, d.name AS department_name,
+            (SELECT count(*)::integer FROM brief_duty bd WHERE bd.saved_brief_id = b.id) AS duty_count,
+            COALESCE((
+                SELECT json_agg(json_build_object(
+                    'name', r.name,
+                    'checked', r.checked,
+                    'cancelled_at', r.cancelled_at,
+                    'archived', false
+                ) ORDER BY r.id)
+                FROM (
+                    SELECT sr.id, sr.name, sr.checked, sr.cancelled_at
+                    FROM saved_report sr
+                    WHERE sr.saved_brief_id = b.id AND sr.company_id = b.company_id AND sr.cancelled_at IS NULL
+                    UNION ALL
+                    SELECT sr.id, sr.name, sr.checked, sr.cancelled_at
+                    FROM brief_report br
+                    JOIN saved_report sr ON sr.id = br.saved_report_id
+                    WHERE br.saved_brief_id = b.id AND sr.company_id = b.company_id
+                        AND sr.cancelled_at IS NULL AND sr.saved_brief_id IS DISTINCT FROM b.id
+                ) r
+            ), '[]'::json) AS reports
+        FROM saved_brief b
+        LEFT JOIN department d ON d.id = b.department_id AND d.company_id = b.company_id
+        JOIN company c ON c.id = b.company_id
+        WHERE b.company_id = $1 AND ($2::integer IS NULL OR b.id = $2)
+            AND ($3::date IS NULL OR b.date >= $3) AND ($4::date IS NULL OR b.date <= $4)
+            AND ($5::uuid IS NULL OR b.department_id = $5)
+            AND ($6 OR b.department_id = $7 OR (b.date = ${SQL_COMPANY_DATE}
+                AND b.is_department_journal AND (EXISTS (
+                    SELECT 1 FROM brief_duty bd WHERE bd.saved_brief_id = b.id AND bd.user_id = $8
+                ) OR EXISTS (
+                    SELECT 1 FROM handoff h WHERE h.saved_brief_id = b.id
+                        AND (h.from_user_id = $8 OR (h.to_user_id = $8 AND h.status = 'pending'))
+                        AND h.company_id = b.company_id
+                ) OR EXISTS (
+                    SELECT 1 FROM saved_report sr WHERE sr.saved_brief_id = b.id
+                        AND sr.company_id = b.company_id AND sr.holder_id = $8 AND sr.cancelled_at IS NULL
+                ))) OR ($2::integer IS NOT NULL AND EXISTS (
+                    SELECT 1 FROM daily_log dl WHERE dl.company_id = b.company_id
+                        AND (dl.user_id = $8 OR dl.assigned_to_user_id = $8)
+                        AND (dl.saved_brief_id = b.id OR (dl.saved_brief_id IS NULL AND dl.department_id = b.department_id AND dl.date::date = b.date))
+                )))
+        ORDER BY b.date DESC NULLS LAST, b.id
+    `, [user.company_id, filters.id ?? null, filters.from ?? null, filters.to ?? null,
+        filters.department ?? null,
+        managesBriefs(user) || user.permissions.see_all_briefs === true || user.permissions.see_dashboard === true,
+        user.department_id, user.id]);
+}
+
+export async function getBriefCalendarSummary(user: User, filters: {
+    id?: string | number | null; from?: string | null; to?: string | null; department?: string | null;
+}) {
+    return sql(`
+        SELECT b.id, b.date::text AS date, b.department_id, b.is_department_journal, b.freezed,
+            (EXISTS (
+                SELECT 1 FROM saved_report sr
+                WHERE sr.saved_brief_id = b.id AND sr.company_id = b.company_id
+                    AND sr.cancelled_at IS NULL AND sr.checked IS NOT TRUE
+            ) OR EXISTS (
+                SELECT 1 FROM brief_report br
+                JOIN saved_report sr ON sr.id = br.saved_report_id
+                WHERE br.saved_brief_id = b.id AND sr.company_id = b.company_id
+                    AND sr.cancelled_at IS NULL AND sr.checked IS NOT TRUE
+            )) AS has_incomplete_reports,
+            EXISTS (
+                SELECT 1 FROM saved_task st
+                WHERE st.saved_brief_id = b.id AND st.company_id = b.company_id
+                    AND st.checked IS NOT TRUE
+            ) AS has_incomplete_tasks
+        FROM saved_brief b
+        JOIN company c ON c.id = b.company_id
+        WHERE b.company_id = $1 AND ($2::integer IS NULL OR b.id = $2)
+            AND ($3::date IS NULL OR b.date >= $3) AND ($4::date IS NULL OR b.date <= $4)
+            AND ($5::uuid IS NULL OR b.department_id = $5)
+            AND ($6 OR b.department_id = $7 OR (b.date = ${SQL_COMPANY_DATE}
+                AND b.is_department_journal AND (EXISTS (
+                    SELECT 1 FROM brief_duty bd WHERE bd.saved_brief_id = b.id AND bd.user_id = $8
+                ) OR EXISTS (
+                    SELECT 1 FROM handoff h WHERE h.saved_brief_id = b.id
+                        AND (h.from_user_id = $8 OR (h.to_user_id = $8 AND h.status = 'pending'))
+                        AND h.company_id = b.company_id
+                ) OR EXISTS (
+                    SELECT 1 FROM saved_report sr WHERE sr.saved_brief_id = b.id
+                        AND sr.company_id = b.company_id AND sr.holder_id = $8 AND sr.cancelled_at IS NULL
+                ))) OR ($2::integer IS NOT NULL AND EXISTS (
+                    SELECT 1 FROM daily_log dl WHERE dl.company_id = b.company_id
+                        AND (dl.user_id = $8 OR dl.assigned_to_user_id = $8)
+                        AND (dl.saved_brief_id = b.id OR (dl.saved_brief_id IS NULL AND dl.department_id = b.department_id AND dl.date::date = b.date))
+                )))
+        ORDER BY b.date DESC NULLS LAST, b.id
     `, [user.company_id, filters.id ?? null, filters.from ?? null, filters.to ?? null,
         filters.department ?? null,
         managesBriefs(user) || user.permissions.see_all_briefs === true || user.permissions.see_dashboard === true,
@@ -242,6 +348,14 @@ export async function ensureDepartmentBrief(client: any, company_id: string, dep
 
 export async function ensureTimeOffBriefs(user: User) {
     const today = companyDate(user.timezone);
+    const hasCover = await sql(`
+        SELECT 1
+        FROM time_off_report tr
+        JOIN time_off_period tp ON tp.id = tr.period_id
+        WHERE tp.company_id = $1 AND tr.replacement_user_id = $2 AND tr.coverage_date = $3::date
+        LIMIT 1
+    `, [user.company_id, user.id, today]);
+    if (!hasCover.length) return;
     const departments = await sql(`
         WITH occurrences AS (${timeOffOccurrences})
         SELECT DISTINCT o.department_id AS id, o.date

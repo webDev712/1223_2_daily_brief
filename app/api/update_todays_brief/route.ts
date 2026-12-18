@@ -4,7 +4,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { beforeCheckTime, companyDate } from "@/lib/date";
 import { getBriefs, managesBriefs, syncTimeOffAssignments } from "@/lib/briefs";
 import { getActionLogCategories } from "@/lib/config";
-import { formatInvenassetMaintenanceText, formatInvenassetSupplySummary, invenassetCompanyConnection, invenassetWebhookUrl, requestInvenasset, submitInvenassetSupplyRequest } from "@/lib/invenasset";
+import { clearInvenassetReconcileThrottle, formatInvenassetMaintenanceText, formatInvenassetSupplySummary, invenassetCompanyConnection, invenassetWebhookUrl, requestInvenasset, submitInvenassetSupplyRequest } from "@/lib/invenasset";
 import { InvenassetMaintenanceStep } from "@/lib/types";
 
 export async function POST(request: Request) {
@@ -17,6 +17,119 @@ export async function POST(request: Request) {
     try {
         let preparedInvenassetUndo: { deleted?: boolean; nextPayload: Record<string, any> } | null = null;
         let preparedInvenassetComplete: { deleted?: boolean; finalText: string; nextPayload: Record<string, any> } | null = null;
+        let preparedInvenassetFinding: {
+            invenasset: Record<string, unknown>;
+            description: string;
+            actionText: string;
+            category: string | undefined;
+            assignedToUserId: string | null;
+        } | null = null;
+        if (action === "finding") {
+            const f = body.finding ?? {};
+            const isInvenassetSupply = f.invenasset?.target === "supply" || Array.isArray(f.invenasset?.items);
+            const rawDescription = typeof f.description === "string" ? f.description.trim() : "";
+            if (!rawDescription && !isInvenassetSupply) {
+                throw Object.assign(new Error("finding_description_required"), { status: 400 });
+            }
+            if (!f.id || !["info", "moderate", "high"].includes(f.type)) {
+                throw Object.assign(new Error("invalid_value"), { status: 400 });
+            }
+            const sendToTracker = f.send_to_action_tracker === true || isInvenassetSupply;
+            if (sendToTracker) {
+                const validCategories = getActionLogCategories().map(c => c.name);
+                if (!isInvenassetSupply && !validCategories.includes(f.category)) {
+                    throw Object.assign(new Error("invalid_value"), { status: 400 });
+                }
+                const category = isInvenassetSupply ? (validCategories.includes("Invenasset") ? "Invenasset" : f.category) : f.category;
+                if (isInvenassetSupply || category === "Invenasset" || f.invenasset?.equipment != null) {
+                    const preBriefRes = await client.query(
+                        "SELECT id, department_id, is_department_journal, freezed, date::text AS date, findings FROM saved_brief WHERE id = $1 AND company_id = $2",
+                        [id, user.company_id]
+                    );
+                    const preB = preBriefRes.rows[0];
+                    if (!preB) throw Object.assign(new Error("Not found"), { status: 404 });
+                    if (!preB.is_department_journal || preB.freezed || preB.date !== companyDate(user.timezone)) {
+                        throw Object.assign(new Error("brief_read_only"), { status: 409 });
+                    }
+                    const preManager = managesBriefs(user);
+                    const preDuties = await client.query("SELECT user_id FROM brief_duty WHERE saved_brief_id = $1 AND user_id = $2 AND ended_at IS NULL", [id, user.id]);
+                    if (!preDuties.rows.length && !preManager) {
+                        throw Object.assign(new Error("Forbidden"), { status: 403 });
+                    }
+                    const preDepartmentEditor = preManager || (user.department_id === preB.department_id && user.permissions.update_brief);
+                    const preBriefEditor = preDepartmentEditor || (preDuties.rows.length > 0 && user.permissions.update_brief);
+                    if (!preBriefEditor) throw Object.assign(new Error("Forbidden"), { status: 403 });
+
+                    if ((preB.findings ?? []).some((finding: { id?: string }) => finding.id === String(f.id))) {
+                        const briefs = await getBriefs(user, { id });
+                        return NextResponse.json({ success: true, brief: briefs[0] });
+                    }
+
+                    let assignedToUserId: string | null = null;
+                    if (f.assigned_to_user_id && !isInvenassetSupply) {
+                        const assignee = await client.query(
+                            "SELECT id FROM website_user WHERE id = $1 AND company_id = $2 AND archived IS NOT TRUE",
+                            [f.assigned_to_user_id, user.company_id]
+                        );
+                        if (!assignee.rows.length) {
+                            throw Object.assign(new Error("invalid_value"), { status: 400 });
+                        }
+                        assignedToUserId = assignee.rows[0].id;
+                    }
+
+                    const connection = await invenassetCompanyConnection(user.company_id);
+                    if (isInvenassetSupply) {
+                        const supplyData = await submitInvenassetSupplyRequest({
+                            companyId: user.company_id,
+                            token: connection.token,
+                            invenassetCompanyId: connection.companyId,
+                            requestUrl: request.url,
+                            sourceId: String(f.id),
+                            warehouseId: Number(f.invenasset?.warehouse_id),
+                            warehouseName: typeof f.invenasset?.warehouse_name === "string" ? f.invenasset.warehouse_name : "",
+                            priority: { info: 1, moderate: 2, high: 3 }[f.type as "info" | "moderate" | "high"],
+                            note: rawDescription,
+                            requesterName: user.name ?? "",
+                            requesterEmail: user.email ?? "",
+                            items: Array.isArray(f.invenasset?.items) ? f.invenasset.items : [],
+                        });
+                        preparedInvenassetFinding = {
+                            invenasset: supplyData,
+                            description: rawDescription || formatInvenassetSupplySummary(supplyData.warehouse_name, supplyData.requests),
+                            actionText: formatInvenassetSupplySummary(supplyData.warehouse_name, supplyData.requests, rawDescription),
+                            category,
+                            assignedToUserId,
+                        };
+                    } else {
+                        const { response, data } = await requestInvenasset({
+                            action: "issue.create",
+                            source_id: String(f.id),
+                            description: rawDescription,
+                            equipment: f.invenasset?.equipment,
+                            type: f.invenasset?.type,
+                            priority: { info: 1, moderate: 2, high: 3 }[f.type as "info" | "moderate" | "high"],
+                            assignees: f.invenasset?.assignee ? [Number(f.invenasset.assignee)] : [],
+                            webhook_url: invenassetWebhookUrl(request.url, user.company_id),
+                        }, connection.token);
+                        if (!response.ok || !data.success || !Number.isInteger(data.request_id) || data.company_id !== connection.companyId) {
+                            throw Object.assign(new Error("invenasset_unavailable"), { status: 503 });
+                        }
+                        preparedInvenassetFinding = {
+                            invenasset: {
+                                company_id: data.company_id,
+                                request_id: data.request_id,
+                                equipment_name: typeof f.invenasset?.equipment_name === "string" ? f.invenasset.equipment_name : "",
+                                status: "Open",
+                            },
+                            description: rawDescription,
+                            actionText: rawDescription,
+                            category,
+                            assignedToUserId,
+                        };
+                    }
+                }
+            }
+        }
         if (action === "complete" || action === "undo") {
             const preBriefRes = await client.query("SELECT id, department_id, is_department_journal, freezed, date::text AS date FROM saved_brief WHERE id = $1 AND company_id = $2", [id, user.company_id]);
             const preB = preBriefRes.rows[0];
@@ -434,37 +547,14 @@ export async function POST(request: Request) {
                         assignedToUserId = assignee.rows[0].id;
                     }
                     actionTrackerId = crypto.randomUUID();
-                    if (isInvenassetSupply) {
-                        const connection = await invenassetCompanyConnection(user.company_id);
-                        const supplyData = await submitInvenassetSupplyRequest({
-                            companyId: user.company_id,
-                            token: connection.token,
-                            invenassetCompanyId: connection.companyId,
-                            requestUrl: request.url,
-                            sourceId: String(f.id),
-                            warehouseId: Number(f.invenasset?.warehouse_id),
-                            warehouseName: typeof f.invenasset?.warehouse_name === "string" ? f.invenasset.warehouse_name : "",
-                            priority: {info: 1, moderate: 2, high: 3}[f.type as "info" | "moderate" | "high"],
-                            note: rawDescription,
-                            requesterName: user.name ?? "",
-                            requesterEmail: user.email ?? "",
-                            items: Array.isArray(f.invenasset?.items) ? f.invenasset.items : [],
-                        });
-                        invenasset = supplyData;
-                        description = rawDescription || formatInvenassetSupplySummary(supplyData.warehouse_name, supplyData.requests);
-                        actionText = formatInvenassetSupplySummary(supplyData.warehouse_name, supplyData.requests, rawDescription);
-                    } else if (category === "Invenasset" || f.invenasset?.equipment != null) {
-                        const connection = await invenassetCompanyConnection(user.company_id);
-                        const {response, data} = await requestInvenasset({
-                            action: "issue.create", source_id: String(f.id), description,
-                            equipment: f.invenasset?.equipment, type: f.invenasset?.type,
-                            priority: {info: 1, moderate: 2, high: 3}[f.type as "info" | "moderate" | "high"],
-                            assignees: f.invenasset?.assignee ? [Number(f.invenasset.assignee)] : [],
-                            webhook_url: invenassetWebhookUrl(request.url, user.company_id),
-                        }, connection.token);
-                        if (!response.ok || !data.success || !Number.isInteger(data.request_id) || data.company_id !== connection.companyId) throw Object.assign(new Error("invenasset_unavailable"), {status: 503});
-                        invenasset = {company_id: data.company_id, request_id: data.request_id,
-                            equipment_name: typeof f.invenasset?.equipment_name === "string" ? f.invenasset.equipment_name : "", status: "Open"};
+                    if (isInvenassetSupply || category === "Invenasset" || f.invenasset?.equipment != null) {
+                        if (!preparedInvenassetFinding) throw Object.assign(new Error("invenasset_unavailable"), { status: 503 });
+                        invenasset = preparedInvenassetFinding.invenasset;
+                        description = preparedInvenassetFinding.description;
+                        actionText = preparedInvenassetFinding.actionText;
+                        category = preparedInvenassetFinding.category;
+                        assignedToUserId = preparedInvenassetFinding.assignedToUserId;
+                        clearInvenassetReconcileThrottle(user.company_id);
                     }
                 }
                 const finding = {

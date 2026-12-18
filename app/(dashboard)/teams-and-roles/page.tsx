@@ -131,7 +131,7 @@ export default function TeamsAndRoles() {
         const dateStringTo = format(new Date(), "yyyy-MM-dd");
 
         const [briefsRes, usersRes, departmentsRes, rolesRes] = await Promise.all([
-          fetch(`/api/brief_history?date_from=${dateStringFrom}&date_to=${dateStringTo}`),
+          fetch(`/api/brief_history?date_from=${dateStringFrom}&date_to=${dateStringTo}&sync=false`),
           fetch("/api/users"),
           fetch("/api/departments"),
           fetch("/api/roles"),

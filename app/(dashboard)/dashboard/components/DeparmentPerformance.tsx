@@ -46,7 +46,7 @@ const DepartmentPerformance = ({refreshKey = 0}: {refreshKey?: number}) => {
         const load = async () => {
             const today = new Date();
             const twoWeeksAgo = subDays(today, 13);
-            const res = await fetch(`/api/brief_history?date_from=${format(twoWeeksAgo, "yyyy-MM-dd")}&date_to=${format(today, "yyyy-MM-dd")}&sync=false`);
+            const res = await fetch(`/api/brief_history?date_from=${format(twoWeeksAgo, "yyyy-MM-dd")}&date_to=${format(today, "yyyy-MM-dd")}&sync=false&summary=performance`);
             if (!res.ok) {
                 console.error('Error while fetching briefs for last two weeks');
                 return;
@@ -54,15 +54,13 @@ const DepartmentPerformance = ({refreshKey = 0}: {refreshKey?: number}) => {
             const briefsData = await res.json();
             if (!active) return;
             setBriefs(briefsData);
-            console.log('briefsData')
-            console.log(briefsData)
             const briefsByDepLocal: typeof briefsByDep = {};
-            await briefsData.map((b: SavedBrief) => {
+            briefsData.forEach((b: SavedBrief) => {
                 if (differenceInCalendarDays(today, parse(b.date, 'yyyy-MM-dd', new Date())) <= 6) {
                     if (!briefsByDepLocal[b.department_name]){
                         briefsByDepLocal[b.department_name] = {doneReportsPercent: 0, briefs: []}
                     }
-                    if (b.duties.length > 0) briefsByDepLocal[b.department_name].briefs.push({...b, doneReportsPercent: Math.round((b.reports.length > 0 ? b.reports.filter((rep: Report) => rep.checked).length / b.reports.length : 0) * 100)});
+                    if ((b.duty_count ?? b.duties?.length ?? 0) > 0) briefsByDepLocal[b.department_name].briefs.push({...b, doneReportsPercent: Math.round((b.reports.length > 0 ? b.reports.filter((rep: Report) => rep.checked).length / b.reports.length : 0) * 100)});
                 }
             })
             
@@ -78,7 +76,7 @@ const DepartmentPerformance = ({refreshKey = 0}: {refreshKey?: number}) => {
             Object.keys(briefsByDepLocal).forEach((dep: string) => {
                 const prev = briefsData.filter((b: SavedBrief) => {
                     const diff = differenceInCalendarDays(today, parse(b.date, 'yyyy-MM-dd', new Date()));
-                    return b.department_name === dep && diff >= 7 && diff <= 13 && b.duties.length > 0;
+                    return b.department_name === dep && diff >= 7 && diff <= 13 && (b.duty_count ?? b.duties?.length ?? 0) > 0;
                 });
                 briefsByDepLocal[dep].prevDoneReportsPercent = prev.length
                     ? Math.round((prev.reduce((acc: number, b: SavedBrief) => acc + pct(b), 0) / prev.length) * 100)
@@ -90,7 +88,7 @@ const DepartmentPerformance = ({refreshKey = 0}: {refreshKey?: number}) => {
                 const counts: Record<string, number> = {};
 
                 briefsByDepLocal[dep].briefs.forEach((b) => {
-                    if (b.date === todayKey) return; // сегодняшний бриф ещё не закончен
+                    if (b.date === todayKey) return;
                     b.reports.forEach((r: Report) => {
                         if (!r.checked && !r.cancelled_at && !r.archived) {
                             counts[r.name] = (counts[r.name] ?? 0) + 1;
@@ -104,9 +102,6 @@ const DepartmentPerformance = ({refreshKey = 0}: {refreshKey?: number}) => {
             });
             if (!active) return;
             setBriefsByDep(briefsByDepLocal);
-
-            console.log('briefsByDepLocal')
-            console.log(briefsByDepLocal)
         }
         setLoading(true);
         load().catch(error => console.error(error)).finally(() => { if (active) setLoading(false); });

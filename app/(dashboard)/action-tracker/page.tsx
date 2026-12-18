@@ -1,9 +1,10 @@
 'use client';
 
 import { act, useEffect, useRef, useState } from 'react';
+import { Company, Action, DailyLogRow, Department, FiltersData, IdName, User } from '@/lib/types';
+import { fetchCachedJson, getCachedJson } from '@/lib/clientCache';
 import './page.css'
 import DatePicker, { registerLocale } from 'react-datepicker';
-import { Action, DailyLogRow, Department, FiltersData, IdName, User } from '@/lib/types';
 import { differenceInCalendarDays, format, parse } from 'date-fns';
 import { es, enUS } from 'date-fns/locale';
 import { useLocale, useTranslations } from "next-intl";
@@ -78,6 +79,8 @@ export default function ActionTracker () {
 
     const [reload, setReload] = useState(0);
     const [loading, setLoading] = useState(true);
+    const referencesLoadedRef = useRef(false);
+    const lastReloadRef = useRef(0);
     const user = useUser();
     
     const defaultFilters = {
@@ -340,70 +343,131 @@ export default function ActionTracker () {
     const [showDateRange, setShowDateRange] = useState(false);
 
     useEffect(() => {
+        let active = true;
+        const query = `fromDate=${format(filters.fromDate, 'yyyy-MM-dd')}&toDate=${format(filters.toDate, 'yyyy-MM-dd')}&status=${filters.status}&employee=${filters.employee}&department=${filters.department}&severity=${filters.severity}&category=${filters.category}&page=${page}&pageSize=${pageSize}`;
+        const reloadChanged = reload !== lastReloadRef.current;
+        const needReferences = !referencesLoadedRef.current;
+        lastReloadRef.current = reload;
         const load = async () => {
-            setLoading(true);
-            const action_log_res = await fetch(`/api/daily_log?fromDate=${format(filters.fromDate, 'yyyy-MM-dd')}&toDate=${format(filters.toDate, 'yyyy-MM-dd')}&status=${filters.status}&employee=${filters.employee}&department=${filters.department}&severity=${filters.severity}&category=${filters.category}&page=${page}&pageSize=${pageSize}`);
-            if (!action_log_res.ok) {
-                console.error("Failed to load action_log data");
+            if (needReferences) setLoading(true);
+            const rowsOnlyParam = !needReferences && !reloadChanged ? '&rows_only=true' : '';
+            const results = await Promise.all([
+                fetch(`/api/daily_log?${query}&sync=false${rowsOnlyParam}`).then(async res => {
+                    if (!res.ok) throw new Error("Failed to load action_log data");
+                    return res.json();
+                }),
+                needReferences
+                    ? fetch(`/api/departments`).then(async res => {
+                        if (!res.ok) throw new Error("Failed to load departments");
+                        return res.json();
+                    })
+                    : Promise.resolve(null),
+                needReferences
+                    ? fetchCachedJson<User[]>(`/api/users`, {
+                        onUpdate: (fresh) => {
+                            if (active) setUsers(fresh);
+                        },
+                    })
+                    : Promise.resolve(null),
+                needReferences
+                    ? fetchCachedJson<Company[]>('/api/company', {
+                        onUpdate: (fresh) => {
+                            if (active) setInvenassetConnected(fresh[0]?.invenasset_connected === true);
+                        },
+                    }).catch(() => [])
+                    : Promise.resolve(null),
+            ]).catch((err) => {
+                console.error(err);
+                return null;
+            });
+
+            if (!active) return;
+            if (!results) {
                 setLoading(false);
                 return;
             }
-            const action_log_data = await action_log_res.json();
-            setFiltersData(action_log_data.filterArrays)
-            setAuditLogData(action_log_data.rows)
-            setResultsCount(action_log_data.count)
-            
-            const departments_res = await fetch(`/api/departments`);
-            if (!departments_res.ok) {
-                console.error("Failed to load departments");
-                setLoading(false);
-                return;
-            }
-            let departments_data = await departments_res.json();
-            departments_data = departments_data.sort((a: Department, b: Department) => a.name.localeCompare(b.name))
-            setDepartments(departments_data);
-            if (departments_data.length > 0) {
-                setAuditLogRowToAdd({...auditLogRowToAdd, department_id: departments_data[0].id})
-            }
+            const [actionLogResult, departmentsResult, usersResult, companyResult] = results;
 
+            if (actionLogResult.filterArrays && (!rowsOnlyParam || needReferences || reloadChanged)) {
+                setFiltersData(actionLogResult.filterArrays);
+            }
+            setAuditLogData(actionLogResult.rows);
+            setResultsCount(actionLogResult.count);
 
-            const users_res = await fetch(`/api/users`);
-            
-            if (!users_res.ok) {
-                console.error("Failed to load users");
-                setLoading(false)
-                return;
-            }  
-            let users_data = await users_res.json();
-            if (users_data.length > 0) {
-                setAuditLogRowToAdd({...auditLogRowToAdd, user_id: users_data[0].id})
+            if (departmentsResult && usersResult) {
+                const sortedDepartments = [...departmentsResult].sort((a: Department, b: Department) => a.name.localeCompare(b.name));
+                setDepartments(sortedDepartments);
+                setUsers(usersResult);
+                setAuditLogRowToAdd(prev => ({
+                    ...prev,
+                    ...(sortedDepartments.length > 0 ? { department_id: sortedDepartments[0].id } : {}),
+                    ...(usersResult.length > 0 ? { user_id: usersResult[0].id } : {}),
+                }));
             }
 
-            setUsers(users_data);
-
-            const company_res = await fetch('/api/company');
-            if (company_res.ok) {
-                const company_data = await company_res.json();
-                setInvenassetConnected(company_data[0]?.invenasset_connected === true);
+            const connected = companyResult
+                ? companyResult[0]?.invenasset_connected === true
+                : invenassetConnected;
+            if (companyResult) {
+                setInvenassetConnected(connected);
             }
-
+            referencesLoadedRef.current = true;
             setLoading(false);
-        }
+
+            if (connected) {
+                fetch(`/api/daily_log?${query}&rows_only=true`)
+                    .then(async res => (res.ok ? res.json() : null))
+                    .then(fresh => {
+                        if (!active || !fresh?.rows) return;
+                        setAuditLogData(fresh.rows);
+                        setResultsCount(fresh.count);
+                    })
+                    .catch(() => {});
+            }
+        };
         load();
+        return () => {
+            active = false;
+        };
     }, [reload, page])
 
     useEffect(() => {
+        if (!invenassetConnected) return;
+        const timer = setTimeout(() => {
+            void fetchCachedJson('/api/integrations/invenasset/options', { freshMs: 30000, ttlMs: 300000 }).catch(() => {});
+            void fetchCachedJson('/api/integrations/invenasset/options?target=supply', { freshMs: 30000, ttlMs: 300000 }).catch(() => {});
+        }, 800);
+        return () => clearTimeout(timer);
+    }, [invenassetConnected]);
+
+    useEffect(() => {
         if (!showAdd || !!auditLogRowToAdd.id || !isInvenassetEquipment) return;
-        const controller = new AbortController();
-        setInvenassetLoading(true);
-        setInvenassetError('');
-        fetch('/api/integrations/invenasset/options', {signal: AbortSignal.any([controller.signal, AbortSignal.timeout(20000)]), cache: 'no-store'})
-            .then(async response => {
-                const data = await response.json();
-                if (!response.ok) throw new Error(data.error);
-                setInvenassetOptions(data);
+        let active = true;
+        let settled = false;
+        const url = '/api/integrations/invenasset/options';
+        const cached = getCachedJson<typeof invenassetOptions>(url);
+        if (!cached) {
+            Promise.resolve().then(() => {
+                if (active && !settled) setInvenassetLoading(true);
+            });
+        }
+        fetchCachedJson<NonNullable<typeof invenassetOptions>>(url, {
+            freshMs: 30000,
+            ttlMs: 300000,
+            staleWhileRevalidate: true,
+            onUpdate: (data) => {
+                if (active) setInvenassetOptions(data);
+            },
+        })
+            .then(data => {
+                settled = true;
+                if (active) {
+                    setInvenassetError('');
+                    setInvenassetOptions(data);
+                }
             }).catch(error => {
-                if (!controller.signal.aborted) {
+                settled = true;
+                if (active && !cached) {
                     setInvenassetOptions(null);
                     if (error.message === 'invenasset_not_connected') {
                         setInvenassetConnected(false);
@@ -412,24 +476,43 @@ export default function ActionTracker () {
                         setInvenassetError('invenasset_unavailable');
                     }
                 }
-            }).finally(() => {if (!controller.signal.aborted) setInvenassetLoading(false)});
-        return () => controller.abort();
+            }).finally(() => {if (active) setInvenassetLoading(false)});
+        return () => { active = false; };
     }, [showAdd, auditLogRowToAdd.id, isInvenassetEquipment]);
     useEffect(() => {
         if (!showAdd || !!auditLogRowToAdd.id || !isInvenassetSupply) return;
-        const controller = new AbortController();
-        setInvenassetSupplyLoading(true);
-        setInvenassetSupplyError('');
-        fetch('/api/integrations/invenasset/options?target=supply', {signal: AbortSignal.any([controller.signal, AbortSignal.timeout(20000)]), cache: 'no-store'})
-            .then(async response => {
-                const data = await response.json();
-                if (!response.ok) throw new Error(data.error);
-                setInvenassetSupplyOptions(data);
-                if (Array.isArray(data.warehouses) && data.warehouses.length > 0) {
-                    setInvenassetSupplyWarehouse(prev => prev && data.warehouses.some((w: InvenassetSupplyWarehouseOption) => String(w.id) === prev) ? prev : String(data.warehouses[0].id));
+        let active = true;
+        let settled = false;
+        const url = '/api/integrations/invenasset/options?target=supply';
+        const applySupplyData = (data: NonNullable<typeof invenassetSupplyOptions>) => {
+            setInvenassetSupplyOptions(data);
+            if (Array.isArray(data.warehouses) && data.warehouses.length > 0) {
+                setInvenassetSupplyWarehouse(prev => prev && data.warehouses.some((w: InvenassetSupplyWarehouseOption) => String(w.id) === prev) ? prev : String(data.warehouses[0].id));
+            }
+        };
+        const cached = getCachedJson<typeof invenassetSupplyOptions>(url);
+        if (!cached) {
+            Promise.resolve().then(() => {
+                if (active && !settled) setInvenassetSupplyLoading(true);
+            });
+        }
+        fetchCachedJson<NonNullable<typeof invenassetSupplyOptions>>(url, {
+            freshMs: 30000,
+            ttlMs: 300000,
+            staleWhileRevalidate: true,
+            onUpdate: (data) => {
+                if (active) applySupplyData(data);
+            },
+        })
+            .then(data => {
+                settled = true;
+                if (active) {
+                    setInvenassetSupplyError('');
+                    applySupplyData(data);
                 }
             }).catch(error => {
-                if (!controller.signal.aborted) {
+                settled = true;
+                if (active && !cached) {
                     setInvenassetSupplyOptions(null);
                     if (error.message === 'invenasset_not_connected') {
                         setInvenassetConnected(false);
@@ -438,8 +521,8 @@ export default function ActionTracker () {
                         setInvenassetSupplyError('invenasset_unavailable');
                     }
                 }
-            }).finally(() => {if (!controller.signal.aborted) setInvenassetSupplyLoading(false)});
-        return () => controller.abort();
+            }).finally(() => {if (active) setInvenassetSupplyLoading(false)});
+        return () => { active = false; };
     }, [showAdd, auditLogRowToAdd.id, isInvenassetSupply]);
     return (
         <div>

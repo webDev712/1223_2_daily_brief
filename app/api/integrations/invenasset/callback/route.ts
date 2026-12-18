@@ -1,7 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import sql, { pool } from "@/lib/db";
-import { invenassetRequestConfig, invenassetCookie, invenassetOwner, requestInvenasset } from "@/lib/invenasset";
+import { clearInvenassetOptionsCache, invenassetRequestConfig, invenassetCookie, invenassetOwner, requestInvenasset } from "@/lib/invenasset";
 
 export async function GET(request: NextRequest) {
     const user = await invenassetOwner();
@@ -57,6 +57,7 @@ export async function GET(request: NextRequest) {
                 client.release();
             }
             issuedToken = null;
+            clearInvenassetOptionsCache(user.company_id);
             status = "connected";
         }
     } catch {

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { User, CompanyToDisplay, Department, Shift } from "@/lib/types";
 import Loader from "@/app/src/components/Loader";
+import { useUser } from "@/app/src/components/UserProvider";
 import { getRoles } from "@/lib/config";
 import generatePhoneNumber from "@/lib/phone";
 import { toast } from "sonner";
@@ -222,7 +223,8 @@ export default function Settings() {
   const t = useTranslations("settings");
   const strong = (chunks: React.ReactNode) => <strong>{chunks}</strong>;
 
-  const [user, setUser] = useState<User | null>();
+  const initialUser = useUser();
+  const [user, setUser] = useState<User | null>(initialUser);
   const [loading, setLoading] = useState(true);
   const [reload, setReload] = useState(0);
   const [showSubmitArchive, setShowSubmitArchive] = useState(false);
@@ -381,60 +383,58 @@ export default function Settings() {
   };
 
   useEffect(() => {
+    let active = true;
     async function load() {
       setLoading(true);
-      const me_res = await fetch("/api/me");
-      const me_user = await me_res.json();
-      setUser(me_user);
-
-      const company_res = await fetch("/api/company");
-      const company_data = await company_res.json();
-
-      const users_res = await fetch("/api/users");
-      let users_data = await users_res.json();
-      users_data = users_data.sort((a: User, b: User) =>
-        b.user_role.localeCompare(a.user_role)
-      );
-
-      await fetch("/api/billing");
-
-      const departments_res = await fetch("/api/departments");
-      if (!departments_res.ok) {
-        setLoading(false);
-        return;
+      try {
+        const [company_res, users_res, , departments_res, shifts_res] = await Promise.all([
+          fetch("/api/company"),
+          fetch("/api/users"),
+          fetch("/api/billing"),
+          fetch("/api/departments"),
+          fetch("/api/shifts"),
+        ]);
+        if (!active) return;
+        if (!departments_res.ok || !shifts_res.ok) {
+          setLoading(false);
+          return;
+        }
+        const [company_data, users_raw, departments_raw, shifts_raw] = await Promise.all([
+          company_res.json(),
+          users_res.json(),
+          departments_res.json(),
+          shifts_res.json(),
+        ]);
+        if (!active) return;
+        const users_data = [...users_raw].sort((a: User, b: User) =>
+          b.user_role.localeCompare(a.user_role)
+        );
+        const departments_data = departments_raw
+          .filter((dep: Department) => dep.is_main === true)
+          .sort((a: Department, b: Department) => a.name.localeCompare(b.name));
+        setDepartments(departments_data);
+        setSelectedDepartmentId((prev) =>
+          prev && departments_data.some((d: Department) => String(d.id) === prev)
+            ? prev
+            : departments_data[0]
+              ? String(departments_data[0].id)
+              : ""
+        );
+        const shifts_data = shifts_raw
+          .filter((shift: Shift) => shift.archived != true)
+          .sort((a: Shift, b: Shift) => a.name.localeCompare(b.name));
+        setShifts(sortShifts(shifts_data));
+        setUsers(users_data);
+        setCompany(company_data[0]);
+        setCompanyName(company_data[0].name);
+        setSelectedNewAdmin(company_data[0].main_admin_id);
+        setAllowSave(false);
+      } finally {
+        if (active) setLoading(false);
       }
-      let departments_data = await departments_res.json();
-      departments_data = departments_data
-        .filter((dep: Department) => dep.is_main === true)
-        .sort((a: Department, b: Department) => a.name.localeCompare(b.name));
-      setDepartments(departments_data);
-      setSelectedDepartmentId((prev) =>
-        prev && departments_data.some((d: Department) => String(d.id) === prev)
-          ? prev
-          : departments_data[0]
-            ? String(departments_data[0].id)
-            : ""
-      );
-
-      const shifts_res = await fetch("/api/shifts");
-      if (!shifts_res.ok) {
-        setLoading(false);
-        return;
-      }
-      let shifts_data = await shifts_res.json();
-      shifts_data = shifts_data
-        .filter((shift: Shift) => shift.archived != true)
-        .sort((a: Shift, b: Shift) => a.name.localeCompare(b.name));
-      setShifts(sortShifts(shifts_data));
-
-      setUsers(users_data);
-      setCompany(company_data[0]);
-      setCompanyName(company_data[0].name);
-      setSelectedNewAdmin(company_data[0].main_admin_id);
-      setAllowSave(false);
-      setLoading(false);
     }
     load();
+    return () => { active = false; };
   }, [reload]);
 
   const saveUser = () => {
