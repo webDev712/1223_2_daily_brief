@@ -1,0 +1,1 @@
+.brief-history .table .brief:has(input[type="checkbox"]:checked) > b,

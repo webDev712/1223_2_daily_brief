@@ -5,7 +5,7 @@
     overflow: hidden !important;
 }
 
-.brief-history .table > label{
+.brief-history .table .brief{
     display: flex;
     flex-direction: row;
     padding: 10px 20px;
@@ -13,66 +13,78 @@
     cursor: pointer;
 }
 
-.brief-history .table > label:has(input[type="checkbox"]:checked){
+.brief-history .table .brief *{
+    font-size: 12px !important;
+}
+
+.brief-history .table .brief:has(input[type="checkbox"]:checked){
     flex-wrap: wrap;
 }
 
-.brief-history .table > label > b{
+.brief-history .table .brief > b{
     height: 0px;
     width: 0;
     overflow: hidden;
     font-weight: 400;
     padding: 10px 0;
     transition: none;
+    background-color: transparent;
 }
 
-.brief-history .table > label > b *{
+.brief-history .table .brief > b *{
     background-color: transparent;
 }
 
 
-.brief-history .table > label > b > div:nth-child(1),
-.brief-history .table > label > b > div:nth-child(3){
-    color: #0a0c10;
+.brief-history .table .brief > b > div:nth-child(1),
+.brief-history .table .brief > b > div:nth-child(3),
+.brief-history .table .brief > b > div:nth-child(5){
+    color: #98A2B3;
     font-weight: 600;
-    margin: 2px 0 5px 0;
+    margin: 2px 0 2px 0;
+    font-size: 9px !important;
 }
 
-.brief-history .table > label > b > div:nth-child(2) > div ,
-.brief-history .table > label > b > div:nth-child(4) > div {
+.brief-history .table .brief > b > div:nth-child(1){
+    color: #F04438;
+}
+
+.brief-history .table .brief > b > div:nth-child(2) > div ,
+.brief-history .table .brief > b > div:nth-child(4) > div,
+.brief-history .table .brief > b > div:nth-child(6) > div {
     display: flex;
-    gap: 2px 10px;
+    gap: 0px 5px;
     /* margin-bottom: 10px; */
 }
 
-.brief-history .table > label > b > div:nth-child(2) > div > div:nth-child(1){
-    width: 25px;
-    height: 25px;
+.brief-history .table .brief > b > div:nth-child(4) > div > div:nth-child(1){
+    width: 14px;
+    height: 14px;
     background-position: center;
-    background-size: 20px;
-    margin: auto 0;
+    background-size: 100%;
+    margin: auto 3px auto 0;
 }
 
 
-.brief-history .table > label > b .high{
+.brief-history .table .brief > b .high{
     background-image: url('../../../public/high.svg');
 }
 
-.brief-history .table > label > b .moderate{
+.brief-history .table .brief > b .moderate{
     background-image: url('../../../public/medium.svg');
 }
 
-.brief-history .table > label > b .info{
+.brief-history .table .brief > b .info{
     background-image: url('../../../public/info.svg');
 }
 
-.brief-history .table > label > b > div:nth-child(2) > div > div:nth-child(2){
+.brief-history .table .brief > b > div:nth-child(4) > div > div:nth-child(2){
     color: #0a0c10;
     font-size: 14px;
     margin: auto 0;
 }
 
-.brief-history .table > label > b > div:nth-child(2) > div > div:nth-child(3){
+.brief-history .table .brief > b > div:nth-child(4) > div > div:nth-child(3){
     text-wrap-mode: nowrap;
     width: max-content;
     color: #9ca3af;
@@ -81,33 +93,34 @@
 }
 
 
-.brief-history .table > label > b > div:nth-child(4) > div {
-    padding-left: 20px;
+.brief-history .table .brief > b > div:nth-child(6) > div {
+    padding-left: 30px;
     background-image: url('../../../public/round_select_0.png');
     background-size: 13px;
-    background-position: left 7px center;
+    background-position: left 7px top 4px;
 }
 
-.brief-history .table > label > b > div:nth-child(4) > div.checked{
-    background-image: url('../../../public/round_select_1.png');
+.brief-history .table .brief > b > div:nth-child(6) > div.checked{
+    background-image: url('../../../public/task_done.svg');
 }
 
-.brief-history .table > label > b > div:nth-child(4) > div > div:first-child.do-not-roll-next-brief,
-.brief-history .table > label > b > div:nth-child(4) > div > div:first-child.roll-next-brief{
+.brief-history .table .brief > b > div:nth-child(6) > div > div:first-child.do-not-roll-next-brief,
+.brief-history .table .brief > b > div:nth-child(6) > div > div:first-child.roll-next-brief{
     background-image: url('../../../public/task_do_roll_to_the_next_day.png');
-    width: 40px;
-    height: 40px;
-    min-width: 40px;
-    max-width: 40px;
-    background-size: 30px;
-    background-position: center;
+    width: 18px;
+    height: 18px;
+    min-width: 18px;
+    max-width: 18px;
+    background-size: 100%;
+    background-position: left center !important;
     display: block;
     position: relative;
+    margin-left: -3px;
 }
 
 
-.brief-history .table > label > b > div:nth-child(4) > div > div.do-not-roll-next-brief::before,
-.brief-history .table > label > b > div:nth-child(4) > div > div.roll-next-brief::before{
+.brief-history .table .brief > b > div:nth-child(6) > div > div.do-not-roll-next-brief::before,
+.brief-history .table .brief > b > div:nth-child(6) > div > div.roll-next-brief::before{
     content: "This task rolls to the next brief.";
     display: none;
     width: 270px;
@@ -123,26 +136,26 @@
     border-radius: 5px;
 }
 
-.brief-history .table > label > b > div:nth-child(4) > div > div.do-not-roll-next-brief:not(.d):hover:before,
-.brief-history .table > label > b > div:nth-child(4) > div > div.roll-next-brief:not(.d):hover:before{
+.brief-history .table .brief > b > div:nth-child(6) > div > div.do-not-roll-next-brief:not(.d):hover:before,
+.brief-history .table .brief > b > div:nth-child(6) > div > div.roll-next-brief:not(.d):hover:before{
     display: block;
 }
 
-.brief-history .table > label > b > div:nth-child(4) > div > div.do-not-roll-next-brief::before{
+.brief-history .table .brief > b > div:nth-child(6) > div > div.do-not-roll-next-brief::before{
     content: "This task DOES NOT rolls to the next brief.";
     width: 340px;
 }
 
 
-.brief-history .table > label > b > div:nth-child(4) > div > div:first-child.do-not-roll-next-brief{
+.brief-history .table .brief > b > div:nth-child(6) > div > div:first-child.do-not-roll-next-brief{
     background-image: url('../../../public/task_dont_roll_next_day.png');
 }
 
-.brief-history .table > label > b > div:nth-child(4) > div > div:nth-child(2){
+.brief-history .table .brief > b > div:nth-child(6) > div > div:nth-child(2){
     margin: auto 0;
 }
 
-.brief-history .table > label > b > div:nth-child(4) > div > div:nth-child(3){
+.brief-history .table .brief > b > div:nth-child(6) > div > div:nth-child(3){
     margin: auto 0 auto auto;
     width: 200px;
     min-width: 200px;
@@ -153,111 +166,108 @@
     line-height: 24px;
 }
 
-.brief-history .table > label > b > div:nth-child(2),
-.brief-history .table > label > b > div:nth-child(4){
+.brief-history .table .brief > b > div:nth-child(2),
+.brief-history .table .brief > b > div:nth-child(4),
+.brief-history .table .brief > b > div:nth-child(6){
     display: flex;
     flex-direction: column;
     gap: 5px;
 }
 
-.brief-history .table > label > b h1{
+.brief-history .table .brief > b h1{
     width: 100%;
     color: #6b7280;
     text-align: left;
     font-size: 14px;
     font-style: italic;
     overflow: hidden;
-    padding: 5px 0 0 10px;
+    padding: 0px 0 5px 0;
     margin: 0;
 }
 
-.brief-history .table > label:has(input[type="checkbox"]:checked) > b{
+.brief-history .table .brief:has(input[type="checkbox"]:checked) > b{
     flex-basis: 100%;
     height: max-content;
 }
 
-
-.brief-history .table > label:nth-child(n + 2):hover{
-    background-color: #eae1ff3f;
-}
-
-.brief-history .table > label + label:has( + label){
-    border-bottom: 2px solid #F2F4F7;
+.brief-history .table .brief:has( + label){
+    border-bottom: 1px solid #F2F4F7;
     cursor: pointer;
 }
 
-.brief-history .table > label:first-child{
-    background-color: #F7F8FC;
-    border: 2px solid #F2F4F7;
+.brief-history .table .brief:first-child{
+    background-color: white !important;
+    border: none;
 }
 
-.brief-history .table > label:first-child > div{
+.brief-history .table .brief:first-child > div{
     color: #98A2B3 !important;
     font-weight: 600 !important;
-    font-size: 14px !important;
+    font-size: 9px !important;
     background-image: none !important;
     justify-content: left !important;
 }
 
-.brief-history .table > label > div{
+.brief-history .table .brief > div{
     text-align: left;
     flex: 1;
     margin: auto 0;
 }
 
-.brief-history .table > label > div:nth-child(1){
+.brief-history .table .brief > div:nth-child(1){
     width: 140px;
     color: #101828;
     font-weight: 600;
     font-size: 14px;
 }
 
-.brief-history .table > label > div:nth-child(1) * {
+.brief-history .table .brief > div:nth-child(1) * {
     background-color: transparent;
 }
 
-.brief-history .table > label > div:nth-child(1) span{
+.brief-history .table .brief > div:nth-child(1) span{
     color: #98A2B3;
     font-size: 12px;
     font-weight: 400;
 }
 
-.brief-history .table > label > div:nth-child(2){
+.brief-history .table .brief > div:nth-child(2){
     width: 130px;
     color: #101828;
     font-weight: 600;
     font-size: 14px;
 }
 
-.brief-history .table > label > div:nth-child(3){
+.brief-history .table .brief > div:nth-child(3){
     width: 160px;
     min-width: 160px;
     display: flex;
     gap: 2px;
     justify-content: start;
     flex-wrap: wrap;
+    text-align: center !important;
 }
 
-.brief-history .table > label > div:nth-child(3) > div:nth-child(2){
+.brief-history .table .brief > div:nth-child(3) > div:nth-child(2){
     margin-left: 40px;
 }
 
-.brief-history .table > label > div:nth-child(3) > div:nth-child(3),
-.brief-history .table > label > div:nth-child(3) > div:first-child{
+.brief-history .table .brief > div:nth-child(3) > div:nth-child(3),
+.brief-history .table .brief > div:nth-child(3) > div:first-child{
     background-color: transparent;
     margin: 0 auto;
     text-align: left;
     width: 100%;
 }
 
-.brief-history .table > label > div:nth-child(3) div:nth-child(3) > div:nth-child(2),
-.brief-history .table > label > div:nth-child(3) div:first-child > div:nth-child(2){
+.brief-history .table .brief > div:nth-child(3) div:nth-child(3) > div:nth-child(2),
+.brief-history .table .brief > div:nth-child(3) div:first-child > div:nth-child(2){
     color: #98a2b3;
     background-color: transparent !important;
 }
 
 
-.brief-history .table > label > div:nth-child(3) > div:nth-child(2){
+.brief-history .table .brief > div:nth-child(3) > div:nth-child(2){
     color: #98a2b3;
     background-color: transparent;
     display: flex;
@@ -265,14 +275,14 @@
     gap: 5px;
 }
 
-.brief-history .table > label > div:nth-child(3) > div:first-child{
+.brief-history .table .brief > div:nth-child(3) > div:first-child{
     flex-wrap: nowrap;
     display: flex;
     gap: 10px;
 }
 
-.brief-history .table > label > div:nth-child(3) > div:nth-child(2) > div:first-child,
-.brief-history .table > label > div:nth-child(3) > div:nth-child(2) > div:nth-child(3){
+.brief-history .table .brief > div:nth-child(3) > div:nth-child(2) > div:first-child,
+.brief-history .table .brief > div:nth-child(3) > div:nth-child(2) > div:nth-child(3){
     flex-wrap: nowrap;
     display: flex;
     gap: 5px;
@@ -280,12 +290,12 @@
 }
 
 
-.brief-history .table > label > div:nth-child(3) > div:first-child:has(+ div + div){
+.brief-history .table .brief > div:nth-child(3) > div:first-child:has(+ div + div){
     margin-left: 0;
 }
 
 
-.brief-history .table > label > div:nth-child(3).duty-employees .duty-employee-item{
+.brief-history .table .brief > div:nth-child(3).duty-employees .duty-employee-item{
     flex-wrap: nowrap;
     display: flex;
     align-items: center;
@@ -297,12 +307,12 @@
     background-color: transparent;
 }
 
-.brief-history .table > label > div:nth-child(3).duty-employees .duty-employee-item > div:nth-child(2){
+.brief-history .table .brief > div:nth-child(3).duty-employees .duty-employee-item > div:nth-child(2){
     color: black;
     background-color: transparent !important;
 }
 
-.brief-history .table > label > b a.view-brief-link{
+.brief-history .table .brief > b a.view-brief-link{
     display: inline-block;
     margin-top: 10px;
     text-decoration: none;
@@ -311,13 +321,13 @@
 }
 
 
-.brief-history .table > label:first-child > div:nth-child(3){
+.brief-history .table .brief:first-child > div:nth-child(3){
     flex: 1;
     display: block;
     text-align: left;
 }
 
-.brief-history .table > label > div:nth-child(4){
+.brief-history .table .brief > div:nth-child(4){
     width: 100px;
     color: #667085;
     font-weight: 400;
@@ -325,17 +335,17 @@
     text-align: center;
 }
 
-.brief-history .table > label:first-child > div:nth-child(4){
+.brief-history .table .brief:first-child > div:nth-child(4){
     display: block;
     text-align: center;
 }
 
-.brief-history .table > label > div:nth-child(5){
+.brief-history .table .brief > div:nth-child(5){
     width: 100px;
     font-size: 14px
 }
 
-.brief-history .table > label > div:nth-child(6){
+.brief-history .table .brief > div:nth-child(6){
     display: flex;
     width: 100px;
     padding: 0 10px;
@@ -343,24 +353,28 @@
     font-weight: 500;
 }
 
-.brief-history .table > label > div:nth-child(6) > div:nth-child(1){
+.brief-history .table .brief > div:nth-child(6) > div:nth-child(1){
     width: 50px;
     background-color: transparent;
 }
 
-.brief-history .table > label:first-child > div:nth-child(6){
+.brief-history .table .brief > div:nth-child(6) > div:nth-child(2){
+    width: 100%;
+}
+
+.brief-history .table .brief:first-child > div:nth-child(6){
     display: block;
     text-align: left;
 }
 
 
-.brief-history .table > label > div:nth-child(6) .progress-bar{
-    width: 50px;
+.brief-history .table .brief > div:nth-child(6) .progress-bar{
+    width: 90%;
     margin: auto 0;
     height: 6px !important;
 }
 
-.brief-history .table > label > div:nth-child(7) > div:nth-child(2){
+.brief-history .table .brief > div:nth-child(7) > div:nth-child(2){
     width: 100px;
     background-repeat: no-repeat;
     background-position: left center;
@@ -368,22 +382,22 @@
     color: #98A2B3;
 }
 
-.brief-history .table > label:first-child > div:nth-child(7){
+.brief-history .table .brief:first-child > div:nth-child(7){
     padding-left: 0;
 }
 
-.brief-history .table > label > div:nth-child(7) > div:nth-child(2).yellow{
+.brief-history .table .brief > div:nth-child(7) > div:nth-child(2).yellow{
     color: #F79009;
     background-image: url('../../../public/medium.svg');
 }
 
 
-.brief-history .table > label > div:nth-child(7) > div:nth-child(2).red{
+.brief-history .table .brief > div:nth-child(7) > div:nth-child(2).red{
     color: #F04438;
     background-image: url('../../../public/high.svg');
 }
 
-.brief-history .table > label > div:nth-child(8) > div:nth-child(2){
+.brief-history .table .brief > div:nth-child(8) > div:nth-child(2){
     width: 100px;
     background-image: url('../../../public/task.svg');
     background-repeat: no-repeat;
@@ -392,36 +406,91 @@
     color: #667085;
 }
 
-.brief-history .table > label:first-child > div:nth-child(8){
+.brief-history .table .brief:first-child > div:nth-child(8){
     padding-left: 0;
 }
 
 
-.brief-history .table > label > div:nth-child(9){
+.brief-history .table .brief > div:nth-child(9){
     width: 100px;
     font-size: 14px;
 }
 
 
-.brief-history .table > label:first-child > div:nth-child(9){
+.brief-history .table .brief:first-child > div:nth-child(9){
     display: block;
     text-align: left;
 }
 
 
-.brief-history .table > label > input[type="checkbox"]{
+.brief-history .table .brief > input[type="checkbox"]{
     display: none;
 }
 
 
 .brief-history .filters{
     display: flex;
-    gap: 12px;
-    margin-bottom: 30px;
+    gap: 5px;
+}
+
+.brief-history .filters select,
+.brief-history .filters > :last-child{
+    font-size: 12px !important;
+    padding: 3px 10px !important;
+    border-radius: 6px !important;
+}
+
+.brief-history .filters select{
+    appearance: none;
+    background-image: url('../../../public/arrow_bottom.svg');
+    background-position: right 8px center;
+}
+
+.brief-history .filters + p{
+    color: #98A2B3;
+    font-size: 11px;
+    margin: 20px 0 15px 5px;
 }
 
 .brief-history .filters select:first-child{
     width: 250px;
+}
+
+.brief-history .four-block .selected{
+    border: 1px solid #4361EE;
+    background-color: #EEF1FD;
+}
+
+.brief-history .four-block > div{
+    padding: 10px 15px 10px 60px;
+    background-position: left 15px center;
+    background-size: 32px;
+    display: flex;
+    flex-wrap: wrap;
+    user-select: none;
+}
+
+.brief-history .four-block > div *{
+    margin: auto 0;
+}
+
+.brief-history .four-block > div span{
+    flex-basis: 100%;
+    margin-top: 0px;
+}
+
+.brief-history .four-block > div h1{
+    font-size: 14px;
+}
+
+.brief-history .four-block > div div{
+    color: #101828;
+    font-size: 12px;
+    margin-left: 5px;
+}
+
+.brief-history .four-block > div.selected div{
+    color: #4361EE;
 }
 
 .brief-history .filters select{
@@ -473,7 +542,7 @@
     flex-direction: column;
 }
 
-.brief-history .table > label div {
+.brief-history .table .brief div {
     background: transparent;
 }
 
@@ -515,28 +584,28 @@
         width: 100%;
     }
 
-    .brief-history .table > label > b > div:nth-child(2) > div ,
-    .brief-history .table > label > b > div:nth-child(4) > div {
+    .brief-history .table .brief > b > div:nth-child(2) > div ,
+    .brief-history .table .brief > b > div:nth-child(4) > div {
         flex-wrap: wrap;
     }
     
 
-    .brief-history .table > label > b > div:nth-child(2) > div > div:last-child ,
-    .brief-history .table > label > b > div:nth-child(4) > div > div:last-child {
+    .brief-history .table .brief > b > div:nth-child(2) > div > div:last-child ,
+    .brief-history .table .brief > b > div:nth-child(4) > div > div:last-child {
         flex-basis: 100%;
     }
 
-    .brief-history .table > label{
+    .brief-history .table .brief{
         flex-direction: column;
         width: 100%;
         gap: 10px;
     }
 
-    .brief-history .table > label:first-child{
+    .brief-history .table .brief:first-child{
         display: none;
     }
 
-    .brief-history .table > label > div{
+    .brief-history .table .brief > div{
         width: 100% !important;
         display: grid !important;
         padding: 0 !important;
@@ -544,20 +613,20 @@
         gap: 40px !important;
     }
 
-    .brief-history .table > label * {
+    .brief-history .table .brief * {
         font-size: 16px;
     }
 
-    .brief-history .table > label > div:first-child > :nth-child(2){
+    .brief-history .table .brief > div:first-child > :nth-child(2){
         display: flex;
         gap: 5px;
     }
 
-    .brief-history .table > label > div:first-child > :nth-child(2) > :nth-child(2) {
+    .brief-history .table .brief > div:first-child > :nth-child(2) > :nth-child(2) {
         margin: auto 0;
     }
 
-    .brief-history .table > label > div:first-child > :nth-child(2) > :nth-child(2):not(.today){
+    .brief-history .table .brief > div:first-child > :nth-child(2) > :nth-child(2):not(.today){
         display: none;
     }
 
@@ -587,7 +656,7 @@
         gap: 5px;
     }
 
-    .brief-history .table > label > div:nth-child(3) > div:nth-child(2){
+    .brief-history .table .brief > div:nth-child(3) > div:nth-child(2){
         margin: 0;
         padding: 0;
         display: flex;
@@ -595,20 +664,20 @@
         gap: 5px;
     }
 
-    .brief-history .table > label .progress-bar {
+    .brief-history .table .brief .progress-bar {
         width: 100% !important;
     }
 
-    .brief-history .table > label:has(input[type="checkbox"]:checked) > b{
+    .brief-history .table .brief:has(input[type="checkbox"]:checked) > b{
         width: 100%;
     }
 
-    .brief-history .table > label > b > div:nth-child(4) > div{
+    .brief-history .table .brief > b > div:nth-child(4) > div{
         padding-left: 30px;
     }
 
-    .brief-history .table > label > b > div:nth-child(4) > div > div.do-not-roll-next-brief:not(.d):hover:before, 
-    .brief-history .table > label > b > div:nth-child(4) > div > div.roll-next-brief:not(.d):hover:before {
+    .brief-history .table .brief > b > div:nth-child(4) > div > div.do-not-roll-next-brief:not(.d):hover:before, 
+    .brief-history .table .brief > b > div:nth-child(4) > div > div.roll-next-brief:not(.d):hover:before {
         width: 150px;
     }
 
@@ -639,4 +708,223 @@
     .brief-history .confirm .filters{
         gap: 5px;
     }
+}
+
+.daily-brief-header{
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 20px;
+}
+
+.daily-brief-header > *{
+    margin: auto 0;
+}
+
+.daily-brief-header .button-w.csv{
+    background-image: url('../../../public/brief-wb.svg');
+    padding-left: 25px;
+    background-position: left 8px center;
+    background-size: 12px;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.daily-brief-header h1{
+    color: #101828;
+    font-size: 16px;
+    font-weight: 700;
+    margin-bottom: 5px;
+}
+
+
+.daily-brief-header p{
+    color: #667085;
+    font-size: 12px;
+    font-weight: 400;
+}
+
+.day-header{
+    display: flex;
+    padding: 10px 20px;
+    background-color: #F2F4F7;
+    font-size: 12px;
+    gap: 10px;
+    user-select: none;
+}
+
+.day-header b{
+    color: #101828;
+    font-weight: 700;
+}
+
+.day-header p{
+    color: #98A2B3;
+    font-weight: 400;
+}
+
+.day-header * {
+    background-color: transparent !important;
+}
+
+.brief-history .table .brief > div:first-child{
+    width: 0 !important;
+    min-width: 0 !important;
+    flex: 0;
+}
+
+.brief-history .table .brief > div:nth-child(3) > div:nth-child(2){
+    flex-direction: row;
+    margin: auto 0;
+}
+
+.brief-history .table .brief > div:nth-child(3).duty-employees .duty-employee-item + .duty-employee-item .user-circle > div:first-child{
+    width: 29px !important;
+    height: 29px !important;
+    font-weight: 700 !important;
+    line-height: 25px !important;
+    border-radius: 42.5px !important;
+    font-size: 11.25px !important;
+    margin-left: -14px !important;
+    border: 1px solid white !important;
+    margin-bottom: -1px !important;
+}
+
+
+.brief-history .arrow-right{
+    display: block;
+    width: 20px !important;
+    min-width: 20px;
+    height: 20px !important;
+    background-image: url('../../../public/arrow-right-dark.svg') !important;
+    background-position: center !important;
+    background-size: 90% !important;
+    margin: auto 0;
+}
+
+.brief-history .table .brief > div:nth-child(3) > div:nth-child(2){
+    margin: auto;
+}
+
+.brief-history .day-footer{
+    padding: 10px 20px 10px 35px;
+    background-color: white;
+    color: #98A2B3;
+    font-size: 12px;
+    font-weight: 400;
+    background-image: url('../../../public/round_grey.svg');
+    background-position: left 20px center;
+    border-top: 1px solid #f2f4f7;
+    user-select: none;
+}
+
+.brief-history .table .brief > div:nth-child(10){
+    color: blue;
+    max-width: 70px !important;
+    text-align: right;
+    display: flex;
+    flex-direction: row;
+}
+
+.brief-history .table .brief:not(:first-child) > div:nth-child(10)::after{
+    content: " ";
+    width: 16px;
+    height: 16px;
+    display: block;
+    background-image: url('../../../public/arrow_right_blue.svg');
+    background-position: right center;
+    margin: auto 0;
+    margin-left: 10px;
+    transition: transform 0.3s ease;
+}
+
+.brief-history .table .brief > div:nth-child(10):hover{
+    text-decoration: underline;
+}
+.employees-cell {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.employees-cell[data-before]:hover::before {
+  content: attr(data-before);
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  margin-bottom: 6px;
+  padding: 6px 10px;
+  background: #1f2937;
+  color: #fff;
+  font-size: 12px;
+  line-height: 1.4;
+  border-radius: 6px;
+  white-space: pre-line;   /* чтобы работал \n */
+  z-index: 10;
+  pointer-events: none;
+}
+
+.brief-history .table .brief > div:nth-child(2) > :nth-child(2){
+    display: flex;
+    flex-direction: column;
+}
+
+.brief-history .table .brief > div:nth-child(2) > :nth-child(2) span{
+    color: #98A2B3;
+    font-weight: 400;
+    font-size: 11px;
+}
+
+.brief-history .hide{
+    display: none;
+}
+
+.brief-history .table .brief:has(input[type="checkbox"]:checked) .hide {
+    display: block;
+}
+
+.brief-history .table .brief:has(input[type="checkbox"]:checked) .details {
+    display: none;    
+}
+
+.brief-history .table .brief:has(input[type="checkbox"]:checked) div:has(> .details):has(> .hide)::after{
+    transform: rotate(90deg);
+}
+
+.brief-history .table .brief:has(input[type="checkbox"]:checked) {
+    background-color: #EEF1FD;
+}
+.brief-history .table .brief > b > div:nth-child(4) > div,
+.brief-history .table .brief > b > div:nth-child(6) > div{
+    flex-wrap: wrap;
+}
+
+.brief-history .table .brief > b > div:nth-child(4) > div{
+    padding-left: 7px;
+}
+
+.brief-history .table .brief > b > div:nth-child(4) > div > div:nth-child(3),
+.brief-history .table .brief > b > div:nth-child(6) > div > div:nth-child(3){
+    flex-basis: 100% !important;
+    width: unset;
+    min-width: unset;
+    max-width: unset;
+    text-align: left;
+}
+
+.brief-history .table .brief > b > div:nth-child(4) > div > div:nth-child(3){
+    padding-left: 22px;
+}
+
+
+.brief-history .table .brief > b .not_submitted_brief,
+.brief-history .table .brief > b .report_not_done{
+    background-image: url('../../../public/not_done.svg');
+    background-position: left 8px center;
+    background-size: 12px;
+    padding-left: 28px;
+}
+
+.brief-history .table .brief > b .not_submitted_brief{
+    background-image: url('../../../public/didnt_submit_brief.svg');
 }

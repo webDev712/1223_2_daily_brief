@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Not completed">
+  <defs>
+    <linearGradient id="warmRed" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ff4a20"/>
+      <stop offset="0.52" stop-color="#ff3518"/>
+      <stop offset="1" stop-color="#f52b16"/>
+    </linearGradient>
+    <filter id="softTexture" x="-8%" y="-8%" width="116%" height="116%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.045" numOctaves="2" seed="7" result="noise"/>
+      <feColorMatrix in="noise" type="saturate" values="0" result="mono"/>
+      <feComponentTransfer in="mono" result="grain">
+        <feFuncA type="table" tableValues="0 0.12"/>
+      </feComponentTransfer>
+      <feBlend in="SourceGraphic" in2="grain" mode="soft-light"/>
+    </filter>
+  </defs>
+  <g fill="none" stroke="url(#warmRed)" stroke-linecap="round" stroke-linejoin="round" filter="url(#softTexture)">
+    <circle cx="256" cy="256" r="210" stroke-width="34"/>
+    <path d="M183 183 L329 329 M329 183 L183 329" stroke-width="46"/>
+  </g>
+</svg>

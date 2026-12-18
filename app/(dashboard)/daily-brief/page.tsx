@@ -676,6 +676,8 @@ export default function DailyBrief() {
         if (!active) return;
         if (background && (savingRef.current || request !== requestQueue.current
           || document.activeElement?.matches('input, textarea, select, [contenteditable="true"]'))) return;
+          console.log('setAllBriefs(data);')
+          console.log(data)
         setAllBriefs(data);
         if (activeBriefId) {
           if (data[0]?.department_id && data[0].department_id !== selectedDepartment) setSelectedDepartment(data[0].department_id);

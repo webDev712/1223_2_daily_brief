@@ -590,14 +590,15 @@
 .daily-brief .info{
     width: max-content;
     font-weight: 600;
+    display: block;
     padding: 3px 8px 3px 24px;
     border-radius: 6px;
     font-size: 12px;
     background-repeat: no-repeat;
     background-position: left 6px center;
-    background-size: 60%;
-    height: 20px !important;
-    width: 20px !important;
+    background-size: 16px;
+    height: 16px !important;
+    width: 16px !important;
 }
 
 
@@ -909,7 +910,7 @@
     color: #9CA3AF;
     font-size: 12px;
     line-height: 24px;
-    margin: auto 0 auto auto;
+    margin: auto 0 auto 25px;
     flex-basis: 100%;
 }
 
@@ -1010,7 +1011,7 @@
 
 .daily-brief .finding{
     display: flex;
-    padding: 12px;
+    padding: 6px 12px;
     border-radius: 14px;
 }
 
@@ -1019,12 +1020,13 @@
     margin: auto auto auto 0;
     color: #9CA3AF;
     font-size: 12px;
-    white-space: nowrap;
+    white-space: wrap;
+    max-width: 60px;
 }
 
 .daily-brief .finding > :first-child{
     display: flex;
-    gap: 10px
+    gap: 0;
 }
 
 .daily-brief .finding > :first-child > :first-child{
@@ -1033,8 +1035,9 @@
 }
 
 .daily-brief .finding > :first-child > :last-child{
-    font-size: 14px;
-    margin-top: 5px;
+    font-size: 12px;
+    line-height: 1.2;
+    margin: auto 0;
     color: #0A0C10;
 }
 
@@ -1841,4 +1844,8 @@
         top: 50%;
         padding: 12px;
     }
+}
+
+.daily-brief .metrics-input{
+    flex-direction: column;
 }

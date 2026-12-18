@@ -13,7 +13,7 @@ export default function DashboardClient({
   user,
   children,
 }: {
-  user: any; // Замени на свой тип пользователя
+  user: any;
   children: React.ReactNode;
 }) {
   const [openChat, setOpenChat] = useState(false);
