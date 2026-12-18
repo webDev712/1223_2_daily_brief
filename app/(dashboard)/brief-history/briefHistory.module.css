@@ -13,6 +13,88 @@
   color: var(--db-text-primary);
 }
 
+.desktopHeaderControls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.mobileToolbarActions {
+  display: none;
+}
+
+.iconActionBtn {
+  position: relative;
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  padding: 0;
+  border: 1px solid var(--db-border-strong);
+  border-radius: var(--db-radius-sm);
+  background-color: var(--db-bg-surface);
+  color: var(--db-text-primary);
+  box-shadow: var(--db-shadow-xs);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  cursor: pointer;
+  box-sizing: border-box;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.iconActionBtn:hover:not(:disabled) {
+  background-color: var(--db-bg-page);
+}
+
+.iconActionBtn:focus-visible {
+  outline: none;
+  box-shadow: var(--db-focus-brand);
+}
+
+.iconActionBtn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.iconActionBtnActive {
+  border-color: var(--db-brand);
+  background-color: var(--db-brand-tint);
+  color: var(--db-brand);
+}
+
+.filterBadge {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background-color: var(--db-brand);
+  color: var(--db-text-inverse);
+  font-size: 10px;
+  line-height: 16px;
+  font-weight: 700;
+  text-align: center;
+  box-sizing: border-box;
+}
+
+.filterModalBody {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.filterModalFooter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+}
+
 .filtersRow {
   display: flex;
   align-items: center;
@@ -712,14 +794,36 @@
   }
 }
 
+@media (max-width: 640px) {
+  .desktopHeaderControls,
+  .desktopFilterSelect,
+  .filtersSpacer {
+    display: none;
+  }
+
+  .mainToolbarRow {
+    flex-wrap: nowrap;
+    gap: 8px;
+  }
+
+  .mainToolbarRow .searchWrap {
+    flex: 1;
+    min-width: 0;
+    width: auto;
+  }
+
+  .mobileToolbarActions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+}
+
 @media (max-width: 500px) {
   .page {
     padding: 20px 16px 32px;
     gap: 16px;
-  }
-
-  .searchWrap {
-    width: 100%;
   }
 
   .kpiCard {

@@ -40,7 +40,7 @@ const NAV_ITEMS: Array<{
     {
         id: "webvisor",
         label: "Webvisor",
-        subtitle: "Session recordings & collector settings",
+        subtitle: "Session recordings & internal storage settings",
         iconDefault: "/admin/visor_0.svg",
         iconActive: "/admin/visor_1.svg",
     },

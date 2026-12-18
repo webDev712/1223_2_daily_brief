@@ -3,7 +3,8 @@
 import { useState, useEffect, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { User, CompanyToDisplay, Department, Shift } from "@/lib/types";
+import { User, CompanyToDisplay, Department, Shift, CompanyDayOff, DayOffScope, DayOffRepeat } from "@/lib/types";
+import { maskToWorkingDays } from "@/lib/date";
 import Loader from "@/app/src/components/Loader";
 import { useUser } from "@/app/src/components/UserProvider";
 import { getRoles } from "@/lib/config";
@@ -47,18 +48,6 @@ export function sortShifts(shifts: Shift[]): Shift[] {
 }
 
 type SettingsTab = "departments" | "days_off" | "my" | "company" | "data";
-type DayOffScope = "company" | "departments" | "shifts";
-type DayOffRepeat = "none" | "yearly" | "monthly";
-
-interface CompanyDayOff {
-  id: string;
-  date: string;
-  name: string;
-  repeats: DayOffRepeat;
-  scope: DayOffScope;
-  departmentIds: string[];
-  shiftIds: string[];
-}
 
 const DAY_LETTERS = ["M", "T", "W", "T", "F", "S", "S"];
 const DAY_SHORT_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -273,22 +262,12 @@ export default function Settings() {
   const [leadsCanEditSchedule, setLeadsCanEditSchedule] = useState(true);
   const [showAllMembers, setShowAllMembers] = useState(false);
 
-  const [daysOff, setDaysOff] = useState<CompanyDayOff[]>([
-    {
-      id: "holiday-thanksgiving-2026",
-      date: "2026-11-26",
-      name: "Thanksgiving",
-      repeats: "yearly",
-      scope: "company",
-      departmentIds: [],
-      shiftIds: [],
-    },
-  ]);
+  const [daysOff, setDaysOff] = useState<CompanyDayOff[]>([]);
   const [showDayOffModal, setShowDayOffModal] = useState(false);
   const [editingDayOffId, setEditingDayOffId] = useState<string | null>(null);
   const [dayOffForm, setDayOffForm] = useState<Omit<CompanyDayOff, "id">>({
     name: "",
-    date: "2026-11-26",
+    date: new Date().toISOString().slice(0, 10),
     repeats: "none",
     scope: "company",
     departmentIds: [],
@@ -397,24 +376,26 @@ export default function Settings() {
     async function load() {
       setLoading(true);
       try {
-        const [company_res, users_res, billings_res, departments_res, shifts_res] = await Promise.all([
+        const [company_res, users_res, billings_res, departments_res, shifts_res, days_off_res] = await Promise.all([
           fetch("/api/company"),
           fetch("/api/users"),
           fetch("/api/billing"),
           fetch("/api/departments"),
           fetch("/api/shifts"),
+          fetch("/api/days-off"),
         ]);
         if (!active) return;
         if (!departments_res.ok || !shifts_res.ok) {
           setLoading(false);
           return;
         }
-        const [company_data, users_raw, billings_data, departments_raw, shifts_raw] = await Promise.all([
+        const [company_data, users_raw, billings_data, departments_raw, shifts_raw, days_off_raw] = await Promise.all([
           company_res.json(),
           users_res.json(),
           billings_res.json().catch(() => null),
           departments_res.json(),
           shifts_res.json(),
+          days_off_res.ok ? days_off_res.json().catch(() => []) : Promise.resolve([]),
         ]);
         if (!active) return;
         setSubscriptionInfo(billings_res.ok ? billings_data : null);
@@ -425,6 +406,14 @@ export default function Settings() {
           .filter((dep: Department) => dep.is_main === true)
           .sort((a: Department, b: Department) => a.name.localeCompare(b.name));
         setDepartments(departments_data);
+        const nextDeptDays: Record<string, boolean[]> = {};
+        for (const dep of departments_data) {
+          nextDeptDays[String(dep.id)] =
+            Array.isArray(dep.working_days) && dep.working_days.length === 7
+              ? dep.working_days
+              : maskToWorkingDays(dep.working_days_mask);
+        }
+        setDeptWorkingDays(nextDeptDays);
         setSelectedDepartmentId((prev) =>
           prev && departments_data.some((d: Department) => String(d.id) === prev)
             ? prev
@@ -432,14 +421,24 @@ export default function Settings() {
               ? String(departments_data[0].id)
               : ""
         );
-        const shifts_data = shifts_raw
-          .filter((shift: Shift) => shift.archived != true)
-          .sort((a: Shift, b: Shift) => a.name.localeCompare(b.name));
-        setShifts(sortShifts(shifts_data));
+        const shifts_data = sortShifts(
+          shifts_raw.filter((shift: Shift) => shift.archived != true)
+        );
+        setShifts(shifts_data);
+        const nextShiftDays: Record<string, boolean[]> = {};
+        for (const sh of shifts_data) {
+          nextShiftDays[String(sh.id)] =
+            Array.isArray(sh.working_days) && sh.working_days.length === 7
+              ? sh.working_days
+              : maskToWorkingDays(sh.working_days_mask);
+        }
+        setShiftDaysMap(nextShiftDays);
+        setDaysOff(Array.isArray(days_off_raw) ? days_off_raw : []);
         setUsers(users_data);
         setCompany(company_data[0]);
-        setCompanyName(company_data[0].name);
-        setSelectedNewAdmin(company_data[0].main_admin_id);
+        setCompanyName(company_data[0]?.name);
+        setSelectedNewAdmin(company_data[0]?.main_admin_id);
+        setLeadsCanEditSchedule(company_data[0]?.leads_can_edit_schedule !== false);
         setAllowSave(false);
       } finally {
         if (active) setLoading(false);
@@ -614,7 +613,10 @@ export default function Settings() {
     const shift_res = await fetch("/api/shift", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: formattedName }),
+      body: JSON.stringify({
+        name: formattedName,
+        department_id: selectedDepartment?.id || undefined,
+      }),
     });
     if (!shift_res.ok) {
       setLoading(false);
@@ -639,8 +641,8 @@ export default function Settings() {
       return;
     }
     setShowDeleteShift(false);
-    toast.info(t("toast.shiftDeleted", { name: shift.name }));
-    if (shift.archived === false) {
+    if (shift.archived === true) {
+      toast.info(t("toast.shiftDeleted", { name: shift.name }));
       setShifts((prev) =>
         sortShifts(prev.filter((shiftLocal: Shift) => shift.id !== shiftLocal.id))
       );
@@ -664,35 +666,91 @@ export default function Settings() {
     [departments, selectedDepartmentId]
   );
 
+  const deptNameById = useMemo(
+    () => new Map(departments.map((d) => [String(d.id), d.name])),
+    [departments]
+  );
+
+  const departmentShifts = useMemo(() => {
+    if (!selectedDepartment) return [];
+    const depId = String(selectedDepartment.id);
+    return shifts.filter((s) => !s.department_id || String(s.department_id) === depId);
+  }, [shifts, selectedDepartment]);
+
   const selectedWorkingDays = useMemo(() => {
     if (!selectedDepartment) return DEFAULT_WORKING_DAYS;
     return deptWorkingDays[String(selectedDepartment.id)] || DEFAULT_WORKING_DAYS;
   }, [deptWorkingDays, selectedDepartment]);
 
-  const toggleWorkingDay = (dayIdx: number) => {
+  const toggleWorkingDay = async (dayIdx: number) => {
     if (!selectedDepartment || !canManageConfiguration) return;
     const key = String(selectedDepartment.id);
-    setDeptWorkingDays((prev) => {
-      const current = prev[key] || DEFAULT_WORKING_DAYS;
-      return {
-        ...prev,
-        [key]: current.map((val, idx) => (idx === dayIdx ? !val : val)),
-      };
-    });
+    const current = deptWorkingDays[key] || DEFAULT_WORKING_DAYS;
+    const next = current.map((val, idx) => (idx === dayIdx ? !val : val));
+    setDeptWorkingDays((prev) => ({ ...prev, [key]: next }));
+    try {
+      const res = await fetch("/api/departments", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: selectedDepartment.id, working_days: next }),
+      });
+      if (!res.ok) throw new Error("save_failed");
+      const data = await res.json();
+      if (data?.department) {
+        setDepartments((prev) =>
+          prev.map((d) => (String(d.id) === key ? { ...d, ...data.department } : d))
+        );
+      }
+    } catch {
+      setDeptWorkingDays((prev) => ({ ...prev, [key]: current }));
+      toast.error(t("toast.companySaveError"));
+    }
   };
 
   const getShiftDays = (shiftId: string | number) =>
     shiftDaysMap[String(shiftId)] || DEFAULT_WORKING_DAYS;
 
-  const toggleShiftDay = (shiftId: string | number, dayIdx: number) => {
+  const toggleShiftDay = async (shiftId: string | number, dayIdx: number) => {
+    if (!canManageConfiguration) return;
     const key = String(shiftId);
-    setShiftDaysMap((prev) => {
-      const current = prev[key] || DEFAULT_WORKING_DAYS;
-      return {
-        ...prev,
-        [key]: current.map((val, idx) => (idx === dayIdx ? !val : val)),
-      };
-    });
+    const current = shiftDaysMap[key] || DEFAULT_WORKING_DAYS;
+    const next = current.map((val, idx) => (idx === dayIdx ? !val : val));
+    setShiftDaysMap((prev) => ({ ...prev, [key]: next }));
+    try {
+      const res = await fetch("/api/shift", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: Number(shiftId), working_days: next }),
+      });
+      if (!res.ok) throw new Error("save_failed");
+      const data = await res.json();
+      if (data?.shift) {
+        setShifts((prev) =>
+          sortShifts(prev.map((s) => (String(s.id) === key ? { ...s, ...data.shift } : s)))
+        );
+      }
+    } catch {
+      setShiftDaysMap((prev) => ({ ...prev, [key]: current }));
+      toast.error(t("toast.companySaveError"));
+    }
+  };
+
+  const toggleLeadsCanEditSchedule = async (next: boolean) => {
+    if (!canManageConfiguration) return;
+    const prevVal = leadsCanEditSchedule;
+    setLeadsCanEditSchedule(next);
+    try {
+      const res = await fetch("/api/company", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ leads_can_edit_schedule: next }),
+      });
+      if (!res.ok) throw new Error("save_failed");
+      setCompany((prev) => (prev ? { ...prev, leads_can_edit_schedule: next } : prev));
+    } catch {
+      setLeadsCanEditSchedule(prevVal);
+      toast.error(t("toast.companySaveError"));
+    }
   };
 
   const departmentMembers = useMemo(() => {
@@ -712,7 +770,10 @@ export default function Settings() {
     ? departmentMembers
     : departmentMembers.slice(0, 5);
 
-  const autoCloseTime = useMemo(() => getLatestShiftAutoCloseTime(shifts), [shifts]);
+  const autoCloseTime = useMemo(
+    () => getLatestShiftAutoCloseTime(departmentShifts),
+    [departmentShifts]
+  );
 
   const tabOptions = useMemo(() => {
     const base: { value: SettingsTab; label: string }[] = [];
@@ -775,22 +836,57 @@ export default function Settings() {
     setShowDayOffModal(true);
   };
 
-  const saveDayOff = () => {
+  const saveDayOff = async () => {
     const trimmedName = dayOffForm.name.trim();
     if (!trimmedName || !dayOffForm.date) return;
-    if (editingDayOffId) {
-      setDaysOff((prev) =>
-        prev.map((item) =>
-          item.id === editingDayOffId ? { id: item.id, ...dayOffForm, name: trimmedName } : item
-        )
-      );
-    } else {
-      setDaysOff((prev) => [
-        ...prev,
-        { id: `dayoff-${Date.now()}`, ...dayOffForm, name: trimmedName },
-      ]);
+    if (dayOffForm.scope === "departments" && !dayOffForm.departmentIds.length) {
+      toast.error(t("v2.departmentsOff"));
+      return;
     }
-    setShowDayOffModal(false);
+    if (dayOffForm.scope === "shifts" && !dayOffForm.shiftIds.length) {
+      toast.error(t("v2.shiftsOff"));
+      return;
+    }
+    try {
+      const res = await fetch("/api/days-off", {
+        method: editingDayOffId ? "PATCH" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(
+          editingDayOffId
+            ? { id: editingDayOffId, ...dayOffForm, name: trimmedName }
+            : { ...dayOffForm, name: trimmedName }
+        ),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.id) {
+        toast.error(data?.error || t("toast.companySaveError"));
+        return;
+      }
+      if (editingDayOffId) {
+        setDaysOff((prev) => prev.map((item) => (item.id === editingDayOffId ? data : item)));
+      } else {
+        setDaysOff((prev) => [...prev, data]);
+      }
+      setShowDayOffModal(false);
+    } catch {
+      toast.error(t("toast.companySaveError"));
+    }
+  };
+
+  const deleteDayOff = async (id: string) => {
+    if (!canManageConfiguration) return;
+    try {
+      const res = await fetch(`/api/days-off?id=${encodeURIComponent(id)}`, {
+        method: "DELETE",
+      });
+      if (!res.ok) {
+        toast.error(t("toast.companySaveError"));
+        return;
+      }
+      setDaysOff((prev) => prev.filter((item) => item.id !== id));
+    } catch {
+      toast.error(t("toast.companySaveError"));
+    }
   };
 
   const toggleDayOffDepartment = (depId: string) => {
@@ -881,6 +977,9 @@ export default function Settings() {
             {departments.map((dep) => {
               const isActive = selectedDepartment?.id === dep.id;
               const memberCount = dep.users?.length ?? 0;
+              const depShiftCount = shifts.filter(
+                (s) => !s.department_id || String(s.department_id) === String(dep.id)
+              ).length;
               return (
                 <div
                   key={`dep-nav-${dep.id}`}
@@ -897,7 +996,7 @@ export default function Settings() {
                     <span className={styles.deptName}>{dep.name}</span>
                     <span className={styles.deptMeta}>
                       {t("v2.departmentMeta", {
-                        shifts: shifts.length,
+                        shifts: depShiftCount,
                         people: memberCount,
                       })}
                     </span>
@@ -948,7 +1047,7 @@ export default function Settings() {
                   )}
                 </div>
 
-                {shifts.length === 0 ? (
+                {departmentShifts.length === 0 ? (
                   <div className={styles.emptyState}>{t("v2.noShifts")}</div>
                 ) : (
                   <div>
@@ -960,7 +1059,7 @@ export default function Settings() {
                       <span className={styles.overline} />
                     </div>
 
-                    {shifts.map((shift, index) => {
+                    {departmentShifts.map((shift, index) => {
                       const shiftDays = getShiftDays(shift.id);
                       return (
                         <div
@@ -1096,7 +1195,7 @@ export default function Settings() {
                 <div className={styles.toggleBox}>
                   <Switch
                     checked={leadsCanEditSchedule}
-                    onChange={setLeadsCanEditSchedule}
+                    onChange={toggleLeadsCanEditSchedule}
                     disabled={!canManageConfiguration}
                     ariaLabel={t("v2.leadsEditSchedule")}
                   />
@@ -1126,7 +1225,7 @@ export default function Settings() {
                           </span>
                         </div>
                         <span className={styles.personSchedule}>
-                          {shifts[0]?.name || t("v2.defaultSchedule")}
+                          {departmentShifts[0]?.name || t("v2.defaultSchedule")}
                         </span>
                         <Button
                           variant="secondary"
@@ -1235,11 +1334,7 @@ export default function Settings() {
                             variant="secondary"
                             size="iconSm"
                             aria-label={t("common.delete")}
-                            onClick={() =>
-                              setDaysOff((prev) =>
-                                prev.filter((item) => item.id !== entry.id)
-                              )
-                            }
+                            onClick={() => deleteDayOff(entry.id)}
                           >
                             <TrashIcon />
                           </Button>
@@ -1929,6 +2024,9 @@ export default function Settings() {
             <div className={styles.checklistGrid}>
               {shifts.map((shift) => {
                 const shiftId = String(shift.id);
+                const depName = shift.department_id
+                  ? deptNameById.get(String(shift.department_id))
+                  : "";
                 return (
                   <label key={`dayoff-shift-${shiftId}`} className={styles.checkOption}>
                     <input
@@ -1936,7 +2034,7 @@ export default function Settings() {
                       checked={dayOffForm.shiftIds.includes(shiftId)}
                       onChange={() => toggleDayOffShift(shiftId)}
                     />
-                    <span>{shift.name}</span>
+                    <span>{depName ? `${shift.name} — ${depName}` : shift.name}</span>
                   </label>
                 );
               })}

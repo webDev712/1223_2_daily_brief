@@ -39,7 +39,7 @@ export async function GET(request: Request) {
                 user.department_id]);
             if (!department.length) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
             const client = await pool.connect();
-            let id: number;
+            let id: number | null;
             try {
                 await client.query("BEGIN");
                 id = await ensureDepartmentBrief(client, user.company_id, department_id, date);
@@ -50,7 +50,7 @@ export async function GET(request: Request) {
             } finally {
                 client.release();
             }
-            return NextResponse.json(await getBriefs(user, {id}));
+            return NextResponse.json(id ? await getBriefs(user, {id}) : []);
         }
         let rows = await getBriefs(user, { id: searchParams.get("id") });
         const today = companyDate(user.timezone);
@@ -88,8 +88,8 @@ export async function POST(request: Request) {
             [department_id, user.company_id]
         );
         const shift = await client.query(
-            "SELECT id, name FROM shift WHERE id = $1 AND company_id = $2 AND archived IS NOT TRUE",
-            [shift_id, user.company_id]
+            "SELECT id, name FROM shift WHERE id = $1 AND company_id = $2 AND archived IS NOT TRUE AND (department_id IS NULL OR department_id = $3)",
+            [shift_id, user.company_id, department_id]
         );
         if (!department.rows.length || !shift.rows.length) throw Object.assign(new Error("invalid_start"), { status: 400 });
         const existing = await client.query(

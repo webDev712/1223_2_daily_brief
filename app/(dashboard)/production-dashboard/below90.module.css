@@ -345,10 +345,9 @@
 }
 
 .detailsGrid {
-  display: grid;
-  grid-template-columns: minmax(250px, 0.9fr) minmax(0, 1.5fr);
+  display: flex;
+  flex-direction: column;
   gap: 14px;
-  align-items: start;
 }
 
 .sectionBlock {
@@ -524,7 +523,6 @@
 }
 
 @media (max-width: 860px) {
-  .detailsGrid,
   .chartsGrid {
     grid-template-columns: 1fr;
   }

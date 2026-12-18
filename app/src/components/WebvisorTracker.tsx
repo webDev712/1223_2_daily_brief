@@ -5,7 +5,6 @@ import { usePathname } from "next/navigation";
 
 interface WebvisorConfig {
     enabled: boolean;
-    collectorUrl: string;
     sampleRate: number;
     flushMs: number;
     countryCode?: string | null;
@@ -105,7 +104,7 @@ export default function WebvisorTracker() {
                 const res = await fetch("/api/webvisor/config", { cache: "no-store" });
                 if (!res.ok) return;
                 const cfg = (await res.json()) as WebvisorConfig;
-                if (cancelled || skipWebvisorPath(location.pathname) || !cfg.enabled || !cfg.collectorUrl) return;
+                if (cancelled || skipWebvisorPath(location.pathname) || !cfg.enabled) return;
 
                 let sampled = sessionStorage.getItem("db_wv_sampled");
                 if (!sampled) {
@@ -135,7 +134,6 @@ export default function WebvisorTracker() {
                     if (cancelled || sending || !queue.length || skipWebvisorPath(pathRef.current) || skipWebvisorPath(location.pathname)) return;
                     const batch = queue.splice(0, 250);
                     const payload = JSON.stringify({
-                        action: "collect",
                         sessionId,
                         uniqid,
                         url: `${location.origin}${pathRef.current}`,
@@ -146,23 +144,25 @@ export default function WebvisorTracker() {
                     });
 
                     sending = true;
-                    fetch(cfg.collectorUrl, {
+                    fetch("/api/webvisor/collect", {
                         method: "POST",
                         headers: {
-                            "Content-Type": "text/plain;charset=UTF-8",
+                            "Content-Type": "application/json",
                         },
                         body: payload,
                         keepalive: onExit && new TextEncoder().encode(payload).byteLength < 60000,
                         signal: AbortSignal.timeout(15000),
                     }).then((response) => {
                         sending = false;
-                        if (!response.ok) stop();
-                        else if (!document.hidden) flush();
+                        if (response.status === 403 || response.status === 410) {
+                            stop();
+                        } else if (response.ok && !document.hidden) {
+                            flush();
+                        }
                     }, () => {
                         sending = false;
                         if (cancelled || skipWebvisorPath(pathRef.current) || skipWebvisorPath(location.pathname)) return;
                         queue.length = 0;
-                        rrweb.record.takeFullSnapshot();
                     });
                 };
 

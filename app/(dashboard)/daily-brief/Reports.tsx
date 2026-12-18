@@ -68,7 +68,9 @@ const Reports = ({ reports_sorted, b, leads, manager, readOnly, getReportDeadlin
                                      metric_lowercase === 'yes/no' ||
                                      metric_lowercase === 'image'
                                 ) && !r.checked && !r.text){
-                                  toast.error(translation('input_report_value_first'));
+                                  toast.error(translation('input_report_value_first'), {
+                                    id: 'input_report_value_first',
+                                  });
                                   return;
                                 }
                                 updateReports(b, r, !r.checked);
@@ -276,8 +278,8 @@ const Reports = ({ reports_sorted, b, leads, manager, readOnly, getReportDeadlin
 
                                 {renderReportActions(r, b)}
 
-                                <div className={r.checked || noAccessReport(b, r) ? 'button-w d' : 'button-w'}
-                                    onClick={() => {if (!r.checked && !noAccessReport(b, r) ) updateReports(b, {...r, holder_id: null}, r.checked)}}
+                                <div className={r.checked || noAccessReport(b, r) || savingReports.includes(r.id) ? 'button-w d' : 'button-w'}
+                                    onClick={() => {if (!r.checked && !noAccessReport(b, r) && !savingReports.includes(r.id)) updateReports(b, {...r, holder_id: null}, r.checked)}}
                                 >{translation('withdraw')}</div>
                               </div>
                             </div>)
@@ -329,8 +331,8 @@ const Reports = ({ reports_sorted, b, leads, manager, readOnly, getReportDeadlin
                         {renderReportStatus(r, b)}
                         {renderReportActions(r, b)}
                         {!r.holder_id ? (
-                            <div className={r.checked || r.transfer_at || noAccessEdit(b) || (!manager && user.department_id !== b.department_id) ? 'button-w d' : 'button-w'}
-                            onClick={() => {if (!r.checked && !r.transfer_at && !noAccessEdit(b) && (manager || user.department_id === b.department_id)) updateReports(b, {...r, holder_id: user.id}, r.checked)}}
+                            <div className={r.checked || r.transfer_at || noAccessEdit(b) || (!manager && user.department_id !== b.department_id) || savingReports.includes(r.id) ? 'button-w d' : 'button-w'}
+                            onClick={() => {if (!r.checked && !r.transfer_at && !noAccessEdit(b) && (manager || user.department_id === b.department_id) && !savingReports.includes(r.id)) updateReports(b, {...r, holder_id: user.id}, r.checked)}}
                             >{translation('take')}</div>
                         ) : manager && !readOnly(b) && !r.checked && !r.transfer_at ? (
                             <div className={readOnly(b) ? 'button-w d' : 'button-w'}

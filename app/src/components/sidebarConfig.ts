@@ -1,7 +1,7 @@
 export const SIDEBAR_LEGACY_UI = {
   showProductionDashboard: true,
-  showActionTracker: false,
-  showChat: false,
-  showLanguageSwitcher: false,
+  showActionTracker: true,
+  showChat: true,
+  showLanguageSwitcher: true,
   showMobileNotificationsSlot: false,
 } as const;

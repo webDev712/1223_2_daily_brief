@@ -5,7 +5,7 @@ import getReportsTypes, { getWeekDays } from "@/lib/config";
 import scrollToElement from "@/lib/html_document";
 import Loader from "@/app/src/components/Loader";
 import { useUser } from "@/app/src/components/UserProvider";
-import { fetchCachedJson } from "@/lib/clientCache";
+import { fetchCachedJson, invalidateClientCache } from "@/lib/clientCache";
 import { sortShifts } from "../settings/page";
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
@@ -150,8 +150,15 @@ export default function Reports() {
     );
   };
 
+  const getShiftsForDepartment = (departmentId?: string | null) => {
+    const active = sortShifts(shifts.filter(shift => !shift.archived));
+    if (!departmentId) return active;
+    return active.filter(shift => !shift.department_id || String(shift.department_id) === String(departmentId));
+  };
+
   const renderScheduleFields = (r: Report, part: 'period' | 'time' | 'holder' | 'day_time' | 'shift' | 'deadline', departmentId: string | undefined, editing: boolean, slotKey?: string) => {
     const schedules = r.schedules ?? [];
+    const availableShifts = getShiftsForDepartment(departmentId);
     const change = (next: ReportSchedule[]) => {
       const updated = {...r, schedules: next.map((s, i) => ({...s, position: i + 1}))};
       setReportToAdd(updated);
@@ -188,7 +195,7 @@ export default function Reports() {
           {(part === 'time' || part === 'shift') && (editing ?
             <select className='input' value={s.shift_id ?? ''} onChange={e => update({shift_id: e.target.value ? Number(e.target.value) : null})}>
               <option value=''>{t('any_shift')}</option>
-              {sortShifts(shifts.filter(shift => !shift.archived)).map(shift => <option key={shift.id} value={shift.id}>{shift.name}</option>)}
+              {availableShifts.map(shift => <option key={shift.id} value={shift.id}>{shift.name}</option>)}
             </select> : s.shift_id !== null && <div>{shifts.find(shift => Number(shift.id) === s.shift_id)?.name}</div>)}
           {(part === 'time' || part === 'deadline') && (editing ?
             <label className='schedule-deadline'>
@@ -565,12 +572,20 @@ const addShift = async () => {
     headers: {
       "Content-Type": "application/json",
     },
-    body: JSON.stringify({name: `${formatTime12Hour(shiftFrom)} - ${formatTime12Hour(shiftTo)}`})
+    body: JSON.stringify({
+      name: `${formatTime12Hour(shiftFrom)} - ${formatTime12Hour(shiftTo)}`,
+      department_id: modalDepartmentId || undefined,
+    })
   })
   if (!shift_res.ok) {
     console.log("Error while sending shift data.");
     setLoading(false)
     return;
+  }
+  const shiftData = await shift_res.json().catch(() => null);
+  invalidateClientCache('/api/shifts');
+  if (shiftData?.shift) {
+    setShifts(prev => sortShifts([...prev, shiftData.shift]));
   }
   setShowAddShift(false);
   setReload(prev => prev + 1);
@@ -790,11 +805,22 @@ return (
                 <label className="setting">
                   <div>Department</div>
                   <div>
-                    <select id="new_report_source" className="input" value={reportToAdd.assigned_to.department.list[0]} onChange={e => setReportToAdd({...reportToAdd, assigned_to: { 
-                      all: { assigned: true, list: [], },
-                      person: { assigned: true, list: [], },
-                      department: { assigned: true, list: [e.target.value], },
-                    },})}>
+                    <select id="new_report_source" className="input" value={reportToAdd.assigned_to.department.list[0]} onChange={e => {
+                      const nextDepId = e.target.value;
+                      const validIds = new Set(getShiftsForDepartment(nextDepId).map(sh => Number(sh.id)));
+                      setReportToAdd({
+                        ...reportToAdd,
+                        assigned_to: {
+                          all: { assigned: true, list: [], },
+                          person: { assigned: true, list: [], },
+                          department: { assigned: true, list: [nextDepId], },
+                        },
+                        schedules: (reportToAdd.schedules ?? []).map(slot => ({
+                          ...slot,
+                          shift_id: slot.shift_id && validIds.has(slot.shift_id) ? slot.shift_id : null,
+                        })),
+                      });
+                    }}>
                         {departments.map((deparment) => (
                           <option key={`report_department_${deparment.id}`} value={deparment.id}>{deparment.name}</option>
                         ))}

@@ -209,8 +209,12 @@ export default function Sidebar({ user }: { user: User }) {
 
         {(SIDEBAR_LEGACY_UI.showChat || SIDEBAR_LEGACY_UI.showLanguageSwitcher) && (
           <div className={styles.legacyControls}>
-            {SIDEBAR_LEGACY_UI.showChat && <Chat openChat={openChat} setOpenChat={setOpenChat} />}
-            {SIDEBAR_LEGACY_UI.showLanguageSwitcher && <LanguageSwitcher />}
+            {SIDEBAR_LEGACY_UI.showChat && (
+              <Chat openChat={openChat} setOpenChat={setOpenChat} expanded={expanded} variant="sidebar" />
+            )}
+            {SIDEBAR_LEGACY_UI.showLanguageSwitcher && (
+              <LanguageSwitcher expanded={expanded} variant="sidebar" />
+            )}
           </div>
         )}
 
@@ -390,8 +394,8 @@ export default function Sidebar({ user }: { user: User }) {
           {(SIDEBAR_LEGACY_UI.showChat || SIDEBAR_LEGACY_UI.showLanguageSwitcher) && (
             <>
               <div className={styles.mobileDrawerDivider} />
-              {SIDEBAR_LEGACY_UI.showChat && <Chat openChat={openChat} setOpenChat={setOpenChat} />}
-              {SIDEBAR_LEGACY_UI.showLanguageSwitcher && <LanguageSwitcher />}
+              {SIDEBAR_LEGACY_UI.showChat && <Chat openChat={openChat} setOpenChat={setOpenChat} variant="drawer" />}
+              {SIDEBAR_LEGACY_UI.showLanguageSwitcher && <LanguageSwitcher variant="drawer" />}
             </>
           )}
 

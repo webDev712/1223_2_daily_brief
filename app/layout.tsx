@@ -1,6 +1,6 @@
 import { Geist, Geist_Mono, Inter } from "next/font/google";
 import "bootstrap/dist/css/bootstrap.min.css";
-import { Toaster } from "sonner";
+import AppToaster from "./src/components/AppToaster";
 import "./styles/tokens.css";
 import "./globals.css";
 import { NextIntlClientProvider } from "next-intl";
@@ -50,7 +50,7 @@ export default async function RootLayout({
           {children}
         </NextIntlClientProvider>
 
-        <Toaster richColors position="top-right" />
+        <AppToaster />
         <WebvisorTracker />
       </body>
     </html>

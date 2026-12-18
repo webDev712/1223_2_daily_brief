@@ -4,6 +4,63 @@ import { ReportSchedule, User } from './types';
 
 const SQL_COMPANY_DATE = `((now() AT TIME ZONE c.timezone) - interval '${WORKDAY_CUTOFF_HOUR} hours')::date`;
 
+export function sqlDayOffMatch(alias: string, dateExpr: string) {
+    return `(
+        (${alias}.repeats = 'none' AND ${alias}.date = ${dateExpr}::date)
+        OR (${alias}.repeats = 'yearly' AND ${alias}.date <= ${dateExpr}::date
+            AND to_char(${alias}.date, 'MM-DD') = to_char(${dateExpr}::date, 'MM-DD'))
+        OR (${alias}.repeats = 'monthly' AND ${alias}.date <= ${dateExpr}::date
+            AND EXTRACT(DAY FROM ${alias}.date)::int = EXTRACT(DAY FROM ${dateExpr}::date)::int)
+    )`;
+}
+
+export function sqlShiftClosedOn(companyExpr: string, shiftIdExpr: string, shiftMaskExpr: string, dateExpr: string) {
+    return `(
+        ${shiftIdExpr} IS NOT NULL AND (
+            (COALESCE(${shiftMaskExpr}, 126) & (1 << EXTRACT(DOW FROM ${dateExpr}::date)::int)) = 0
+            OR EXISTS (
+                SELECT 1 FROM company_day_off sdoff
+                WHERE sdoff.company_id = ${companyExpr}
+                  AND ${sqlDayOffMatch('sdoff', dateExpr)}
+                  AND (
+                      sdoff.scope = 'company'
+                      OR (sdoff.scope = 'shifts' AND ${shiftIdExpr} = ANY(sdoff.shift_ids))
+                  )
+            )
+        )
+    )`;
+}
+
+export function sqlDepartmentClosedOn(companyExpr: string, deptIdExpr: string, deptMaskExpr: string, dateExpr: string) {
+    return `(
+        (COALESCE(${deptMaskExpr}, 126) & (1 << EXTRACT(DOW FROM ${dateExpr}::date)::int)) = 0
+        OR EXISTS (
+            SELECT 1 FROM company_day_off doff
+            WHERE doff.company_id = ${companyExpr}
+              AND ${sqlDayOffMatch('doff', dateExpr)}
+              AND (
+                  doff.scope = 'company'
+                  OR (doff.scope = 'departments' AND ${deptIdExpr} = ANY(doff.department_ids))
+              )
+        )
+        OR (
+            EXISTS (
+                SELECT 1 FROM shift dsh
+                WHERE dsh.company_id = ${companyExpr}
+                  AND (dsh.department_id = ${deptIdExpr} OR dsh.department_id IS NULL)
+                  AND dsh.archived IS NOT TRUE
+            )
+            AND NOT EXISTS (
+                SELECT 1 FROM shift dsh
+                WHERE dsh.company_id = ${companyExpr}
+                  AND (dsh.department_id = ${deptIdExpr} OR dsh.department_id IS NULL)
+                  AND dsh.archived IS NOT TRUE
+                  AND NOT ${sqlShiftClosedOn(companyExpr, 'dsh.id', 'dsh.working_days_mask', dateExpr)}
+            )
+        )
+    )`;
+}
+
 export function managesBriefs(user: User) {
     return user.id === user.main_admin_id || user.permissions.reasign_reports === true
         || (user.permissions.see_all_briefs === true && user.permissions.update_brief === true);
@@ -25,7 +82,7 @@ export async function validateReportAssignment(client: any, company_id: string, 
         throw Object.assign(new Error('invalid_schedule'), { status: 400 });
     }
     const shifts = [...new Set(schedules.map(s => s.shift_id).filter(id => id !== null))];
-    const validShifts = await client.query('SELECT id FROM shift WHERE company_id = $1 AND id = ANY($2::integer[]) AND archived IS NOT TRUE', [company_id, shifts]);
+    const validShifts = await client.query('SELECT id, department_id FROM shift WHERE company_id = $1 AND id = ANY($2::integer[]) AND archived IS NOT TRUE', [company_id, shifts]);
     if (validShifts.rows.length !== shifts.length) throw Object.assign(new Error('invalid_schedule'), { status: 400 });
     const departments = [...new Set<string>(report.assigned_to?.department?.list ?? [])];
     const people = [...new Set<string>([
@@ -42,6 +99,12 @@ export async function validateReportAssignment(client: any, company_id: string, 
     const assignedDepartments = report.assigned_to?.all?.assigned
         ? (await client.query('SELECT id FROM department WHERE company_id = $1 AND is_main', [company_id])).rows
         : report.assigned_to?.department?.assigned ? validDepartments.rows : [];
+    if (!report.assigned_to?.all?.assigned && assignedDepartments.length === 1) {
+        const deptId = assignedDepartments[0].id;
+        if (validShifts.rows.some((sh: any) => sh.department_id && sh.department_id !== deptId)) {
+            throw Object.assign(new Error('invalid_schedule'), { status: 400 });
+        }
+    }
     if (schedules.some(s => s.holder_id && (!assignedDepartments.length
         || assignedDepartments.some((d: any) => d.id !== validPeople.rows.find((p: any) => p.id === s.holder_id)?.department_id)))) {
         throw Object.assign(new Error('invalid_assignment'), { status: 400 });
@@ -275,16 +338,22 @@ export const departmentReportCandidates = `
         )
         SELECT b.id AS brief_id, b.date, b.department_id AS brief_department_id,
             r.id, r.company_id, r.name, r.description, r.source, r.metric, r.metric_range_from, r.metric_range_to,
-            s.slot_key::text, s.position AS slot_position, s.day_time, s.shift_id, sh.name AS shift_name,
+            s.slot_key::text, s.position AS slot_position, s.day_time,
+            COALESCE(dept_sh.id, s.shift_id) AS shift_id, COALESCE(dept_sh.name, sh.name) AS shift_name,
             s.holder_id AS planned_holder, s.check_before,
             COALESCE(cover.replacement_user_id, s.holder_id) AS holder_id,
             ''::text AS text, false AS assignment_overridden,
             cover.replacement_user_id IS NOT NULL AS is_time_off_cover
         FROM saved_brief b
         JOIN company c ON c.id = b.company_id
+        JOIN department d ON d.id = b.department_id AND d.company_id = b.company_id AND d.is_main
         JOIN report r ON r.company_id = b.company_id
         JOIN report_schedule s ON s.report_id = r.id AND s.company_id = r.company_id
         LEFT JOIN shift sh ON sh.id = s.shift_id AND sh.company_id = r.company_id
+        LEFT JOIN shift dept_sh ON dept_sh.company_id = r.company_id
+            AND dept_sh.department_id = b.department_id
+            AND dept_sh.archived IS NOT TRUE
+            AND LOWER(TRIM(dept_sh.name)) = LOWER(TRIM(sh.name))
         LEFT JOIN LATERAL (
             SELECT tr.replacement_user_id
             FROM time_off_period tp
@@ -299,6 +368,8 @@ export const departmentReportCandidates = `
             AND b.date = ${SQL_COMPANY_DATE}
             AND ($2::integer IS NULL OR r.id = $2) AND ($3::integer IS NULL OR b.id = $3)
             AND r.archived IS NOT TRUE
+            AND NOT ${sqlDepartmentClosedOn('b.company_id', 'b.department_id', 'd.working_days_mask', 'b.date')}
+            AND NOT ${sqlShiftClosedOn('b.company_id', 'COALESCE(dept_sh.id, s.shift_id)', 'COALESCE(dept_sh.working_days_mask, sh.working_days_mask)', 'b.date')}
             AND (r.assigned_to->'all'->>'assigned' = 'true'
                 OR (r.assigned_to->'department'->>'assigned' = 'true'
                     AND r.assigned_to->'department'->'list' @> jsonb_build_array(b.department_id::text)))
@@ -318,7 +389,7 @@ export const departmentCarryoverTasks = `
     ) AND t.checked IS NOT TRUE AND t.roll_to_next_brief = true
 `;
 
-export async function ensureDepartmentBrief(client: any, company_id: string, department_id: string, date: string) {
+export async function ensureDepartmentBrief(client: any, company_id: string, department_id: string, date: string): Promise<number | null> {
     const company = await client.query(
         `SELECT id FROM company c WHERE id = $1 AND $2::date = ${SQL_COMPANY_DATE} FOR UPDATE`,
         [company_id, date]
@@ -329,6 +400,20 @@ export async function ensureDepartmentBrief(client: any, company_id: string, dep
             AND date = $3::date AND is_department_journal
     `, [company_id, department_id, date]);
     if (existing.rows.length) return existing.rows[0].id;
+    const deptCheck = await client.query(`
+        SELECT d.id
+        FROM department d
+        WHERE d.company_id = $1 AND d.id = $2 AND d.is_main
+          AND (
+              NOT ${sqlDepartmentClosedOn('d.company_id', 'd.id', 'd.working_days_mask', '$3')}
+              OR EXISTS (
+                  SELECT 1 FROM saved_report sr
+                  WHERE sr.company_id = d.company_id AND sr.department_id = d.id
+                      AND sr.transfer_at = $3::date AND sr.cancelled_at IS NULL
+              )
+          )
+    `, [company_id, department_id, date]);
+    if (!deptCheck.rows.length) return null;
     const created = await client.query(`
         INSERT INTO saved_brief (company_id, department_id, date, is_department_journal,
             lead_id, original_lead_id, lead_name, letter, shift_id, shift, started_at,
@@ -383,7 +468,7 @@ export async function ensureTimeOffBriefs(user: User) {
 export const timeOffOccurrences = `
     SELECT day.date::date::text AS date, r.id AS report_id, s.slot_key::text,
         d.id::text AS department_id, s.holder_id::text AS employee_id,
-        r.name, d.name AS department_name, s.day_time, sh.name AS shift_name, s.check_before,
+        r.name, d.name AS department_name, s.day_time, COALESCE(dept_sh.name, sh.name) AS shift_name, s.check_before,
         COALESCE(b.freezed, false) OR COALESCE(sr.checked, false)
             OR COALESCE(sr.assignment_overridden, false) OR sr.transfer_at IS NOT NULL OR EXISTS (
                 SELECT 1 FROM saved_report incoming WHERE incoming.company_id = r.company_id
@@ -400,13 +485,19 @@ export const timeOffOccurrences = `
             OR (r.assigned_to->'department'->>'assigned' = 'true'
                 AND r.assigned_to->'department'->'list' @> jsonb_build_array(d.id::text)))
     LEFT JOIN shift sh ON sh.id = s.shift_id AND sh.company_id = r.company_id
+    LEFT JOIN shift dept_sh ON dept_sh.company_id = r.company_id
+        AND dept_sh.department_id = d.id
+        AND dept_sh.archived IS NOT TRUE
+        AND LOWER(TRIM(dept_sh.name)) = LOWER(TRIM(sh.name))
     LEFT JOIN saved_brief b ON b.company_id = r.company_id AND b.department_id = d.id
         AND b.date = day.date::date AND b.is_department_journal
     LEFT JOIN saved_report sr ON sr.saved_brief_id = b.id AND sr.company_id = r.company_id
         AND sr.report_id = r.id AND sr.slot_key = s.slot_key::text AND sr.cancelled_at IS NULL
-    WHERE s.once_per = 'day'
-        OR (s.once_per = 'month' AND s.month_day = EXTRACT(DAY FROM day.date)::int)
-        OR (s.once_per = 'week' AND (s.weekday_mask & (1 << EXTRACT(DOW FROM day.date)::int)) <> 0)
+    WHERE NOT ${sqlDepartmentClosedOn('r.company_id', 'd.id', 'd.working_days_mask', 'day.date::date')}
+        AND NOT ${sqlShiftClosedOn('r.company_id', 'COALESCE(dept_sh.id, s.shift_id)', 'COALESCE(dept_sh.working_days_mask, sh.working_days_mask)', 'day.date::date')}
+        AND (s.once_per = 'day'
+            OR (s.once_per = 'month' AND s.month_day = EXTRACT(DAY FROM day.date)::int)
+            OR (s.once_per = 'week' AND (s.weekday_mask & (1 << EXTRACT(DOW FROM day.date)::int)) <> 0))
 `;
 
 export async function syncTimeOffAssignments(client: Awaited<ReturnType<typeof pool.connect>>, company_id: string, report_id: number, saved_report_id: number | null = null) {

@@ -430,7 +430,16 @@ export async function POST(request: Request) {
                 await client.query("UPDATE brief_duty SET driving = $1 WHERE saved_brief_id = $2 AND user_id = $3", [body.driving === true, id, targetUserId]);
             } else if (action === "shift") {
                 if (!manager && !user.permissions.update_brief) throw Object.assign(new Error("Forbidden"), { status: 403 });
-                const shift = await client.query("SELECT id, name FROM shift WHERE id = $1 AND company_id = $2 AND archived IS NOT TRUE", [body.shift_id, user.company_id]);
+                if (!manager) {
+                    const compRes = await client.query("SELECT leads_can_edit_schedule FROM company WHERE id = $1", [user.company_id]);
+                    if (compRes.rows[0]?.leads_can_edit_schedule === false) {
+                        throw Object.assign(new Error("Forbidden"), { status: 403 });
+                    }
+                }
+                const shift = await client.query(
+                    "SELECT id, name FROM shift WHERE id = $1 AND company_id = $2 AND archived IS NOT TRUE AND (department_id IS NULL OR department_id = $3)",
+                    [body.shift_id, user.company_id, b.department_id]
+                );
                 if (!shift.rows.length) throw Object.assign(new Error("invalid_recipient"), { status: 400 });
                 const targetUserId = (manager && body.user_id) ? body.user_id : user.id;
                 await client.query("UPDATE brief_duty SET shift_id = $1, shift = $2 WHERE saved_brief_id = $3 AND user_id = $4", [shift.rows[0].id, shift.rows[0].name, id, targetUserId]);

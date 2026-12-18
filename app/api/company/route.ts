@@ -30,6 +30,7 @@ export async function GET () {
                 c.stripe_customer_id,
                 c.created_at,
                 c.colors,
+                c.leads_can_edit_schedule,
                 u.name AS admin_name,
                 p.name AS plan_name,
                 EXISTS (
@@ -79,7 +80,11 @@ export async function PATCH (request: NextRequest) {
             plan_id,
             stripe_customer_id,
             smrt_api_key,
+            leads_can_edit_schedule,
         } = body;
+        if (leads_can_edit_schedule !== undefined && typeof leads_can_edit_schedule !== "boolean") {
+            return NextResponse.json({ error: "Invalid leads_can_edit_schedule" }, { status: 400 });
+        }
         const smrtApiKey = typeof smrt_api_key === "string" ? smrt_api_key.trim() : "";
         if (smrtApiKey && !extractGraphqlFromJwt(smrtApiKey)) {
             return NextResponse.json({ error: "Invalid SMRT API key" }, { status: 400 });
@@ -88,7 +93,8 @@ export async function PATCH (request: NextRequest) {
         if (name === undefined && main_admin_id === undefined && logo === undefined && plan_id === undefined && stripe_customer_id === undefined) {
             const rows = await sql`
                 UPDATE company c
-                SET smrt_api_key = COALESCE(${smrtApiKey || null}, c.smrt_api_key)
+                SET smrt_api_key = COALESCE(${smrtApiKey || null}, c.smrt_api_key),
+                    leads_can_edit_schedule = COALESCE(${leads_can_edit_schedule ?? null}, c.leads_can_edit_schedule)
                 FROM website_user w
                 JOIN role r ON r.id = w.role_id AND r.company_id = w.company_id
                 WHERE c.id = ${company_id}
@@ -98,11 +104,12 @@ export async function PATCH (request: NextRequest) {
                     AND (
                         c.main_admin_id = w.id
                         OR LOWER(r.name) = 'manager'
+                        OR COALESCE((r.permissions->>'manage_configuration')::boolean, false)
                         OR COALESCE((r.permissions->>'edit_app_settings')::boolean, false)
                         OR COALESCE((r.permissions->>'reasign_reports')::boolean, false)
                         OR (COALESCE((r.permissions->>'see_all_briefs')::boolean, false) AND COALESCE((r.permissions->>'update_brief')::boolean, false))
                     )
-                RETURNING c.id;
+                RETURNING c.id, c.leads_can_edit_schedule;
             `
             if (!rows.length) {
                 return NextResponse.json({ error: "Forbidden" }, { status: 403 });
@@ -113,9 +120,10 @@ export async function PATCH (request: NextRequest) {
         const rows = await sql`
             UPDATE company 
             SET name = ${name}, main_admin_id = ${main_admin_id}, logo = ${logo}, plan_id = ${plan_id}, stripe_customer_id = ${stripe_customer_id},
-                smrt_api_key = COALESCE(${smrtApiKey || null}, smrt_api_key)
+                smrt_api_key = COALESCE(${smrtApiKey || null}, smrt_api_key),
+                leads_can_edit_schedule = COALESCE(${leads_can_edit_schedule ?? null}, leads_can_edit_schedule)
             WHERE id = ${company_id} AND main_admin_id = ${user_id}::uuid
-            RETURNING id;
+            RETURNING id, leads_can_edit_schedule;
         `
 
         if (!rows.length) {

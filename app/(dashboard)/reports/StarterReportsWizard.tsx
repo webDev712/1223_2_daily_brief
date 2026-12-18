@@ -223,11 +223,6 @@ export default function StarterReportsWizard({
     return map;
   }, [departments]);
 
-  const sortedActiveShifts = useMemo(
-    () => sortShifts(shifts.filter((shift) => !shift.archived)),
-    [shifts]
-  );
-
   const buildDraftsForStarter = (dept: StarterDepartmentTemplate): DraftReportItem[] =>
     dept.reports.map((tpl) => ({
       id: 0,
@@ -267,7 +262,8 @@ export default function StarterReportsWizard({
 
   const toggleStarterDepartment = (dept: StarterDepartmentTemplate) => {
     const existing = existingDeptByName.get(dept.name.trim().toLowerCase());
-    if (!existing && !canManageDepartments) {
+    if (existing) return;
+    if (!canManageDepartments) {
       toast.error(t("setup.no_department_permission"));
       return;
     }
@@ -289,7 +285,8 @@ export default function StarterReportsWizard({
     const duplicateCustom = customDepts.some(
       (d) => d.name.trim().toLowerCase() === trimmed.toLowerCase()
     );
-    if (duplicateStarter || duplicateCustom) {
+    const duplicateExisting = existingDeptByName.has(trimmed.toLowerCase());
+    if (duplicateStarter || duplicateCustom || duplicateExisting) {
       toast.error(t("setup.duplicate_department"));
       return;
     }
@@ -339,6 +336,22 @@ export default function StarterReportsWizard({
       null,
     [selectedSetupDepartments, activeSetupDeptKey]
   );
+
+  const editingDeptExistingId = useMemo(() => {
+    if (!editingDraftCtx) return null;
+    const matched = selectedSetupDepartments.find((d) => d.key === editingDraftCtx.deptKey);
+    return matched?.existingId ?? null;
+  }, [editingDraftCtx, selectedSetupDepartments]);
+
+  const sortedActiveShifts = useMemo(() => {
+    const active = sortShifts(shifts.filter((shift) => !shift.archived));
+    if (editingDeptExistingId) {
+      return active.filter(
+        (shift) => !shift.department_id || String(shift.department_id) === String(editingDeptExistingId)
+      );
+    }
+    return active.filter((shift) => !shift.department_id);
+  }, [shifts, editingDeptExistingId]);
 
   const activeSetupDrafts = activeSetupDept
     ? draftReportsByDept[activeSetupDept.key] ?? []
@@ -593,7 +606,8 @@ export default function StarterReportsWizard({
               {starterDepartments.map((dept) => {
                 const selected = selectedStarterKeys.includes(dept.key);
                 const existing = existingDeptByName.get(dept.name.trim().toLowerCase());
-                const blocked = !existing && !canManageDepartments;
+                const isAdded = Boolean(existing);
+                const blocked = isAdded || !canManageDepartments;
                 return (
                   <button
                     key={dept.key}
@@ -602,16 +616,16 @@ export default function StarterReportsWizard({
                     onClick={() => toggleStarterDepartment(dept)}
                     className={`${styles.deptPickCard} ${
                       selected ? styles.deptPickCardSelected : ""
-                    }`}
+                    } ${isAdded ? styles.deptPickCardAdded : ""}`}
                   >
                     <div className={styles.deptPickTop}>
                       <div className={styles.deptPickTitleRow}>
                         <span
                           className={`${styles.checkboxBox} ${
                             selected ? styles.checkboxBoxChecked : ""
-                          }`}
+                          } ${isAdded ? styles.checkboxBoxAdded : ""}`}
                         >
-                          {selected && <CheckIcon />}
+                          {(selected || isAdded) && <CheckIcon />}
                         </span>
                         <span className={styles.deptPickName}>{dept.name}</span>
                       </div>

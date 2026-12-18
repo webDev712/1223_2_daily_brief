@@ -388,8 +388,8 @@
 }
 
 .sidebarExpanded .legacyControls {
-  align-items: flex-start;
-  padding: 4px 8px;
+  align-items: stretch;
+  padding: 0;
 }
 
 .mobileTopBar {

@@ -1,7 +1,81 @@
 import { parse } from "date-fns";
+import type { CompanyDayOff, Department, Shift } from "./types";
 
 export const WORKDAY_CUTOFF_HOUR = 3;
+export const DEFAULT_WORKING_DAYS_MASK = 126;
 const DEADLINE_GRACE_MINUTES = 60;
+
+export function maskToWorkingDays(mask: number | null | undefined): boolean[] {
+    const resolved = typeof mask === "number" && Number.isInteger(mask) ? mask : DEFAULT_WORKING_DAYS_MASK;
+    return [1, 2, 3, 4, 5, 6, 0].map((dow) => (resolved & (1 << dow)) !== 0);
+}
+
+export function workingDaysToMask(days: boolean[]): number {
+    if (!Array.isArray(days) || days.length !== 7) return DEFAULT_WORKING_DAYS_MASK;
+    const dows = [1, 2, 3, 4, 5, 6, 0];
+    let mask = 0;
+    for (let i = 0; i < 7; i++) {
+        if (days[i]) mask |= 1 << dows[i];
+    }
+    return mask;
+}
+
+export function dayOffMatchesDate(entry: Pick<CompanyDayOff, "date" | "repeats">, dateStr: string): boolean {
+    if (!entry.date || !dateStr) return false;
+    if (entry.repeats === "none") return entry.date === dateStr;
+    if (dateStr < entry.date) return false;
+    if (entry.repeats === "yearly") return entry.date.slice(5, 10) === dateStr.slice(5, 10);
+    if (entry.repeats === "monthly") return entry.date.slice(8, 10) === dateStr.slice(8, 10);
+    return false;
+}
+
+export function isShiftWorkingOn(
+    dateStr: string,
+    shift: Pick<Shift, "id" | "working_days_mask">,
+    daysOff: CompanyDayOff[]
+): boolean {
+    const parsed = new Date(`${dateStr}T12:00:00Z`);
+    if (Number.isNaN(parsed.getTime())) return true;
+    const dow = parsed.getUTCDay();
+    const mask = typeof shift.working_days_mask === "number" ? shift.working_days_mask : DEFAULT_WORKING_DAYS_MASK;
+    if ((mask & (1 << dow)) === 0) return false;
+    const shiftIdStr = String(shift.id);
+    for (const entry of daysOff) {
+        if (!dayOffMatchesDate(entry, dateStr)) continue;
+        if (entry.scope === "company") return false;
+        if (entry.scope === "shifts" && entry.shiftIds.includes(shiftIdStr)) return false;
+    }
+    return true;
+}
+
+export function isDepartmentWorkingOn(
+    dateStr: string,
+    department: Pick<Department, "id" | "working_days_mask"> | null | undefined,
+    daysOff: CompanyDayOff[],
+    departmentShifts?: Pick<Shift, "id" | "department_id" | "archived" | "working_days_mask">[]
+): boolean {
+    if (!department) return true;
+    const parsed = new Date(`${dateStr}T12:00:00Z`);
+    if (Number.isNaN(parsed.getTime())) return true;
+    const dow = parsed.getUTCDay();
+    const mask = typeof department.working_days_mask === "number" ? department.working_days_mask : DEFAULT_WORKING_DAYS_MASK;
+    if ((mask & (1 << dow)) === 0) return false;
+    const deptIdStr = String(department.id);
+    for (const entry of daysOff) {
+        if (!dayOffMatchesDate(entry, dateStr)) continue;
+        if (entry.scope === "company") return false;
+        if (entry.scope === "departments" && entry.departmentIds.includes(deptIdStr)) return false;
+    }
+    if (departmentShifts) {
+        const activeShifts = departmentShifts.filter(
+            (s) => !s.archived && (!s.department_id || String(s.department_id) === deptIdStr)
+        );
+        if (activeShifts.length > 0 && !activeShifts.some((s) => isShiftWorkingOn(dateStr, s, daysOff))) {
+            return false;
+        }
+    }
+    return true;
+}
 
 function zonedWallClock(timezone: string, now = new Date()) {
     const parts = new Intl.DateTimeFormat('en-US', {

@@ -96,12 +96,12 @@ export default function WebvisorSection() {
     const [subTab, setSubTab] = useState<"sessions" | "setup">("sessions");
 
     const [enabled, setEnabled] = useState(false);
-    const [collectorUrl, setCollectorUrl] = useState("");
-    const [adminSecret, setAdminSecret] = useState("");
-    const [maskedAdminSecret, setMaskedAdminSecret] = useState("");
+    const [sampleRate, setSampleRate] = useState(100);
+    const [flushSeconds, setFlushSeconds] = useState(10);
+    const [retentionDays, setRetentionDays] = useState(14);
     const [savingSettings, setSavingSettings] = useState(false);
-    const [testingRemote, setTestingRemote] = useState(false);
-    const [pingInfo, setPingInfo] = useState<string | null>(null);
+    const [runningCleanup, setRunningCleanup] = useState(false);
+    const [cleanupInfo, setCleanupInfo] = useState<string | null>(null);
 
     const [sessions, setSessions] = useState<RemoteSessionRow[]>([]);
     const [total, setTotal] = useState(0);
@@ -113,7 +113,7 @@ export default function WebvisorSection() {
     const [filterVid, setFilterVid] = useState("");
     const [loadingSessions, setLoadingSessions] = useState(false);
     const [deletingSession, setDeletingSession] = useState("");
-    const [remoteError, setRemoteError] = useState<string | null>(null);
+    const [loadError, setLoadError] = useState<string | null>(null);
 
     const [playingSession, setPlayingSession] = useState<RemoteSessionRow | null>(null);
     const [loadingPlayer, setLoadingPlayer] = useState(false);
@@ -127,8 +127,9 @@ export default function WebvisorSection() {
             if (!res.ok) return;
             const d = await res.json();
             setEnabled(Boolean(d.enabled));
-            setCollectorUrl(d.collectorUrl || "");
-            setMaskedAdminSecret(d.maskedAdminSecret || "");
+            setSampleRate(Math.max(1, Math.min(100, Number(d.sampleRate ?? 100))));
+            setFlushSeconds(Math.max(5, Math.min(60, Math.round(Number(d.flushMs ?? 10000) / 1000))));
+            setRetentionDays(Math.max(1, Math.min(365, Number(d.retentionDays ?? 14))));
         } catch {
             toast.error("Failed to load Webvisor config");
         }
@@ -136,7 +137,7 @@ export default function WebvisorSection() {
 
     const loadSessions = useCallback(async (targetPage = 1) => {
         setLoadingSessions(true);
-        setRemoteError(null);
+        setLoadError(null);
         try {
             const qs = new URLSearchParams({
                 mode: "list",
@@ -151,7 +152,7 @@ export default function WebvisorSection() {
             const res = await fetch(`/api/admin/webvisor?${qs.toString()}`);
             const data = await res.json();
             if (!res.ok) {
-                setRemoteError(data.error || "Remote Webvisor collector is not connected");
+                setLoadError(data.error || "Failed to load Webvisor recordings");
                 setSessions([]);
                 return;
             }
@@ -160,7 +161,7 @@ export default function WebvisorSection() {
             setStats(data.stats || null);
             setPage(targetPage);
         } catch {
-            setRemoteError("Network error contacting Webvisor proxy");
+            setLoadError("Network error loading Webvisor recordings");
         } finally {
             setLoadingSessions(false);
         }
@@ -180,8 +181,9 @@ export default function WebvisorSection() {
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
                     enabled,
-                    collectorUrl,
-                    adminSecret: adminSecret.trim() || undefined,
+                    sampleRate: Math.max(1, Math.min(100, Math.round(sampleRate || 100))),
+                    flushMs: Math.max(5, Math.min(60, Math.round(flushSeconds || 10))) * 1000,
+                    retentionDays: Math.max(1, Math.min(365, Math.round(retentionDays || 14))),
                 }),
             });
             const payload = await res.json();
@@ -189,9 +191,11 @@ export default function WebvisorSection() {
                 toast.error(payload.error || "Failed to save Webvisor settings");
                 return;
             }
-            setAdminSecret("");
-            if (payload.settings?.maskedAdminSecret) {
-                setMaskedAdminSecret(payload.settings.maskedAdminSecret);
+            if (payload.settings) {
+                setEnabled(Boolean(payload.settings.enabled));
+                setSampleRate(Number(payload.settings.sampleRate ?? 100));
+                setFlushSeconds(Math.round(Number(payload.settings.flushMs ?? 10000) / 1000));
+                setRetentionDays(Number(payload.settings.retentionDays ?? 14));
             }
             toast.success("Webvisor settings saved");
             loadSessions(1);
@@ -202,42 +206,33 @@ export default function WebvisorSection() {
         }
     };
 
-    const handleTestRemote = async () => {
-        setTestingRemote(true);
-        setPingInfo(null);
+    const handleRunCleanup = async () => {
+        setRunningCleanup(true);
+        setCleanupInfo(null);
         try {
             const res = await fetch("/api/admin/webvisor", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
-                    action: "ping",
-                    collectorUrl: collectorUrl.trim() || undefined,
-                    adminSecret: adminSecret.trim() || undefined,
+                    action: "cleanup",
+                    days: Math.max(1, Math.min(365, Math.round(retentionDays || 14))),
                 }),
             });
             const payload = await res.json();
             if (!res.ok) {
-                toast.error(payload.error || "Connection test failed");
-                setPingInfo(payload.error || "Connection failed");
+                toast.error(payload.error || "Cleanup failed");
+                setCleanupInfo(payload.error || "Cleanup failed");
                 return;
             }
-            const msg = `Connected to ${payload.database}: ${payload.totalSessions} sessions (${payload.storageMb} MB)`;
-            setPingInfo(msg);
+            const msg = `Cleanup complete: removed ${payload.deletedSessions ?? 0} expired sessions (${payload.storageMb ?? 0} MB used)`;
+            setCleanupInfo(msg);
             toast.success(msg);
+            await loadSessions(1);
         } catch {
-            toast.error("Failed to reach remote Webvisor endpoint");
+            toast.error("Failed to run Webvisor cleanup");
         } finally {
-            setTestingRemote(false);
+            setRunningCleanup(false);
         }
-    };
-
-    const handleGenerateSecret = () => {
-        const bytes = new Uint8Array(20);
-        crypto.getRandomValues(bytes);
-        const token = "wv_" + Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
-        setAdminSecret(token);
-        navigator.clipboard?.writeText(token).catch(() => {});
-        toast.success("Secret key generated and copied");
     };
 
     const closePlayer = () => {
@@ -403,19 +398,12 @@ export default function WebvisorSection() {
                         </div>
                     </div>
 
-                    {remoteError && (
+                    {loadError && (
                         <div className="pa-banner is-warning">
                             <div>
-                                <p className="pa-banner-title">Collector not connected</p>
-                                <p className="pa-banner-desc">{remoteError}</p>
+                                <p className="pa-banner-title">Webvisor storage error</p>
+                                <p className="pa-banner-desc">{loadError}</p>
                             </div>
-                            <button
-                                type="button"
-                                className="pa-btn pa-btn-primary pa-btn-sm"
-                                onClick={() => setSubTab("setup")}
-                            >
-                                Configure
-                            </button>
                         </div>
                     )}
 
@@ -479,7 +467,7 @@ export default function WebvisorSection() {
                                     {sessions.length === 0 ? (
                                         <tr>
                                             <td colSpan={9} style={{ textAlign: "center", color: "#667085", padding: 28 }}>
-                                                {loadingSessions ? "Loading remote sessions..." : "No recorded sessions found."}
+                                                {loadingSessions ? "Loading sessions..." : "No recorded sessions found."}
                                             </td>
                                         </tr>
                                     ) : (
@@ -627,50 +615,56 @@ export default function WebvisorSection() {
                     </label>
 
                     <div className="pa-field">
-                        <label className="pa-field-label">Collector URL</label>
+                        <label className="pa-field-label">Retention (days)</label>
                         <input
-                            type="url"
+                            type="number"
+                            min={1}
+                            max={365}
                             className="pa-input"
-                            placeholder="https://example.com/collector.php"
-                            value={collectorUrl}
-                            onChange={(e) => setCollectorUrl(e.target.value)}
+                            value={retentionDays}
+                            onChange={(e) => setRetentionDays(Number(e.target.value) || 14)}
                         />
+                        <span className="pa-field-hint">
+                            Recordings older than this are automatically purged from the database.
+                        </span>
                     </div>
 
-                    <div className="pa-field">
-                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-                            <label className="pa-field-label" style={{ margin: 0 }}>
-                                Secret Key
-                            </label>
-                            <button
-                                type="button"
-                                className="pa-btn pa-btn-outline pa-btn-sm"
-                                onClick={handleGenerateSecret}
-                            >
-                                Generate
-                            </button>
-                        </div>
-                        <input
-                            type="password"
-                            className="pa-input"
-                            placeholder={maskedAdminSecret || "wv_..."}
-                            value={adminSecret}
-                            onChange={(e) => setAdminSecret(e.target.value)}
-                            autoComplete="new-password"
-                        />
-                        {(adminSecret.trim() || maskedAdminSecret) && (
+                    <div className="pa-grid-2">
+                        <div className="pa-field">
+                            <label className="pa-field-label">Sample Rate (%)</label>
+                            <input
+                                type="number"
+                                min={1}
+                                max={100}
+                                className="pa-input"
+                                value={sampleRate}
+                                onChange={(e) => setSampleRate(Number(e.target.value) || 100)}
+                            />
                             <span className="pa-field-hint">
-                                {adminSecret.trim()
-                                    ? `New key: ${adminSecret.trim()}`
-                                    : `Saved: ${maskedAdminSecret}`}
+                                Percentage of sessions recorded (1–100%).
                             </span>
-                        )}
+                        </div>
+
+                        <div className="pa-field">
+                            <label className="pa-field-label">Flush Interval (seconds)</label>
+                            <input
+                                type="number"
+                                min={5}
+                                max={60}
+                                className="pa-input"
+                                value={flushSeconds}
+                                onChange={(e) => setFlushSeconds(Number(e.target.value) || 10)}
+                            />
+                            <span className="pa-field-hint">
+                                How often buffered events are sent (5–60s).
+                            </span>
+                        </div>
                     </div>
 
-                    {pingInfo && (
+                    {cleanupInfo && (
                         <div className="pa-banner is-info">
                             <p className="pa-banner-desc" style={{ margin: 0, color: "#101828" }}>
-                                {pingInfo}
+                                {cleanupInfo}
                             </p>
                         </div>
                     )}
@@ -687,10 +681,10 @@ export default function WebvisorSection() {
                         <button
                             type="button"
                             className="pa-btn pa-btn-outline"
-                            onClick={handleTestRemote}
-                            disabled={testingRemote}
+                            onClick={handleRunCleanup}
+                            disabled={runningCleanup}
                         >
-                            {testingRemote ? "Testing..." : "Test Connection"}
+                            {runningCleanup ? "Cleaning up..." : "Clean Up Expired"}
                         </button>
                     </div>
                 </div>
@@ -723,7 +717,7 @@ export default function WebvisorSection() {
 
                         <div className="pa-modal-body" style={{ alignItems: "center" }}>
                             {loadingPlayer && (
-                                <p className="pa-field-hint">Loading compressed recording from remote DB...</p>
+                                <p className="pa-field-hint">Loading compressed recording...</p>
                             )}
                             {playerError && (
                                 <div className="pa-banner is-warning" style={{ width: "100%" }}>

@@ -382,7 +382,7 @@
     display: block !important;
 }
 
-.report .report textarea{
+.reports .table-reports .report textarea{
     transition: none;
     height: 100%;
 }
@@ -732,6 +732,7 @@
 
 .report-header{
     display: flex;
+    align-items: center;
     justify-content: space-between;
     gap: 10px;
     margin-bottom: 20px;
@@ -779,7 +780,13 @@
 
 .report-header > :last-child{
     margin: auto 0;
+    display: inline-flex;
+    align-items: center;
+    height: 32px;
+    padding: 0 14px;
+    border-radius: 10px;
     font-size: 11px;
+    line-height: 18px;
     transition: all 0.3s ease !important;
 }
 
@@ -911,7 +918,7 @@
     color: #101828;
 }
 
-.report > :first-child,
+.reports .table-reports > .report > :first-child,
 .reports .table-reports > div > :first-child{
     flex: 8 0 0 !important;
     width: unset;
@@ -919,7 +926,7 @@
     max-width: unset;
 }
 
-.report > :nth-child(2),
+.reports .table-reports > .report > :nth-child(2),
 .reports .table-reports > div > :nth-child(2){
     flex: 2 0 0 !important;
 }
@@ -929,12 +936,12 @@
     padding: 0;
 }
 
-.report > div:nth-child(5) .schedule-entry > div:nth-child(2){
+.reports .table-reports > .report > div:nth-child(5) .schedule-entry > div:nth-child(2){
     color: #B45309;
 }
 
-.report > div:nth-child(2),
-.report > div:nth-child(3){
+.reports .table-reports > .report > div:nth-child(2),
+.reports .table-reports > .report > div:nth-child(3){
     color: #667085;
 }
 
@@ -942,13 +949,13 @@
     border-top: 1px solid #F2F4F7;
 }
 
-.report .user{
+.reports .table-reports > .report .user{
     display: flex;
     width: max-content;
     gap: 5px;
 }
 
-.report .user span{
+.reports .table-reports > .report .user span{
     margin: auto 0;
     font-size: 12px;
 }

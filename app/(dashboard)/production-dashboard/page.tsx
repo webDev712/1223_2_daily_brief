@@ -31,6 +31,7 @@ import { useUser } from "@/app/src/components/UserProvider";
 import { Department, ProductionRow, SavedBrief, User } from "@/lib/types";
 import { Badge, Button, Modal, PageHeader, SearchSelect, SearchSelectOption, SegmentedTabs } from "@/app/src/ui";
 import { PRODUCTION_DASHBOARD_LEGACY_UI } from "./productionDashboardConfig";
+import EmployeePerformance from "./EmployeePerformance";
 import Below90Report from "./Below90Report";
 import styles from "./productionDashboard.module.css";
 
@@ -68,18 +69,6 @@ interface DepartmentRowSummary {
   flaggedDaysCount: number;
 }
 
-interface EmployeeAggregate {
-  key: string;
-  externalId: number | null;
-  name: string;
-  department: string;
-  actualPpoh: number | null;
-  targetPpoh: number | null;
-  pctOfTarget: number | null;
-  notesCount: number;
-  rows: ProductionRow[];
-}
-
 const AVATAR_PALETTE = [
   "#7C5CBF",
   "#4361EE",
@@ -108,11 +97,6 @@ function getAvatarBg(name: string): string {
 function csvCell(value: string | number): string {
   const str = String(value ?? "");
   return `"${str.replace(/"/g, '""')}"`;
-}
-
-function formatOneDecimal(value: number | null): string {
-  if (value === null || Number.isNaN(value) || value === 0) return "—";
-  return value.toFixed(1);
 }
 
 function ChevronRightIcon() {
@@ -298,15 +282,15 @@ export default function ProductionDashboard() {
   const [dateTo, setDateTo] = useState<Date>(() =>
     paramDate ? parse(paramDate, "MM-dd-yyyy", new Date()) : yesterdayDate
   );
-  const [hasCustomRange, setHasCustomRange] = useState(Boolean(paramDate));
   const [showDateRange, setShowDateRange] = useState(false);
   const [draftRange, setDraftRange] = useState<Range>({
     startDate: dateFrom,
     endDate: dateTo,
     key: "selection",
   });
-  const [selectedEmployeeFilter, setSelectedEmployeeFilter] = useState("");
-  const [showOnlyWithNotes, setShowOnlyWithNotes] = useState(false);
+  const [selectedEmployeeFilter, setSelectedEmployeeFilter] = useState(
+    paramEmployeeId || ""
+  );
   const [allNotesModalOpen, setAllNotesModalOpen] = useState(false);
 
   const [loading, setLoading] = useState(true);
@@ -319,27 +303,14 @@ export default function ProductionDashboard() {
   const [smrtDepartments, setSmrtDepartments] = useState<string[]>([]);
   const [smrtEmployees, setSmrtEmployees] = useState<{ id: number; name: string }[]>([]);
 
-  const [selectedEmpKey, setSelectedEmpKey] = useState<string | null>(null);
+  const [performanceRow, setPerformanceRow] = useState<ProductionRow | null>(null);
+  const [noteModalRowId, setNoteModalRowId] = useState<string | null>(null);
   const [activeNoteRowId, setActiveNoteRowId] = useState<string | null>(null);
   const [noteDrafts, setNoteDrafts] = useState<Record<string, string>>({});
   const [savingRowId, setSavingRowId] = useState<string | null>(null);
   const [findingCursor, setFindingCursor] = useState(0);
   const [mentionedUsersByRow, setMentionedUsersByRow] = useState<Record<string, string[]>>({});
   const textareaRefs = useRef<Map<string, HTMLTextAreaElement>>(new Map());
-  const urlHandledRef = useRef(false);
-
-  useEffect(() => {
-    if (empPeriodPreset === "yesterday") {
-      setDateFrom(yesterdayDate);
-      setDateTo(yesterdayDate);
-      setHasCustomRange(false);
-    } else if (empPeriodPreset !== "custom") {
-      const daysNum = parseInt(empPeriodPreset, 10);
-      setDateFrom(subDays(todayDate, Math.max(0, daysNum - 1)));
-      setDateTo(todayDate);
-      setHasCustomRange(false);
-    }
-  }, [empPeriodPreset, yesterdayDate, todayDate]);
 
   const periodInt = parseInt(periodDays, 10);
 
@@ -371,7 +342,7 @@ export default function ProductionDashboard() {
     };
   }, [effectiveFrom, effectiveTo]);
 
-  const loadData = useCallback(async () => {
+  const loadData = useCallback(async (signal?: AbortSignal) => {
     setLoading(true);
     try {
       const fromStr = format(effectiveFrom, "yyyy-MM-dd");
@@ -380,12 +351,14 @@ export default function ProductionDashboard() {
       const prevToStr = format(prevComparisonRange.to, "yyyy-MM-dd");
 
       const [depsRes, briefsRes, usersRes, ppohRes, prevPpohRes] = await Promise.all([
-        fetch("/api/departments"),
-        fetch(`/api/brief_history?date_from=${briefFetchRange.from}&date_to=${briefFetchRange.to}&sync=false`),
-        fetch("/api/users"),
-        fetch(`/api/ppohMaster?page=1&page_size=10000&from_date=${fromStr}&to_date=${toStr}`),
-        fetch(`/api/ppohMaster?page=1&page_size=10000&from_date=${prevFromStr}&to_date=${prevToStr}`),
+        fetch("/api/departments", { signal }),
+        fetch(`/api/brief_history?date_from=${briefFetchRange.from}&date_to=${briefFetchRange.to}&sync=false`, { signal }),
+        fetch("/api/users", { signal }),
+        fetch(`/api/ppohMaster?page=1&page_size=10000&from_date=${fromStr}&to_date=${toStr}`, { signal }),
+        fetch(`/api/ppohMaster?page=1&page_size=10000&from_date=${prevFromStr}&to_date=${prevToStr}`, { signal }),
       ]);
+
+      if (signal?.aborted) return;
 
       if (depsRes.ok) {
         const depsData: Department[] = await depsRes.json();
@@ -422,14 +395,20 @@ export default function ProductionDashboard() {
         setPrevDayPpohRows(Array.isArray(prevData.rows) ? prevData.rows : []);
       }
     } catch (error) {
-      console.error(error);
+      if (signal?.aborted || (error instanceof DOMException && error.name === "AbortError")) {
+        return;
+      }
+      toast.error("Failed to load dashboard data");
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
   }, [briefFetchRange.from, briefFetchRange.to, effectiveFrom, effectiveTo, prevComparisonRange.from, prevComparisonRange.to]);
 
   useEffect(() => {
-    loadData();
+    const controller = new AbortController();
+    const timer = Promise.resolve().then(() => loadData(controller.signal));
+    void timer;
+    return () => controller.abort();
   }, [loadData]);
 
   const departmentFilterOptions = useMemo(() => {
@@ -684,152 +663,82 @@ export default function ProductionDashboard() {
     return rows;
   }, [departmentRows, deptKpiFilter, deptSort, deptKpiStats.lowestDept]);
 
-  const employeeAggregates = useMemo<EmployeeAggregate[]>(() => {
-    const grouped = new Map<string, ProductionRow[]>();
-    ppohRows.forEach((row) => {
-      const key = row.external_id ? String(row.external_id) : row.employee_name;
-      const list = grouped.get(key) || [];
-      list.push(row);
-      grouped.set(key, list);
-    });
+  const deptFilteredRows = useMemo(() => {
+    if (!selectedDepartment) return ppohRows;
+    return ppohRows.filter((r) => r.department === selectedDepartment);
+  }, [ppohRows, selectedDepartment]);
 
-    const result: EmployeeAggregate[] = [];
-    const seenKeys = new Set<string>();
-
-    const buildAggregate = (key: string, name: string, externalId: number | null, rows: ProductionRow[]) => {
-      const ppohValid = rows.filter((r) => Number(r.ppoh) > 0);
-      const targetValid = rows.filter((r) => Number(r.target_ppoh) > 0);
-
-      const actualPpoh = ppohValid.length
-        ? ppohValid.reduce((sum, r) => sum + Number(r.ppoh), 0) / ppohValid.length
-        : null;
-      const targetPpoh = targetValid.length
-        ? targetValid.reduce((sum, r) => sum + Number(r.target_ppoh), 0) / targetValid.length
-        : null;
-      const pctOfTarget =
-        actualPpoh !== null && targetPpoh !== null && targetPpoh > 0
-          ? Math.round((actualPpoh / targetPpoh) * 100)
-          : null;
-      const notesCount = rows.filter((r) => Boolean((r.notes || "").trim())).length;
-      const dept = rows.find((r) => Boolean(r.department))?.department || "—";
-
-      result.push({
-        key,
-        externalId,
-        name,
-        department: dept,
-        actualPpoh,
-        targetPpoh,
-        pctOfTarget,
-        notesCount,
-        rows,
-      });
-    };
-
-    grouped.forEach((rows, key) => {
-      seenKeys.add(key);
-      buildAggregate(key, rows[0].employee_name, rows[0].external_id ?? null, rows);
-    });
-
-    if (!showOnlyWithNotes) {
-      smrtEmployees.forEach((emp) => {
-        const key = String(emp.id);
-        if (!seenKeys.has(key)) {
-          buildAggregate(key, emp.name, emp.id, []);
-        }
-      });
-    }
-
-    return result
-      .filter((item) => {
-        if (selectedDepartment && item.department !== selectedDepartment) {
-          return false;
-        }
-        if (showOnlyWithNotes && item.notesCount === 0) {
-          return false;
-        }
-        return true;
-      })
-      .sort((a, b) => {
-        if (a.pctOfTarget === null && b.pctOfTarget === null) {
-          return a.name.localeCompare(b.name);
-        }
-        if (a.pctOfTarget === null) return 1;
-        if (b.pctOfTarget === null) return -1;
-        if (a.pctOfTarget !== b.pctOfTarget) return a.pctOfTarget - b.pctOfTarget;
-        return a.name.localeCompare(b.name);
-      });
-  }, [ppohRows, smrtEmployees, selectedDepartment, showOnlyWithNotes]);
+  const noDataEmployees = useMemo(() => {
+    const activeKeys = new Set(
+      ppohRows.map((r) => (r.external_id ? String(r.external_id) : r.employee_name))
+    );
+    return smrtEmployees.filter((emp) => !activeKeys.has(String(emp.id)));
+  }, [ppohRows, smrtEmployees]);
 
   const departmentSelectOptions = useMemo<SearchSelectOption[]>(
     () => departmentFilterOptions.map((dep) => ({ value: dep, label: dep })),
     [departmentFilterOptions]
   );
 
-  const employeeSelectOptions = useMemo<SearchSelectOption[]>(
-    () =>
-      [...employeeAggregates]
-        .sort((a, b) => a.name.localeCompare(b.name))
-        .map((emp) => ({
-          value: emp.key,
-          label: emp.name,
-          subLabel: emp.department !== "—" ? emp.department : undefined,
-        })),
-    [employeeAggregates]
-  );
-
-  useEffect(() => {
-    if (urlHandledRef.current || loading || !paramEmployeeId || employeeAggregates.length === 0) {
-      return;
-    }
-    const found = employeeAggregates.find(
-      (emp) => String(emp.externalId || "") === paramEmployeeId
-    );
-    if (found) {
-      urlHandledRef.current = true;
-      setActiveTab("employees");
-      setSelectedEmployeeFilter(found.key);
-      setSelectedEmpKey(found.key);
-    }
-  }, [loading, paramEmployeeId, employeeAggregates]);
+  const employeeSelectOptions = useMemo<SearchSelectOption[]>(() => {
+    const map = new Map<string, SearchSelectOption>();
+    smrtEmployees.forEach((emp) => {
+      map.set(String(emp.id), { value: String(emp.id), label: emp.name });
+    });
+    ppohRows.forEach((row) => {
+      const key = row.external_id ? String(row.external_id) : row.employee_name;
+      if (!map.has(key)) {
+        map.set(key, {
+          value: key,
+          label: row.employee_name,
+          subLabel: row.department || undefined,
+        });
+      }
+    });
+    return Array.from(map.values()).sort((a, b) => a.label.localeCompare(b.label));
+  }, [smrtEmployees, ppohRows]);
 
   const empKpiStats = useMemo(() => {
-    const withData = employeeAggregates.filter((e) => e.pctOfTarget !== null);
-    const atOrAbove = withData.filter((e) => (e.pctOfTarget || 0) >= 100);
-    const above105 = withData.filter((e) => (e.pctOfTarget || 0) >= 105);
-    const below = withData.filter((e) => (e.pctOfTarget || 0) < 100);
-    const noData = employeeAggregates.filter((e) => e.pctOfTarget === null);
+    const withTarget = deptFilteredRows.filter((r) => Number(r.target_ppoh) > 0);
+    const atOrAbove = withTarget.filter((r) => Number(r.efficiency) >= 100);
+    const above105 = withTarget.filter((r) => Number(r.efficiency) >= 105);
+    const below = withTarget.filter((r) => Number(r.efficiency) < 100);
 
-    const avgPct = withData.length
-      ? Math.round(withData.reduce((sum, e) => sum + (e.pctOfTarget || 0), 0) / withData.length)
+    const avgPct = withTarget.length
+      ? Math.round(
+          withTarget.reduce((sum, r) => sum + Number(r.efficiency), 0) /
+            withTarget.length
+        )
       : null;
 
     const prevValid = prevDayPpohRows.filter(
       (r) =>
         (!selectedDepartment || r.department === selectedDepartment) &&
-        Number(r.ppoh) > 0 &&
         Number(r.target_ppoh) > 0
     );
     const prevAvgPct = prevValid.length
       ? Math.round(
-          prevValid.reduce((sum, r) => sum + (Number(r.ppoh) / Number(r.target_ppoh)) * 100, 0) /
+          prevValid.reduce((sum, r) => sum + Number(r.efficiency), 0) /
             prevValid.length
         )
       : null;
     const avgDelta = avgPct !== null && prevAvgPct !== null ? avgPct - prevAvgPct : null;
 
-    const groupByDept = (items: EmployeeAggregate[]) => {
+    const groupByDept = (items: ProductionRow[]) => {
       const map = new Map<string, number>();
       items.forEach((item) => {
-        if (!item.department || item.department === "—") return;
+        if (!item.department) return;
         map.set(item.department, (map.get(item.department) || 0) + 1);
       });
       return Array.from(map.entries()).sort((a, b) => b[1] - a[1]);
     };
 
+    const totalPeople = smrtEmployees.length;
+
     return {
-      totalPeople: employeeAggregates.length,
-      withDataCount: withData.length,
+      totalPeople,
+      totalRows: deptFilteredRows.length,
+      withDataCount: withTarget.length,
       avgPct,
       avgDelta,
       atOrAboveCount: atOrAbove.length,
@@ -837,43 +746,62 @@ export default function ProductionDashboard() {
       aboveDepts: groupByDept(atOrAbove),
       belowCount: below.length,
       belowDepts: groupByDept(below),
-      noDataCount: noData.length,
+      noDataCount: noDataEmployees.length,
     };
-  }, [employeeAggregates, prevDayPpohRows, selectedDepartment]);
+  }, [
+    deptFilteredRows,
+    noDataEmployees.length,
+    prevDayPpohRows,
+    selectedDepartment,
+    smrtEmployees.length,
+  ]);
 
-  const filteredEmployees = useMemo(() => {
-    let list = employeeAggregates;
+  const filteredRows = useMemo(() => {
+    let list = deptFilteredRows;
     if (selectedEmployeeFilter) {
-      list = list.filter((e) => e.key === selectedEmployeeFilter);
+      list = list.filter(
+        (r) => String(r.external_id || r.employee_name) === selectedEmployeeFilter
+      );
     }
     if (empStatusFilter === "above") {
-      return list.filter((e) => e.pctOfTarget !== null && e.pctOfTarget >= 100);
+      return list.filter(
+        (r) => Number(r.target_ppoh) > 0 && Number(r.efficiency) >= 100
+      );
     }
     if (empStatusFilter === "below") {
-      return list.filter((e) => e.pctOfTarget !== null && e.pctOfTarget < 100);
-    }
-    if (empStatusFilter === "no_data") {
-      return list.filter((e) => e.pctOfTarget === null);
+      return list.filter(
+        (r) => Number(r.target_ppoh) > 0 && Number(r.efficiency) < 100
+      );
     }
     return list;
-  }, [employeeAggregates, selectedEmployeeFilter, empStatusFilter]);
+  }, [deptFilteredRows, selectedEmployeeFilter, empStatusFilter]);
 
-  const visibleEmployees = showAllEmployees
-    ? filteredEmployees
-    : filteredEmployees.slice(0, 10);
+  const filteredNoDataEmployees = useMemo(() => {
+    if (!selectedEmployeeFilter) return noDataEmployees;
+    return noDataEmployees.filter(
+      (emp) => String(emp.id) === selectedEmployeeFilter
+    );
+  }, [noDataEmployees, selectedEmployeeFilter]);
 
-  const selectedEmployee = useMemo(
-    () => employeeAggregates.find((e) => e.key === selectedEmpKey) || null,
-    [employeeAggregates, selectedEmpKey]
+  const visibleRows = showAllEmployees
+    ? filteredRows
+    : filteredRows.slice(0, 10);
+
+  const visibleNoDataEmployees = showAllEmployees
+    ? filteredNoDataEmployees
+    : filteredNoDataEmployees.slice(0, 10);
+
+  const noteModalRow = useMemo(
+    () => ppohRows.find((r) => r.id === noteModalRowId) || null,
+    [ppohRows, noteModalRowId]
   );
 
-  const openEmployeeModal = (emp: EmployeeAggregate) => {
-    const initialDrafts: Record<string, string> = {};
-    emp.rows.forEach((r) => {
-      initialDrafts[r.id] = r.notes || "";
-    });
-    setNoteDrafts((prev) => ({ ...prev, ...initialDrafts }));
-    setSelectedEmpKey(emp.key);
+  const openNoteModal = (row: ProductionRow) => {
+    setNoteDrafts((prev) => ({
+      ...prev,
+      [row.id]: prev[row.id] ?? row.notes ?? "",
+    }));
+    setNoteModalRowId(row.id);
   };
 
   const syncMentionedUsersForRow = (rowId: string, text: string) => {
@@ -930,6 +858,7 @@ export default function ProductionDashboard() {
         });
         setMentionedUsersByRow((prev) => ({ ...prev, [row.id]: [] }));
       }
+      setNoteModalRowId(null);
     } finally {
       setSavingRowId(null);
     }
@@ -966,21 +895,31 @@ export default function ProductionDashboard() {
     }
 
     const headers = [
+      "Date",
       "Employee",
       "Department",
-      "Actual PPOH",
+      "Pieces",
+      "Value",
+      "Hours",
+      "PPOH",
       "Target PPOH",
-      "% of Target",
-      "Notes Count",
+      "Delta vs Target",
+      "Efficiency (%)",
+      "Notes",
     ];
-    const lines = filteredEmployees.map((emp) =>
+    const lines = filteredRows.map((row) =>
       [
-        csvCell(emp.name),
-        csvCell(emp.department),
-        csvCell(emp.actualPpoh !== null ? emp.actualPpoh.toFixed(1) : "—"),
-        csvCell(emp.targetPpoh !== null ? emp.targetPpoh.toFixed(1) : "—"),
-        csvCell(emp.pctOfTarget !== null ? `${emp.pctOfTarget}%` : "No data"),
-        csvCell(emp.notesCount),
+        csvCell(String(row.date)),
+        csvCell(row.employee_name),
+        csvCell(row.department),
+        csvCell(row.pieces),
+        csvCell(row.value),
+        csvCell(row.hours),
+        csvCell(row.ppoh),
+        csvCell(row.target_ppoh),
+        csvCell(row.delta_ppoh),
+        csvCell(`${row.efficiency}%`),
+        csvCell(row.notes || ""),
       ].join(",")
     );
     const csv = [headers.map(csvCell).join(","), ...lines].join("\n");
@@ -1088,7 +1027,13 @@ export default function ProductionDashboard() {
                 value={empPeriodPreset}
                 onChange={(next) => {
                   setEmpPeriodPreset(next);
-                  if (next === "7" || next === "14" || next === "30" || next === "90") {
+                  if (next === "yesterday") {
+                    setDateFrom(yesterdayDate);
+                    setDateTo(yesterdayDate);
+                  } else if (next !== "custom") {
+                    const daysNum = parseInt(next, 10);
+                    setDateFrom(subDays(todayDate, Math.max(0, daysNum - 1)));
+                    setDateTo(todayDate);
                     setPeriodDays(next);
                   }
                 }}
@@ -1142,7 +1087,7 @@ export default function ProductionDashboard() {
           options={[
             {
               value: "employees",
-              label: t("v2.tabEmployees", { count: empKpiStats.totalPeople }),
+              label: t("v2.tabEmployees", { count: empKpiStats.totalRows }),
             },
             { value: "departments", label: t("v2.tabDepartments") },
           ]}
@@ -1939,7 +1884,6 @@ export default function ProductionDashboard() {
                                 }
                                 setDateFrom(from);
                                 setDateTo(to);
-                                setHasCustomRange(true);
                                 const yKey = format(yesterdayDate, "yyyy-MM-dd");
                                 if (
                                   format(from, "yyyy-MM-dd") === yKey &&
@@ -1968,7 +1912,7 @@ export default function ProductionDashboard() {
                     {
                       value: "all",
                       label: t("v2.employees.filterAll", {
-                        count: empKpiStats.totalPeople,
+                        count: empKpiStats.totalRows,
                       }),
                     },
                     {
@@ -1992,114 +1936,291 @@ export default function ProductionDashboard() {
                   ]}
                 />
 
-                <Below90Report onSaved={loadData} />
+                <Below90Report onSaved={() => void loadData()} />
               </div>
             </div>
 
-            {visibleEmployees.length === 0 ? (
+            {empStatusFilter === "no_data" ? (
+              visibleNoDataEmployees.length === 0 ? (
+                <div className={styles.emptyState}>{t("v2.employees.empty")}</div>
+              ) : (
+                <>
+                  <div className={styles.empTableScroll}>
+                    <div className={styles.empTableInner}>
+                      <div className={styles.empTableHead}>
+                        <span className={styles.empOverline}>
+                          {t("v2.employees.colEmployee")}
+                        </span>
+                        <span className={styles.empOverline}>{t("table.date")}</span>
+                        <span className={`${styles.empOverline} ${styles.empOverlineRight}`}>
+                          {t("table.pieces")}
+                        </span>
+                        <span className={`${styles.empOverline} ${styles.empOverlineRight}`}>
+                          {t("table.value")}
+                        </span>
+                        <span className={`${styles.empOverline} ${styles.empOverlineRight}`}>
+                          {t("table.hours")}
+                        </span>
+                        <span className={`${styles.empOverline} ${styles.empOverlineRight}`}>
+                          {t("v2.employees.colActual")}
+                        </span>
+                        <span className={`${styles.empOverline} ${styles.empOverlineRight}`}>
+                          {t("v2.employees.colTarget")}
+                        </span>
+                        <span className={`${styles.empOverline} ${styles.empOverlineRight}`}>
+                          {t("table.deltaVsTarget")}
+                        </span>
+                        <span className={styles.empOverline} />
+                        <span className={`${styles.empOverline} ${styles.empOverlineRight}`}>
+                          {t("v2.employees.colPct")}
+                        </span>
+                        <span className={`${styles.empOverline} ${styles.empOverlineRight}`}>
+                          {t("v2.employees.colNotes")}
+                        </span>
+                      </div>
+
+                      {visibleNoDataEmployees.map((emp) => (
+                        <div key={emp.id} className={styles.empRow}>
+                          <span className={styles.empPerson}>
+                            <span
+                              className={styles.empAvatar}
+                              style={{ backgroundColor: getAvatarBg(emp.name) }}
+                            >
+                              {getInitials(emp.name)}
+                            </span>
+                            <span className={styles.empNameWrap}>
+                              <span className={`${styles.empName} rr-mask`}>{emp.name}</span>
+                              <span className={styles.empDept}>—</span>
+                            </span>
+                          </span>
+                          <span className={styles.empDateCell}>—</span>
+                          <span className={styles.empNumSecondary}>—</span>
+                          <span className={styles.empNumSecondary}>—</span>
+                          <span className={styles.empNumSecondary}>—</span>
+                          <span className={styles.empNumPrimary}>—</span>
+                          <span className={styles.empNumSecondary}>—</span>
+                          <span className={styles.empNumSecondary}>—</span>
+                          <span className={styles.progressTrack}>
+                            <span className={styles.progressFillMuted} style={{ width: "0%" }} />
+                          </span>
+                          <span className={`${styles.empPctCell} ${styles.statMuted}`}>
+                            {t("v2.employees.noDataLabel")}
+                          </span>
+                          <span className={styles.empNotesCell} />
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className={styles.employeesFooter}>
+                    <span className={styles.employeesFooterText}>
+                      {t("v2.employees.showingOf", {
+                        shown: visibleNoDataEmployees.length,
+                        total: filteredNoDataEmployees.length,
+                      })}
+                    </span>
+
+                    {filteredNoDataEmployees.length > 10 && (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => setShowAllEmployees((prev) => !prev)}
+                      >
+                        {showAllEmployees
+                          ? t("v2.employees.showLess")
+                          : t("v2.employees.showAll", {
+                              total: filteredNoDataEmployees.length,
+                            })}
+                      </Button>
+                    )}
+                  </div>
+                </>
+              )
+            ) : visibleRows.length === 0 ? (
               <div className={styles.emptyState}>{t("v2.employees.empty")}</div>
             ) : (
               <>
-                <div className={styles.empTableHead}>
-                  <span className={styles.empOverline}>
-                    {t("v2.employees.colEmployee")}
-                  </span>
-                  <span className={`${styles.empOverline} ${styles.empOverlineRight}`}>
-                    {t("v2.employees.colActual")}
-                  </span>
-                  <span className={`${styles.empOverline} ${styles.empOverlineRight}`}>
-                    {t("v2.employees.colTarget")}
-                  </span>
-                  <span className={styles.empOverline} />
-                  <span className={`${styles.empOverline} ${styles.empOverlineRight}`}>
-                    {t("v2.employees.colPct")}
-                  </span>
-                  <span className={`${styles.empOverline} ${styles.empOverlineRight}`}>
-                    {t("v2.employees.colNotes")}
-                  </span>
-                </div>
+                <div className={styles.empTableScroll}>
+                  <div className={styles.empTableInner}>
+                    <div className={styles.empTableHead}>
+                      <span className={styles.empOverline}>
+                        {t("v2.employees.colEmployee")}
+                      </span>
+                      <span className={styles.empOverline}>{t("table.date")}</span>
+                      <span className={`${styles.empOverline} ${styles.empOverlineRight}`}>
+                        {t("table.pieces")}
+                      </span>
+                      <span className={`${styles.empOverline} ${styles.empOverlineRight}`}>
+                        {t("table.value")}
+                      </span>
+                      <span className={`${styles.empOverline} ${styles.empOverlineRight}`}>
+                        {t("table.hours")}
+                      </span>
+                      <span className={`${styles.empOverline} ${styles.empOverlineRight}`}>
+                        {t("v2.employees.colActual")}
+                      </span>
+                      <span className={`${styles.empOverline} ${styles.empOverlineRight}`}>
+                        {t("v2.employees.colTarget")}
+                      </span>
+                      <span className={`${styles.empOverline} ${styles.empOverlineRight}`}>
+                        {t("table.deltaVsTarget")}
+                      </span>
+                      <span className={styles.empOverline} />
+                      <span className={`${styles.empOverline} ${styles.empOverlineRight}`}>
+                        {t("v2.employees.colPct")}
+                      </span>
+                      <span className={`${styles.empOverline} ${styles.empOverlineRight}`}>
+                        {t("v2.employees.colNotes")}
+                      </span>
+                    </div>
 
-                {visibleEmployees.map((emp) => {
-                  const pct = emp.pctOfTarget;
-                  const barWidth = pct !== null ? Math.min(100, pct) : 0;
-                  const barClass =
-                    pct === null
-                      ? styles.progressFillMuted
-                      : pct >= 100
-                      ? styles.progressFillSuccess
-                      : styles.progressFillDanger;
-                  const pctColorClass =
-                    pct === null
-                      ? styles.statMuted
-                      : pct >= 100
-                      ? styles.statSuccess
-                      : styles.statDanger;
-                  const isHighlighted =
-                    paramEmployeeId && String(emp.externalId || "") === paramEmployeeId;
+                    {visibleRows.map((row) => {
+                      const hasTarget = Number(row.target_ppoh) > 0;
+                      const pct = hasTarget ? Number(row.efficiency) : null;
+                      const barWidth = pct !== null ? Math.min(100, Math.max(0, pct)) : 0;
+                      const barClass =
+                        pct === null
+                          ? styles.progressFillMuted
+                          : pct >= 100
+                          ? styles.progressFillSuccess
+                          : styles.progressFillDanger;
+                      const pctColorClass =
+                        pct === null
+                          ? styles.statMuted
+                          : pct >= 100
+                          ? styles.statSuccess
+                          : styles.statDanger;
+                      const deltaClass =
+                        row.delta_ppoh < 0
+                          ? styles.statDanger
+                          : row.delta_ppoh === 0
+                          ? styles.statWarning
+                          : styles.statSuccess;
+                      const isHighlighted =
+                        paramEmployeeId &&
+                        String(row.external_id || "") === paramEmployeeId;
+                      const hasNote = Boolean((row.notes || "").trim());
 
-                  return (
-                    <button
-                      key={emp.key}
-                      type="button"
-                      className={`${styles.empRow} ${
-                        isHighlighted ? styles.empRowHighlighted : ""
-                      }`}
-                      onClick={() => openEmployeeModal(emp)}
-                    >
-                      <span className={styles.empPerson}>
-                        <span
-                          className={styles.empAvatar}
-                          style={{ backgroundColor: getAvatarBg(emp.name) }}
+                      return (
+                        <div
+                          key={row.id}
+                          className={`${styles.empRow} ${
+                            isHighlighted ? styles.empRowHighlighted : ""
+                          }`}
+                          onClick={() => setPerformanceRow(row)}
                         >
-                          {getInitials(emp.name)}
-                        </span>
-                        <span className={styles.empNameWrap}>
-                          <span className={styles.empName}>{emp.name}</span>
-                          <span className={styles.empDept}>{emp.department}</span>
-                        </span>
-                      </span>
+                          <button
+                            type="button"
+                            className={styles.empPerson}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setPerformanceRow(row);
+                            }}
+                            aria-label={t("performance.open", {
+                              name: row.employee_name,
+                            })}
+                          >
+                            <span
+                              className={styles.empAvatar}
+                              style={{ backgroundColor: getAvatarBg(row.employee_name) }}
+                            >
+                              {getInitials(row.employee_name)}
+                            </span>
+                            <span className={styles.empNameWrap}>
+                              <span className={`${styles.empName} rr-mask`}>
+                                {row.employee_name}
+                              </span>
+                              <span className={styles.empDept}>{row.department}</span>
+                            </span>
+                          </button>
 
-                      <span className={styles.empNumPrimary}>
-                        {formatOneDecimal(emp.actualPpoh)}
-                      </span>
-
-                      <span className={styles.empNumSecondary}>
-                        {formatOneDecimal(emp.targetPpoh)}
-                      </span>
-
-                      <span className={styles.progressTrack}>
-                        <span className={barClass} style={{ width: `${barWidth}%` }} />
-                      </span>
-
-                      <span className={`${styles.empPctCell} ${pctColorClass}`}>
-                        {pct !== null ? `${pct}%` : t("v2.employees.noDataLabel")}
-                      </span>
-
-                      <span className={styles.empNotesCell}>
-                        {emp.notesCount > 0 ? (
-                          <span className={styles.notesPill}>
-                            <MessageIcon />
-                            <span>{emp.notesCount}</span>
+                          <span className={styles.empDateCell}>
+                            <span className={styles.empMobileLabel}>{t("table.date")}</span>
+                            {String(row.date)}
                           </span>
-                        ) : emp.rows.length > 0 ? (
-                          <span className={styles.notesAddHint} aria-hidden="true">
-                            <MessageIcon />
+
+                          <span className={styles.empNumSecondary}>
+                            <span className={styles.empMobileLabel}>{t("table.pieces")}</span>
+                            {row.pieces}
                           </span>
-                        ) : null}
-                      </span>
-                    </button>
-                  );
-                })}
+
+                          <span className={styles.empNumSecondary}>
+                            <span className={styles.empMobileLabel}>{t("table.value")}</span>
+                            {row.value}
+                          </span>
+
+                          <span className={styles.empNumSecondary}>
+                            <span className={styles.empMobileLabel}>{t("table.hours")}</span>
+                            {row.hours}
+                          </span>
+
+                          <span className={styles.empNumPrimary}>
+                            <span className={styles.empMobileLabel}>
+                              {t("v2.employees.colActual")}
+                            </span>
+                            {row.ppoh}
+                          </span>
+
+                          <span className={styles.empNumSecondary}>
+                            <span className={styles.empMobileLabel}>
+                              {t("v2.employees.colTarget")}
+                            </span>
+                            {row.target_ppoh}
+                          </span>
+
+                          <span className={`${styles.empNumPrimary} ${deltaClass}`}>
+                            <span className={styles.empMobileLabel}>
+                              {t("table.deltaVsTarget")}
+                            </span>
+                            {row.delta_ppoh > 0 ? `+${row.delta_ppoh}` : row.delta_ppoh}
+                          </span>
+
+                          <span className={styles.progressTrack}>
+                            <span className={barClass} style={{ width: `${barWidth}%` }} />
+                          </span>
+
+                          <span className={`${styles.empPctCell} ${pctColorClass}`}>
+                            {pct !== null ? `${pct}%` : "—"}
+                          </span>
+
+                          <span className={styles.empNotesCell}>
+                            <button
+                              type="button"
+                              className={styles.notesTriggerBtn}
+                              title={hasNote ? row.notes : t("v2.employees.addNote")}
+                              aria-label={hasNote ? row.notes : t("v2.employees.addNote")}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                openNoteModal(row);
+                              }}
+                            >
+                              {hasNote ? (
+                                <span className={styles.notesPill}>
+                                  <MessageIcon />
+                                  <span>1</span>
+                                </span>
+                              ) : (
+                                <span className={styles.notesAddHint} aria-hidden="true">
+                                  <MessageIcon />
+                                </span>
+                              )}
+                            </button>
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
 
                 <div className={styles.employeesFooter}>
                   <span className={styles.employeesFooterText}>
                     {t("v2.employees.showingOf", {
-                      shown: visibleEmployees.length,
-                      total: filteredEmployees.length,
+                      shown: visibleRows.length,
+                      total: filteredRows.length,
                     })}
                   </span>
 
-                  {filteredEmployees.length > 10 && (
+                  {filteredRows.length > 10 && (
                     <Button
                       variant="secondary"
                       size="sm"
@@ -2108,7 +2229,7 @@ export default function ProductionDashboard() {
                       {showAllEmployees
                         ? t("v2.employees.showLess")
                         : t("v2.employees.showAll", {
-                            total: filteredEmployees.length,
+                            total: filteredRows.length,
                           })}
                     </Button>
                   )}
@@ -2119,167 +2240,146 @@ export default function ProductionDashboard() {
         </>
       )}
 
+      {performanceRow && (
+        <EmployeePerformance
+          key={performanceRow.id}
+          row={performanceRow}
+          onClose={() => setPerformanceRow(null)}
+          onSaved={() => void loadData()}
+        />
+      )}
+
       <Modal
-        open={Boolean(selectedEmployee)}
+        open={Boolean(noteModalRow)}
         onClose={() => {
-          setSelectedEmpKey(null);
+          setNoteModalRowId(null);
           setActiveNoteRowId(null);
         }}
-        title={selectedEmployee?.name || ""}
+        title={noteModalRow?.employee_name || ""}
         subtitle={
-          selectedEmployee
-            ? t("v2.employees.modalSubtitle", {
-                department: selectedEmployee.department,
-                date: smrtDateLabel,
-              })
+          noteModalRow
+            ? `${noteModalRow.department} · ${String(noteModalRow.date)}`
             : undefined
         }
         footer={
-          <Button
-            variant="secondary"
-            size="md"
-            onClick={() => {
-              setSelectedEmpKey(null);
-              setActiveNoteRowId(null);
-            }}
-          >
-            {t("filters.cancel")}
-          </Button>
+          noteModalRow && (
+            <>
+              <Button
+                variant="secondary"
+                size="md"
+                onClick={() => {
+                  setNoteModalRowId(null);
+                  setActiveNoteRowId(null);
+                }}
+              >
+                {t("filters.cancel")}
+              </Button>
+              <Button
+                variant="primary"
+                size="md"
+                disabled={
+                  (noteDrafts[noteModalRow.id] ?? noteModalRow.notes ?? "") ===
+                    (noteModalRow.notes || "") ||
+                  savingRowId === noteModalRow.id
+                }
+                onClick={() => handleSaveRowNotes(noteModalRow)}
+              >
+                {savingRowId === noteModalRow.id
+                  ? t("v2.employees.savingNotes")
+                  : t("v2.employees.saveNotes")}
+              </Button>
+            </>
+          )
         }
       >
-        {selectedEmployee && (
+        {noteModalRow && (
           <div className={styles.modalStack}>
-            {selectedEmployee.rows.length === 0 ? (
-              <div className={styles.emptyState}>{t("v2.employees.empty")}</div>
-            ) : (
-              <div className={styles.breakdownList}>
-                {selectedEmployee.rows.map((row) => {
-                  const noteValue = noteDrafts[row.id] ?? row.notes ?? "";
-                  const isDirty = noteValue !== (row.notes || "");
-
-                  return (
-                    <div key={row.id} className={styles.breakdownCard}>
-                      <div className={styles.breakdownTop}>
-                        <span className={styles.breakdownDate}>
-                          {row.date} · {row.department}
-                        </span>
-                        <Badge
-                          tone={
-                            row.efficiency < 100
-                              ? "danger"
-                              : row.efficiency === 100
-                              ? "warning"
-                              : "success"
-                          }
-                        >
-                          {`${row.efficiency}%`}
-                        </Badge>
-                      </div>
-
-                      <div className={styles.metricsGrid}>
-                        <div className={styles.metricItem}>
-                          <span className={styles.metricLabel}>{t("table.pieces")}</span>
-                          <span className={styles.metricValue}>{row.pieces}</span>
-                        </div>
-                        <div className={styles.metricItem}>
-                          <span className={styles.metricLabel}>{t("table.value")}</span>
-                          <span className={styles.metricValue}>{row.value}</span>
-                        </div>
-                        <div className={styles.metricItem}>
-                          <span className={styles.metricLabel}>{t("table.hours")}</span>
-                          <span className={styles.metricValue}>{row.hours}</span>
-                        </div>
-                        <div className={styles.metricItem}>
-                          <span className={styles.metricLabel}>
-                            {t("table.deltaVsTarget")}
-                          </span>
-                          <span
-                            className={`${styles.metricValue} ${
-                              row.delta_ppoh < 0
-                                ? styles.statDanger
-                                : row.delta_ppoh > 0
-                                ? styles.statSuccess
-                                : ""
-                            }`}
-                          >
-                            {row.delta_ppoh > 0 ? `+${row.delta_ppoh}` : row.delta_ppoh}
-                          </span>
-                        </div>
-                      </div>
-
-                      <div className={styles.noteEditorWrap}>
-                        <label className={styles.noteLabel}>{t("table.notes")}</label>
-                        <div className={styles.mentionsWrap}>
-                          <textarea
-                            className={styles.noteTextarea}
-                            placeholder={t("v2.employees.noNotesYet")}
-                            value={noteValue}
-                            ref={(el) => {
-                              if (el) textareaRefs.current.set(row.id, el);
-                              else textareaRefs.current.delete(row.id);
-                            }}
-                            onFocus={() => setActiveNoteRowId(row.id)}
-                            onBlur={() =>
-                              setTimeout(() => {
-                                setActiveNoteRowId((curr) =>
-                                  curr === row.id ? null : curr
-                                );
-                              }, 150)
-                            }
-                            onChange={(e) => {
-                              const nextVal = e.target.value;
-                              setFindingCursor(e.target.selectionStart);
-                              syncMentionedUsersForRow(row.id, nextVal);
-                              setNoteDrafts((prev) => ({ ...prev, [row.id]: nextVal }));
-                            }}
-                          />
-                          <MentionsHelper
-                            users={users}
-                            isFocused={activeNoteRowId === row.id}
-                            value={noteValue}
-                            cursorPosition={findingCursor}
-                            onSelect={(pickedUser, start, end) => {
-                              const mention = `@${pickedUser.name} `;
-                              const nextText =
-                                noteValue.slice(0, start) +
-                                mention +
-                                noteValue.slice(end);
-                              const nextCursor = start + mention.length;
-                              setNoteDrafts((prev) => ({ ...prev, [row.id]: nextText }));
-                              setFindingCursor(nextCursor);
-                              setMentionedUsersByRow((prev) => {
-                                const list = prev[row.id] || [];
-                                return list.includes(pickedUser.id)
-                                  ? prev
-                                  : { ...prev, [row.id]: [...list, pickedUser.id] };
-                              });
-                              requestAnimationFrame(() => {
-                                const el = textareaRefs.current.get(row.id);
-                                el?.focus();
-                                el?.setSelectionRange(nextCursor, nextCursor);
-                              });
-                            }}
-                          />
-                        </div>
-
-                        <div className={styles.noteActionsRow}>
-                          <Button
-                            variant="primary"
-                            size="sm"
-                            disabled={!isDirty || savingRowId === row.id}
-                            onClick={() => handleSaveRowNotes(row)}
-                          >
-                            {savingRowId === row.id
-                              ? t("v2.employees.savingNotes")
-                              : t("v2.employees.saveNotes")}
-                          </Button>
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
+            <div className={styles.metricsGrid}>
+              <div className={styles.metricItem}>
+                <span className={styles.metricLabel}>{t("table.pieces")}</span>
+                <span className={styles.metricValue}>{noteModalRow.pieces}</span>
               </div>
-            )}
+              <div className={styles.metricItem}>
+                <span className={styles.metricLabel}>{t("table.value")}</span>
+                <span className={styles.metricValue}>{noteModalRow.value}</span>
+              </div>
+              <div className={styles.metricItem}>
+                <span className={styles.metricLabel}>{t("table.hours")}</span>
+                <span className={styles.metricValue}>{noteModalRow.hours}</span>
+              </div>
+              <div className={styles.metricItem}>
+                <span className={styles.metricLabel}>{t("table.deltaVsTarget")}</span>
+                <span
+                  className={`${styles.metricValue} ${
+                    noteModalRow.delta_ppoh < 0
+                      ? styles.statDanger
+                      : noteModalRow.delta_ppoh > 0
+                      ? styles.statSuccess
+                      : ""
+                  }`}
+                >
+                  {noteModalRow.delta_ppoh > 0
+                    ? `+${noteModalRow.delta_ppoh}`
+                    : noteModalRow.delta_ppoh}
+                </span>
+              </div>
+            </div>
+
+            <div className={styles.noteEditorWrap}>
+              <label className={styles.noteLabel}>{t("table.notes")}</label>
+              <div className={styles.mentionsWrap}>
+                <textarea
+                  className={styles.noteTextarea}
+                  placeholder={t("v2.employees.noNotesYet")}
+                  value={noteDrafts[noteModalRow.id] ?? noteModalRow.notes ?? ""}
+                  ref={(el) => {
+                    if (el) textareaRefs.current.set(noteModalRow.id, el);
+                    else textareaRefs.current.delete(noteModalRow.id);
+                  }}
+                  onFocus={() => setActiveNoteRowId(noteModalRow.id)}
+                  onBlur={() =>
+                    setTimeout(() => {
+                      setActiveNoteRowId((curr) =>
+                        curr === noteModalRow.id ? null : curr
+                      );
+                    }, 150)
+                  }
+                  onChange={(e) => {
+                    const nextVal = e.target.value;
+                    setFindingCursor(e.target.selectionStart);
+                    syncMentionedUsersForRow(noteModalRow.id, nextVal);
+                    setNoteDrafts((prev) => ({ ...prev, [noteModalRow.id]: nextVal }));
+                  }}
+                />
+                <MentionsHelper
+                  users={users}
+                  isFocused={activeNoteRowId === noteModalRow.id}
+                  value={noteDrafts[noteModalRow.id] ?? noteModalRow.notes ?? ""}
+                  cursorPosition={findingCursor}
+                  onSelect={(pickedUser, start, end) => {
+                    const noteValue =
+                      noteDrafts[noteModalRow.id] ?? noteModalRow.notes ?? "";
+                    const mention = `@${pickedUser.name} `;
+                    const nextText =
+                      noteValue.slice(0, start) + mention + noteValue.slice(end);
+                    const nextCursor = start + mention.length;
+                    setNoteDrafts((prev) => ({ ...prev, [noteModalRow.id]: nextText }));
+                    setFindingCursor(nextCursor);
+                    setMentionedUsersByRow((prev) => {
+                      const list = prev[noteModalRow.id] || [];
+                      return list.includes(pickedUser.id)
+                        ? prev
+                        : { ...prev, [noteModalRow.id]: [...list, pickedUser.id] };
+                    });
+                    requestAnimationFrame(() => {
+                      const el = textareaRefs.current.get(noteModalRow.id);
+                      el?.focus();
+                      el?.setSelectionRange(nextCursor, nextCursor);
+                    });
+                  }}
+                />
+              </div>
+            </div>
           </div>
         )}
       </Modal>

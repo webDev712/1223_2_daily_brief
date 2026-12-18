@@ -10,7 +10,7 @@ import UserCircle from "@/app/src/components/UserCircle";
 import Gallery from "@/app/src/components/Gallery";
 import { useDate } from "@/app/src/components/DateContext";
 import { Department, Finding, SavedBrief, Task, User } from "@/lib/types";
-import { Button, Modal, PageHeader, Badge } from "@/app/src/ui";
+import { Button, Field, Modal, PageHeader, Badge, Select } from "@/app/src/ui";
 import { BRIEF_HISTORY_LEGACY_UI } from "./briefHistoryConfig";
 import styles from "./briefHistory.module.css";
 
@@ -27,13 +27,27 @@ function csvCell(value: string | number): string {
   return `"${str.replace(/"/g, '""')}"`;
 }
 
-function DownloadIcon() {
+function DownloadIcon({ size = 14 }: { size?: number }) {
   return (
-    <svg width="14" height="14" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+    <svg width={size} height={size} viewBox="0 0 18 18" fill="none" aria-hidden="true">
       <path
         d="M15.75 11.25V14.25C15.75 14.6478 15.592 15.0294 15.3107 15.3107C15.0294 15.592 14.6478 15.75 14.25 15.75H3.75C3.35218 15.75 2.97064 15.592 2.68934 15.3107C2.40804 15.0294 2.25 14.6478 2.25 14.25V11.25M5.25 7.5L9 11.25M9 11.25L12.75 7.5M9 11.25V2.25"
         stroke="currentColor"
         strokeWidth="1.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function FilterIcon({ size = 16 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 18 18" fill="none" aria-hidden="true">
+      <path
+        d="M2.25 3.75H15.75L10.5 9.945V14.25L7.5 15.75V9.945L2.25 3.75Z"
+        stroke="currentColor"
+        strokeWidth="1.5"
         strokeLinecap="round"
         strokeLinejoin="round"
       />
@@ -171,6 +185,20 @@ export default function BriefHistory() {
   const [searchQuery, setSearchQuery] = useState("");
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
   const [showOnlyFindings, setShowOnlyFindings] = useState(false);
+  const [filterModalOpen, setFilterModalOpen] = useState(false);
+
+  const activeFiltersCount =
+    (selectedDepartment ? 1 : 0) +
+    (days !== "7" ? 1 : 0) +
+    (selectedLead ? 1 : 0) +
+    (status ? 1 : 0);
+
+  const resetFilters = () => {
+    setSelectedDepartment("");
+    setDays("7");
+    setSelectedLead("");
+    setStatus("");
+  };
 
   const dateBounds = useMemo(() => {
     const baseDate = parse(todayString, "yyyy-MM-dd", new Date());
@@ -456,7 +484,7 @@ export default function BriefHistory() {
         title={t("v2.title")}
         subtitle={t("v2.subtitle")}
         controls={
-          <>
+          <div className={styles.desktopHeaderControls}>
             {BRIEF_HISTORY_LEGACY_UI.showOnlyFindingsButton && (
               <Button
                 variant="secondary"
@@ -475,13 +503,13 @@ export default function BriefHistory() {
               <DownloadIcon />
               <span>{t("v2.exportCsv")}</span>
             </Button>
-          </>
+          </div>
         }
       />
 
-      <div className={styles.filtersRow}>
+      <div className={`${styles.filtersRow} ${styles.mainToolbarRow}`}>
         <select
-          className={styles.filterSelect}
+          className={`${styles.filterSelect} ${styles.desktopFilterSelect}`}
           value={selectedDepartment}
           onChange={(e) => setSelectedDepartment(e.target.value)}
           aria-label={t("all_departments")}
@@ -495,7 +523,7 @@ export default function BriefHistory() {
         </select>
 
         <select
-          className={styles.filterSelect}
+          className={`${styles.filterSelect} ${styles.desktopFilterSelect}`}
           value={days}
           onChange={(e) => setDays(e.target.value)}
           aria-label={t("all_history")}
@@ -507,7 +535,7 @@ export default function BriefHistory() {
         </select>
 
         <select
-          className={styles.filterSelect}
+          className={`${styles.filterSelect} ${styles.desktopFilterSelect}`}
           value={selectedLead}
           onChange={(e) => setSelectedLead(e.target.value)}
           aria-label={t("all_leads")}
@@ -522,7 +550,7 @@ export default function BriefHistory() {
 
         {BRIEF_HISTORY_LEGACY_UI.showStatusDropdown && (
           <select
-            className={styles.filterSelect}
+            className={`${styles.filterSelect} ${styles.desktopFilterSelect}`}
             value={status}
             onChange={(e) => setStatus(e.target.value)}
             aria-label={t("all_statuses")}
@@ -548,6 +576,46 @@ export default function BriefHistory() {
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
           />
+        </div>
+
+        <div className={styles.mobileToolbarActions}>
+          <button
+            type="button"
+            className={`${styles.iconActionBtn} ${
+              activeFiltersCount > 0 ? styles.iconActionBtnActive : ""
+            }`}
+            onClick={() => setFilterModalOpen(true)}
+            aria-label={t("v2.filters")}
+            title={t("v2.filters")}
+          >
+            <FilterIcon size={16} />
+            {activeFiltersCount > 0 && (
+              <span className={styles.filterBadge}>{activeFiltersCount}</span>
+            )}
+          </button>
+
+          {BRIEF_HISTORY_LEGACY_UI.showOnlyFindingsButton && (
+            <button
+              type="button"
+              className={styles.iconActionBtn}
+              onClick={() => setShowOnlyFindings(true)}
+              aria-label={t("v2.showOnlyFindings")}
+              title={t("v2.showOnlyFindings")}
+            >
+              <AlertIcon size={16} />
+            </button>
+          )}
+
+          <button
+            type="button"
+            className={styles.iconActionBtn}
+            onClick={handleExportCsv}
+            disabled={loading || briefs.length === 0}
+            aria-label={t("v2.exportCsv")}
+            title={t("v2.exportCsv")}
+          >
+            <DownloadIcon size={16} />
+          </button>
         </div>
       </div>
 
@@ -1546,6 +1614,85 @@ export default function BriefHistory() {
               (finding) => !selectedLead || finding.user_id === selectedLead
             )
           ) && <div className={styles.emptyState}>{t("no_findings")}</div>}
+        </div>
+      </Modal>
+
+      <Modal
+        open={filterModalOpen}
+        onClose={() => setFilterModalOpen(false)}
+        title={t("v2.filters")}
+        footer={
+          <div className={styles.filterModalFooter}>
+            <Button
+              variant="ghost"
+              size="md"
+              onClick={resetFilters}
+              disabled={activeFiltersCount === 0}
+            >
+              {t("v2.resetFilters")}
+            </Button>
+            <Button
+              variant="primary"
+              size="md"
+              onClick={() => setFilterModalOpen(false)}
+            >
+              {t("v2.applyFilters")}
+            </Button>
+          </div>
+        }
+      >
+        <div className={styles.filterModalBody}>
+          <Field label={t("v2.filterDepartment")}>
+            <Select
+              value={selectedDepartment}
+              onChange={(e) => setSelectedDepartment(e.target.value)}
+            >
+              <option value="">{t("all_departments")}</option>
+              {departments.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
+
+          <Field label={t("v2.filterPeriod")}>
+            <Select value={days} onChange={(e) => setDays(e.target.value)}>
+              <option value="7">{t("last_days", { days: 7 })}</option>
+              <option value="30">{t("last_days", { days: 30 })}</option>
+              <option value="90">{t("last_days", { days: 90 })}</option>
+              <option value="all">{t("all_history")}</option>
+            </Select>
+          </Field>
+
+          <Field label={t("v2.filterLead")}>
+            <Select
+              value={selectedLead}
+              onChange={(e) => setSelectedLead(e.target.value)}
+            >
+              <option value="">{t("all_leads")}</option>
+              {leads.map((l) => (
+                <option key={l.id} value={l.id}>
+                  {l.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
+
+          {BRIEF_HISTORY_LEGACY_UI.showStatusDropdown && (
+            <Field label={t("v2.filterStatus")}>
+              <Select
+                value={status}
+                onChange={(e) => setStatus(e.target.value)}
+              >
+                <option value="">{t("all_statuses")}</option>
+                <option value="submitted">{t("status_submitted")}</option>
+                <option value="progress">{t("status_in_progress")}</option>
+                <option value="incomplete">{t("status_incomplete")}</option>
+                <option value="not_started">{t("status_not_started")}</option>
+              </Select>
+            </Field>
+          )}
         </div>
       </Modal>
     </div>

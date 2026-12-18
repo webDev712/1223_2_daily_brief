@@ -76,8 +76,12 @@
 }
 
 .deptPickCard:disabled {
-  opacity: 0.55;
+  opacity: 0.65;
   cursor: not-allowed;
+}
+
+.deptPickCardAdded {
+  background-color: var(--db-bg-page);
 }
 
 .deptPickCardSelected {
@@ -119,6 +123,12 @@
 .checkboxBoxChecked {
   border-color: var(--db-brand);
   background-color: var(--db-brand);
+}
+
+.checkboxBoxAdded {
+  border-color: var(--db-border-strong);
+  background-color: var(--db-border-subtle);
+  color: var(--db-text-secondary);
 }
 
 .deptPickName {
@@ -517,10 +527,12 @@
 .openWizardBtn {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
-  height: max-content;
-  padding: 6px 12px;
-  border-radius: var(--db-radius-sm);
+  height: 32px;
+  margin: auto 0;
+  padding: 0 12px;
+  border-radius: 10px;
   border: 1px solid var(--db-brand-border);
   background-color: var(--db-brand-tint);
   color: var(--db-brand);

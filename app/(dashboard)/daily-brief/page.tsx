@@ -8,7 +8,8 @@ import { useEffect, useMemo, useState, useRef } from 'react';
 import getColorsFromName from '@/lib/color';
 import { addDays, format, isToday, isYesterday, parse } from "date-fns";
 import { toast } from 'sonner';
-import { Company, Covered, Report, SavedBrief, Shift, User, IdName, DailyLogRow, Department, Finding, Duty, Task } from '@/lib/types';
+import { Company, CompanyDayOff, Covered, Report, SavedBrief, Shift, User, IdName, DailyLogRow, Department, Finding, Duty, Task } from '@/lib/types';
+import { isDepartmentWorkingOn } from '@/lib/date';
 import './page.css'
 import modalStyles from './dailyBriefModals.module.css';
 import { Button, Field, Input, Modal, Select, Switch, Textarea } from '@/app/src/ui';
@@ -107,7 +108,7 @@ export default function DailyBrief() {
   const [mentionedUsers, setMentionedUsers] = useState<string[]>([])
 
   const changeBrief = (b: SavedBrief, action: string, values: Record<string, unknown> = {}) => {
-    const reportId = ['complete', 'undo', 'transfer', 'remove_transfer'].includes(action) ? Number(values.report_id) : null;
+    const reportId = ['complete', 'undo', 'transfer', 'remove_transfer', 'take', 'withdraw'].includes(action) ? Number(values.report_id) : null;
     if (reportId !== null) {
       if (savingReports.includes(reportId)) return Promise.resolve(false);
       setSavingReports(previous => [...previous, reportId]);
@@ -500,6 +501,7 @@ export default function DailyBrief() {
   const [calloutHolderId, setCalloutHolderId] = useState<string>('NULL')
   const privateName = (name: React.ReactNode) => <span className="rr-mask">{name}</span>;
   const [shifts, setShifts] = useState<Shift[]>([])
+  const [daysOff, setDaysOff] = useState<CompanyDayOff[]>([])
   const [selectedDepartment, setSelectedDepartment] = useState<string | null>(() => searchParams.get('department_id') || (!param_lead_id ? user.department_id ?? null : null))
   const [departments, setDepartments] = useState<Department[]>([])
   const [departmentsLoading, setDepartmentsLoading] = useState(true)
@@ -658,17 +660,28 @@ export default function DailyBrief() {
     return (!day_time || day_time.toLowerCase() === r.day_time.toLowerCase()) && (!duty || duty.user_id === r.holder_id) && (!user_id || user_id === r.holder_id)
   }
 
+  const activeDeptId = briefs.find(b => b.is_department_journal)?.department_id ?? selectedDepartment;
+  const departmentShifts = useMemo(
+    () => shifts.filter((s) => !s.archived && (!s.department_id || !activeDeptId || String(s.department_id) === String(activeDeptId))),
+    [shifts, activeDeptId]
+  );
+  const canAddShift = manager || user?.permissions.edit_reports === true || (user?.permissions.update_brief === true && company?.leads_can_edit_schedule !== false);
+
   const addShift = async () => {
+    if (!canAddShift) return;
     setLoading(true);
       const shift_res = await fetch('/api/shift', {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({name: `${formatTime12Hour(shiftFrom)} - ${formatTime12Hour(shiftTo)}`})
+      body: JSON.stringify({
+        name: `${formatTime12Hour(shiftFrom)} - ${formatTime12Hour(shiftTo)}`,
+        department_id: activeDeptId || undefined,
+      })
     })
     if (!shift_res.ok) {
-      console.log("Error while sending shift data.");
+      toast.error(translation('load_failed'));
       setLoading(false)
       return;
     }
@@ -751,6 +764,16 @@ export default function DailyBrief() {
       .catch(() => {
         console.log("Failed while fetching shifts");
       });
+
+    fetchCachedJson<CompanyDayOff[]>("/api/days-off", {
+      onUpdate: (fresh) => {
+        if (active && Array.isArray(fresh)) setDaysOff(fresh);
+      },
+    })
+      .then((days_off_data) => {
+        if (active && Array.isArray(days_off_data)) setDaysOff(days_off_data);
+      })
+      .catch(() => {});
 
     return () => {
       active = false;
@@ -875,7 +898,10 @@ export default function DailyBrief() {
   const departments_to_display = departments.filter(d => manager || user?.permissions.see_all_briefs
     || d.id === user?.department_id || allBriefs.some(b => b.department_id === d.id));
   const departmentBrief = briefs.find(b => b.is_department_journal);
+  const selectedDepObj = departments.find((d) => String(d.id) === String(selectedDepartment));
+  const depWorkingToday = !selectedDepObj || isDepartmentWorkingOn(dateString, selectedDepObj, daysOff, departmentShifts);
   const canStart = dateString === todayString && !!selectedDepartment && (!activeBriefId || !!departmentBrief)
+    && (!!departmentBrief || depWorkingToday)
     && (!departmentBrief || !readOnly(departmentBrief)) && (manager
       || (user?.permissions.update_brief && (user.department_id === (departmentBrief?.department_id ?? selectedDepartment)
         || departmentBrief?.reports.some(r => r.holder_id === user.id))));
@@ -1147,12 +1173,12 @@ export default function DailyBrief() {
         </div>
         <div className='flex _3'>
           <DatePicker className="picker input button-w" locale={false ? 'es' : undefined} selected={date} onChange={(d: Date | null) => d && setDate(d)} dateFormat={`${isToday(date) ? "'Today' · " : isYesterday(date) ? "'Yesterday' · " : ""}EEE, MMM dd`} maxDate={new Date()}></DatePicker>
-          <div className='button-w video-guide-btn video' style={{marginLeft: "auto"}} onClick={() => setShowVideoGuide(true)}>
+          <div className='button-w video-guide-btn video' title={translation('video_guide')} aria-label={translation('video_guide')} onClick={() => setShowVideoGuide(true)}>
             <svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
               <circle cx="8" cy="8" r="6.75" stroke="currentColor" strokeWidth="1.5"/>
               <path d="M6.5 5.3L11.1 8L6.5 10.7V5.3Z" fill="currentColor"/>
             </svg>
-            <span>{translation('video_guide')}</span>
+            <span className='video-guide-label'>{translation('video_guide')}</span>
           </div>
           {user && <TimeOffCover userId={user.id} onSaved={() => setReload(previous => previous + 1)} />}
           <div className='button-w email' onClick={() => {generateEmailHTML(briefs.find((b) => b.department_id === selectedDepartment))}} >{translation('copy_for_email')}</div>
@@ -1228,7 +1254,9 @@ export default function DailyBrief() {
                   subtitle={translation('selecting_shift_is')}
                   footer={
                     <div className={modalStyles.footerBetween}>
-                      <Button variant="ghost" size="sm" onClick={() => {setShowAddShift(true)}}>+ {translation('add_shift')}</Button>
+                      {canAddShift ? (
+                        <Button variant="ghost" size="sm" onClick={() => {setShowAddShift(true)}}>+ {translation('add_shift')}</Button>
+                      ) : <span />}
                       <div className={modalStyles.inlineActions}>
                         <Button variant="secondary" size="md" onClick={() => {setShowSelectShift(false); setPendingHandoff(null)}}>{translation('cancel')}</Button>
                         <Button
@@ -1250,7 +1278,7 @@ export default function DailyBrief() {
                 >
                   <div className={modalStyles.stack}>
                     <div className={modalStyles.shiftList}>
-                      {shifts.map((s: Shift) => {
+                      {departmentShifts.map((s: Shift) => {
                         const selected = String(s.id) === String(selectedShift);
                         return (
                           <button
@@ -1904,7 +1932,7 @@ export default function DailyBrief() {
                             const reports = b.reports.filter(r => r.holder_id === d.user_id);
                             const done = reports.filter(r => r.checked || r.transfer_at).length;
                             const pending = b.handoffs.find(h => h.from_user_id === d.user_id);
-                            const canEditDutyShift = !readOnly(b) && !d.ended_at && (manager || (!noAccessEditShort(b) && d.user_id === user.id));
+                            const canEditDutyShift = !readOnly(b) && !d.ended_at && (manager || (company?.leads_can_edit_schedule !== false && !noAccessEditShort(b) && d.user_id === user.id));
                             const canEditDriving = !readOnly(b) && !d.ended_at && (manager || (!noAccessEdit(b) && d.user_id === user.id));
                             const statusText = d.ended_at
                               ? translation('duty_transferred', {name: d.handed_to ?? ''})
@@ -1944,9 +1972,11 @@ export default function DailyBrief() {
                                     aria-label={translation('shift')}
                                     onChange={(e) => {changeShift(b, e.target.value, d.user_id)}}
                                   >
-                                    {shifts.map((s: Shift) => (
-                                      <option key={s.id} value={s.id}>{s.name}</option>
-                                    ))}
+                                    {shifts
+                                      .filter((s: Shift) => (!s.archived && (!s.department_id || String(s.department_id) === String(b.department_id))) || Number(s.id) === d.shift_id)
+                                      .map((s: Shift) => (
+                                        <option key={s.id} value={s.id}>{s.name}</option>
+                                      ))}
                                   </Select>
                                   <div className={modalStyles.dutyAssignment}>
                                     <Switch
@@ -2444,7 +2474,7 @@ export default function DailyBrief() {
                                           onChange={(e) => setHandoffShift(prev => ({...prev, [b.id]: e.target.value}))}
                                         >
                                           <option value="">{translation(!isSenderOnDuty && !isRecipientOnDuty ? 'do_not_start_duty' : isRecipientOnDuty ? 'select_shift_optional' : 'select_shift')}</option>
-                                          {shifts.filter(s => !s.archived).map(s => (
+                                          {shifts.filter(s => !s.archived && (!s.department_id || String(s.department_id) === String(b.department_id))).map(s => (
                                             <option key={s.id} value={s.id}>{s.name}</option>
                                           ))}
                                         </select>

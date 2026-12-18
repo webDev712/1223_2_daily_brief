@@ -254,6 +254,9 @@ export interface Shift {
   name: string,
   archived: boolean,
   company_id: string,
+  department_id?: string | null,
+  working_days_mask?: number,
+  working_days?: boolean[],
 }
 
 export interface Covered {
@@ -271,6 +274,8 @@ export interface Department {
   id: string,
   name: string,
   is_main: boolean,
+  working_days_mask?: number,
+  working_days?: boolean[],
   users?: User[],
 }
 
@@ -392,6 +397,19 @@ export interface FiltersData {
   categories: string[],
 }
 
+export type DayOffScope = "company" | "departments" | "shifts";
+export type DayOffRepeat = "none" | "yearly" | "monthly";
+
+export interface CompanyDayOff {
+  id: string;
+  date: string;
+  name: string;
+  repeats: DayOffRepeat;
+  scope: DayOffScope;
+  departmentIds: string[];
+  shiftIds: string[];
+}
+
 export interface Company {
   id: string,
   timezone: string,
@@ -401,6 +419,7 @@ export interface Company {
   plan_id: string,
   stripe_customer_id: string,
   created_at: string,
+  leads_can_edit_schedule?: boolean,
   // colors: string,
   invenasset_connected?: boolean,
 }

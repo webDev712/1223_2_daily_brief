@@ -1,6 +1,7 @@
 "use client";
 
-import { Finding, Report, SavedBrief, Task, User, Covered, Department, Handoff, ProductionRow, Company, Shift } from "@/lib/types";
+import { Finding, Report, SavedBrief, Task, User, Covered, Department, Handoff, ProductionRow, Company, Shift, CompanyDayOff } from "@/lib/types";
+import { isDepartmentWorkingOn } from "@/lib/date";
 import { useUser } from "../../src/components/UserProvider";
 import { useDate } from "../../src/components/DateContext";
 import UserCircle from "@/app/src/components/UserCircle";
@@ -28,12 +29,7 @@ import { DayStatus } from "./components/ActivityCalendar";
 import ProductionPPOH from "./components/ProductionPPOH";
 import DepartmentPerformance from "./components/DeparmentPerformance";
 
-const COMPANY_HOLIDAYS = new Set<string>(["2026-11-26"]);
-function departmentWorksOn(day: Date, dep: Department): boolean {
-  if (COMPANY_HOLIDAYS.has(format(day, "yyyy-MM-dd"))) return false;
-  const dow = day.getDay();
-  return true || dow !== 0 && dow !== 6;
-}interface BriefCalendarSummary {
+interface BriefCalendarSummary {
   id?: number;
   date: string;
   department_id: string;
@@ -49,13 +45,15 @@ function buildCalendarDays(
   monthBriefs: BriefCalendarSummary[],
   deps: Department[],
   month: Date,
-  todayStr: string
+  todayStr: string,
+  daysOff: CompanyDayOff[],
+  shifts: Shift[]
 ): Record<string, CalendarDayInfo> {
   const result: Record<string, CalendarDayInfo> = {};
 
   for (const day of eachDayOfInterval({ start: startOfMonth(month), end: endOfMonth(month) })) {
     const key = format(day, "yyyy-MM-dd");
-    const working = deps.some((d) => departmentWorksOn(day, d));
+    const working = deps.some((d) => isDepartmentWorkingOn(key, d, daysOff, shifts));
 
     if (!working || key > todayStr) {
       result[key] = { working, statuses: [] };
@@ -64,7 +62,7 @@ function buildCalendarDays(
 
     const statuses = new Set<DayStatus>();
     for (const dep of deps) {
-      if (!departmentWorksOn(day, dep)) continue;
+      if (!isDepartmentWorkingOn(key, dep, daysOff, shifts)) continue;
 
       const rows = monthBriefs.filter((b) => b.date === key && b.department_id === dep.id);
       if (rows.length === 0) { statuses.add("error"); continue; }
@@ -114,6 +112,7 @@ const [selected, setSelected] = useState<Date>(new Date());
   const companyRef = useRef<Company | undefined>(undefined);
   const [updatedAt, setUpdatedAt] = useState(new Date());
   const [shifts, setShifts] = useState<Shift[]>([]);
+  const [daysOff, setDaysOff] = useState<CompanyDayOff[]>([]);
   const [monthBriefs, setMonthBriefs] = useState<BriefCalendarSummary[] | null>(null);
 
   const [loading, setLoading] = useState(true);
@@ -197,19 +196,21 @@ const [selected, setSelected] = useState<Date>(new Date());
       }
 
       try {
-        const [data, allLeads, departments_data]: [SavedBrief[], User[], Department[]] = await Promise.all([
+        const [data, allLeads, departments_data, days_off_data]: [SavedBrief[], User[], Department[], CompanyDayOff[]] = await Promise.all([
           fetch(`/api/brief_history?date_from=${dateString}&date_to=${dateString}${syncQuery}`).then(async r => {
             if (!r.ok) throw new Error('Failed to load dashboard briefs');
             return r.json();
           }),
           fetchCachedJson<User[]>('/api/users'),
-          fetch(`/api/departments?date=${dateString}${syncQuery}`).then(async r => {
+          fetch(`/api/departments`).then(async r => {
             if (!r.ok) throw new Error('Failed to load departments');
             return r.json();
           }),
+          fetch('/api/days-off').then(async r => (r.ok ? r.json() : [])).catch(() => []),
         ]);
         if (format(dateRef.current, 'yyyy-MM-dd') !== dateString) return;
         const leads_data = allLeads.filter(a => a.archived !== true);
+        setDaysOff(Array.isArray(days_off_data) ? days_off_data : []);
       
 
       const trans: HandoffToDisplayNoAnswer[] = [];
@@ -355,8 +356,19 @@ const mainCalDeps = useMemo(
 
 const calDays = useMemo(() => {
   if (!monthBriefs || mainCalDeps.length === 0) return {};
-  return buildCalendarDays(monthBriefs, mainCalDeps, month, todayString);
-}, [monthBriefs, mainCalDeps, month, todayString]);
+  return buildCalendarDays(monthBriefs, mainCalDeps, month, todayString, daysOff, shifts);
+}, [monthBriefs, mainCalDeps, month, todayString, daysOff, shifts]);
+
+const selectedDateString = format(selected, "yyyy-MM-dd");
+const activeMainDepartments = useMemo(() => {
+  const canSeeAll = user.id === user.main_admin_id || user.permissions.reasign_reports === true
+    || user.permissions.see_all_briefs === true || user.permissions.see_dashboard === true;
+  return departments.filter((dep: Department) =>
+    dep.is_main &&
+    (canSeeAll || dep.id === user.department_id || briefs.some(b => b.department_id === dep.id)) &&
+    (isDepartmentWorkingOn(selectedDateString, dep, daysOff, shifts) || briefs.some(b => b.department_id === dep.id))
+  );
+}, [departments, briefs, selectedDateString, daysOff, shifts, user]);
   const activeDuties = (b: SavedBrief) =>
     b.is_department_journal ? (b.duties ?? []).filter(d => !d.ended_at) : [];
 
@@ -456,7 +468,7 @@ const calDays = useMemo(() => {
               company={company}
               filters={filters}
               setFilters={setFilters}
-              departments={departments.filter((dep: Department) => dep.is_main)}
+              departments={activeMainDepartments}
               user={user}
               t={t}
               reload={() => load(true)}
@@ -474,7 +486,7 @@ const calDays = useMemo(() => {
               fs_high={fs_high}
               fs_moderate={fs_moderate}
               shifts={shifts}
-              departments={departments.filter((dep: Department) => dep.is_main)}
+              departments={activeMainDepartments}
               leads={leads} />)}
             {loadErrors.calendar || loadErrors.briefs ? <p role="alert">{t('load_failed')}</p> : loading || calendarLoading ? <Loader block className="dashboard-calendar-skeleton" /> : <ActivityCalendar
               month={month}

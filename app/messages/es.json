@@ -229,6 +229,7 @@
     "production_dashboard": "Panel de producción",
     "action_tracker": "Seguimiento de acciones",
     "settings": "Configuración",
+    "language": "Idioma",
     "expand": "Expandir",
     "collapse": "Contraer",
     "sign_out": "Cerrar sesión"
@@ -406,7 +407,14 @@
       "showEarlierDays": "Mostrar días anteriores",
       "emptyBriefs": "No hay informes que coincidan con los filtros.",
       "daySummary": "{inProgress} en progreso · {submitted} enviados",
-      "carriedCount": "{count} traspasados"
+      "carriedCount": "{count} traspasados",
+      "filters": "Filtros",
+      "resetFilters": "Restablecer",
+      "applyFilters": "Listo",
+      "filterDepartment": "Departamento",
+      "filterPeriod": "Período",
+      "filterLead": "Líder",
+      "filterStatus": "Estado"
     }
   },
   "Reports": {
@@ -757,6 +765,55 @@
       "page": "- Página {page} -",
       "forward": "Siguiente >"
     },
+    "performance": {
+      "title": "Rendimiento del empleado",
+      "open": "Ver rendimiento de {name}",
+      "close": "Cerrar rendimiento",
+      "loading": "Cargando actividad de SMRT…",
+      "loadError": "No se pudo cargar el rendimiento. Inténtalo de nuevo.",
+      "integrationError": "Conecta SMRT en los ajustes de la empresa para ver la actividad detallada.",
+      "unsupported": "La actividad detallada no está disponible para esta operación.",
+      "retry": "Reintentar",
+      "pieces": "Prendas procesadas",
+      "hours": "Horas activas",
+      "hoursUnit": "h",
+      "ppoh": "Prendas por hora de operario",
+      "activeIntervals": "Según la actividad registrada",
+      "piecesPerHour": "Prendas por hora activa",
+      "previousDay": "vs. día anterior registrado",
+      "target": "Objetivo · {target} PPOH",
+      "targetProgress": "Cumplimiento del objetivo PPOH",
+      "targetSettings": "Configuración del objetivo PPOH",
+      "targetLabel": "Objetivo PPOH",
+      "editTarget": "Editar objetivo PPOH",
+      "closeTargetSettings": "Cerrar configuración del objetivo",
+      "smrtTarget": "Objetivo en SMRT",
+      "targetNotSet": "Sin configurar",
+      "manualTarget": "Objetivo PPOH manual",
+      "manualTargetHint": "El objetivo manual tiene prioridad. Deja el campo vacío o introduce 0 para usar SMRT; si SMRT no tiene objetivo, se usa el valor anterior. Se aplica a este empleado y operación desde hoy.",
+      "recalculateHistory": "Recalcular también los objetivos, diferencias y eficiencia anteriores de este empleado y operación",
+      "saveTarget": "Guardar objetivo",
+      "targetSaving": "Guardando…",
+      "targetSaved": "Objetivo guardado.",
+      "targetSaveError": "No se pudo guardar el objetivo. Inténtalo de nuevo.",
+      "activity": "Tu día, en detalle",
+      "interval": "Intervalos de 15 minutos",
+      "hourly": "PPOH por hora",
+      "chartMode": "Vista del gráfico",
+      "intervals": "PPOH",
+      "cumulative": "Acumulado",
+      "empty": "No hay actividad registrada para este día.",
+      "peak": "Intervalo máximo",
+      "peakHour": "Hora de mayor rendimiento",
+      "piecesUnit": "prendas",
+      "chartDescription": "Actividad diaria: {pieces} prendas, {ppoh} PPOH. Usa las flechas izquierda y derecha para explorar los intervalos.",
+      "trend": "Los últimos 7 días",
+      "trendSource": "Misma operación · días con registros sincronizados",
+      "noHistory": "La tendencia aparecerá al sincronizar más días.",
+      "notes": "Notas de este día",
+      "source": "Actividad diaria de SMRT · historial de registros sincronizados",
+      "hoursNote": "Las horas activas cuentan intervalos con actividad, no horas del reloj de fichaje."
+    },
     "v2": {
       "title": "Panel de Producción",
       "subtitle": "Cumplimiento del tablero y KPI de producción por departamento · {date}",
@@ -917,7 +974,8 @@
       "beforeShift": "Turno",
       "beforeCategory": "Categoría",
       "beforeSeverity": "Severidad",
-      "beforeStatus": "Estado"
+      "beforeStatus": "Estado",
+      "empty": "No hay problemas ni observaciones para los filtros seleccionados."
     },
     "form": {
       "addTitle": "Ingresa los datos del nuevo problema / observación:",
@@ -949,8 +1007,8 @@
       "defaultUser": "Usuario",
       "notification": "INFO: Este usuario agregó una nueva acción al problema / observación que registraste ({issue}...): {action}",
       "mentionedNotification": "INFO: Te mencionaron en una acción: \"{action}\"... Abre Action Tracker para verlo.",
-      "youAreActionOwner": "INFO: Fuiste seleccionado como responsable de un problema / observación \"{action}...\" Abre el Seguimiento de Acciones para verlo."
-
+      "youAreActionOwner": "INFO: Fuiste seleccionado como responsable de un problema / observación \"{action}...\" Abre el Seguimiento de Acciones para verlo.",
+      "addedImage": "Imagen adjunta"
     },
     "confirm": {
       "deleteTitle": "¿Confirmas la eliminación de este problema / observación?",
@@ -1035,7 +1093,7 @@
       "shiftsOff": "Turnos cerrados",
       "saveDayOff": "Guardar día libre",
       "editShiftDaysTitle": "Editar días del turno",
-      "editShiftDaysSubtitle": "Selecciona los días laborales para este turno (estado local)",
+      "editShiftDaysSubtitle": "Selecciona los días laborales para este turno",
       "personalInfoTitle": "Información personal",
       "personalInfoSubtitle": "Datos de tu cuenta utilizados en Daily Brief",
       "fullName": "Nombre completo",

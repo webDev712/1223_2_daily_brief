@@ -229,6 +229,7 @@
     "production_dashboard": "Production Dashboard",
     "action_tracker": "Action Tracker",
     "settings": "Settings",
+    "language": "Language",
     "expand": "Expand",
     "collapse": "Collapse",
     "sign_out": "Sign out"
@@ -406,7 +407,14 @@
       "showEarlierDays": "Show earlier days",
       "emptyBriefs": "No briefs match the current filters.",
       "daySummary": "{inProgress} in progress · {submitted} submitted",
-      "carriedCount": "{count} carried over"
+      "carriedCount": "{count} carried over",
+      "filters": "Filters",
+      "resetFilters": "Reset",
+      "applyFilters": "Done",
+      "filterDepartment": "Department",
+      "filterPeriod": "Period",
+      "filterLead": "Lead",
+      "filterStatus": "Status"
     }
   },
   "Reports": {
@@ -757,6 +765,55 @@
       "page": "- Page {page} -",
       "forward": "Forward >"
     },
+    "performance": {
+      "title": "Employee performance",
+      "open": "View performance for {name}",
+      "close": "Close performance",
+      "loading": "Loading activity from SMRT…",
+      "loadError": "Could not load performance. Please try again.",
+      "integrationError": "Connect SMRT in company settings to view detailed activity.",
+      "unsupported": "Detailed activity is not available for this operation.",
+      "retry": "Try again",
+      "pieces": "Pieces processed",
+      "hours": "Active hours",
+      "hoursUnit": "hrs",
+      "ppoh": "Pieces per operator hour",
+      "activeIntervals": "Based on recorded activity",
+      "piecesPerHour": "Pieces per active hour",
+      "previousDay": "vs previous recorded day",
+      "target": "Target · {target} PPOH",
+      "targetProgress": "PPOH target attainment",
+      "targetSettings": "PPOH target settings",
+      "targetLabel": "Target PPOH",
+      "editTarget": "Edit Target PPOH",
+      "closeTargetSettings": "Close target settings",
+      "smrtTarget": "Target in SMRT",
+      "targetNotSet": "Not set",
+      "manualTarget": "Manual Target PPOH",
+      "manualTargetHint": "The manual target takes priority. Leave empty or enter 0 to use SMRT; if SMRT has no target, the previous value is used. Applies to this employee and operation from today.",
+      "recalculateHistory": "Also recalculate past targets, delta and efficiency for this employee and operation",
+      "saveTarget": "Save target",
+      "targetSaving": "Saving…",
+      "targetSaved": "Target saved.",
+      "targetSaveError": "Could not save the target. Please try again.",
+      "activity": "Your day, in detail",
+      "interval": "15-minute intervals",
+      "hourly": "Hourly PPOH",
+      "chartMode": "Chart view",
+      "intervals": "PPOH",
+      "cumulative": "Cumulative",
+      "empty": "No activity recorded for this day.",
+      "peak": "Peak interval",
+      "peakHour": "Peak hour",
+      "piecesUnit": "pieces",
+      "chartDescription": "Daily activity: {pieces} pieces, {ppoh} PPOH. Use left and right arrow keys to explore intervals.",
+      "trend": "The last 7 days",
+      "trendSource": "Same operation · days with synced records",
+      "noHistory": "A trend will appear when more days are synced.",
+      "notes": "Notes for this day",
+      "source": "Daily activity from SMRT · history from synced records",
+      "hoursNote": "Active hours count intervals with activity, not time-clock hours."
+    },
     "v2": {
       "title": "Production Dashboard",
       "subtitle": "Board completion and production KPI across departments · {date}",
@@ -917,7 +974,8 @@
       "beforeShift": "Shift",
       "beforeCategory": "Category",
       "beforeSeverity": "Severity",
-      "beforeStatus": "Status"
+      "beforeStatus": "Status",
+      "empty": "No issues or observations match the selected filters."
     },
     "form": {
       "addTitle": "Enter new Issue / Observation data:",
@@ -949,7 +1007,8 @@
       "defaultUser": "User",
       "notification": "INFO: Added new action by this User to the Issue / Observation, you've added ({issue}...): {action}",
       "mentionedNotification": "INFO: You were mentioned in an action: \"{action}...\" Open Action Tracker to see it.",
-      "youAreActionOwner": "INFO: You was selected as an Issue / Observation owner \"{action}...\" Open Action Tracker to see it."
+      "youAreActionOwner": "INFO: You was selected as an Issue / Observation owner \"{action}...\" Open Action Tracker to see it.",
+      "addedImage": "Added image"
       },
     "confirm": {
       "deleteTitle": "Confirm Deleting this Issue / Observation?",
@@ -1034,7 +1093,7 @@
       "shiftsOff": "Shifts off",
       "saveDayOff": "Save day off",
       "editShiftDaysTitle": "Edit shift days",
-      "editShiftDaysSubtitle": "Select working days for this shift (local UI state)",
+      "editShiftDaysSubtitle": "Select working days for this shift",
       "personalInfoTitle": "Personal information",
       "personalInfoSubtitle": "Your account details used across Daily Brief",
       "fullName": "Full name",

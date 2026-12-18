@@ -151,7 +151,16 @@ export default function TimeOffCover({ userId, onSaved }: { userId: string; onSa
     }
 
     return <>
-        <button type="button" className="button-w" onClick={() => { setDraft(null); setExpandedDays([]); setOpened(true); }}>{t('title')}</button>
+        <button type="button" className="button-w time-off-cover-btn" title={t('title')} aria-label={t('title')} onClick={() => { setDraft(null); setExpandedDays([]); setOpened(true); }}>
+            <svg className="time-off-cover-icon" width="16" height="16" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+                <rect x="2.25" y="3" width="13.5" height="12.75" rx="2" stroke="currentColor" strokeWidth="1.6" />
+                <path d="M2.25 7.5H15.75" stroke="currentColor" strokeWidth="1.6" />
+                <path d="M6 1.5V4.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+                <path d="M12 1.5V4.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+                <path d="M6.5 11.75H11.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+            </svg>
+            <span className="time-off-cover-label">{t('title')}</span>
+        </button>
         <Modal
             open={opened}
             onClose={() => { if (!saving) setOpened(false); }}

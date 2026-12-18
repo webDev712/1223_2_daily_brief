@@ -1252,10 +1252,16 @@
     background-size: 16px
 }
 .db-header .flex._3 > .video{
+    margin-left: auto;
     border-color: #EEF1FD;
     background-color: #EEF1FD;
     color: #4361EE;
     font-weight: 600;
+}
+
+.daily-brief .time-off-cover-icon {
+    display: none;
+    flex-shrink: 0;
 }
 
 .db-header .flex._3 > .video:hover{ background-color: #e3e8fc }

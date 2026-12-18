@@ -1,9 +1,12 @@
 import { NextResponse } from "next/server";
 import sql from "@/lib/db";
 import { auth } from "@/auth";
+import { maskToWorkingDays } from "@/lib/date";
 
-export async function GET() {
-    try{
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export async function GET(request: Request) {
+    try {
         const session = await auth();
 
         if (!session?.user) {
@@ -13,19 +16,37 @@ export async function GET() {
             );
         }
 
-        const user_id = session.user.id;
         const company_id = session.user.company_id;
-        const permissions = session.user.permissions;
+        const { searchParams } = new URL(request.url);
+        const departmentIdParam = searchParams.get("department_id");
+        const departmentId = departmentIdParam && UUID_RE.test(departmentIdParam) ? departmentIdParam : null;
 
-        // await requireRole("lead");
-        const rows = await sql`SELECT * FROM shift WHERE archived <> TRUE AND company_id = ${company_id};`;
-        return NextResponse.json(rows)
-    }
-    catch (error) {
-        console.log(error)
+        const rows = departmentId
+            ? await sql`
+                SELECT id, name, archived, company_id, department_id, working_days_mask
+                FROM shift
+                WHERE archived <> TRUE
+                  AND company_id = ${company_id}
+                  AND (department_id = ${departmentId}::uuid OR department_id IS NULL);
+            `
+            : await sql`
+                SELECT id, name, archived, company_id, department_id, working_days_mask
+                FROM shift
+                WHERE archived <> TRUE
+                  AND company_id = ${company_id};
+            `;
+
+        return NextResponse.json(
+            rows.map((row: any) => ({
+                ...row,
+                working_days: maskToWorkingDays(row.working_days_mask),
+            }))
+        );
+    } catch (error) {
+        console.log(error);
         return NextResponse.json(
             { error: "Database Error" },
             { status: 500 }
-        )
+        );
     }
 }

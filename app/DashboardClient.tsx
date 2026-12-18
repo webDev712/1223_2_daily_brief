@@ -14,6 +14,8 @@ import Chat from "./src/components/Chat";
 import FeedbackWidget from "./src/components/FeedbackWidget";
 import { SIDEBAR_LEGACY_UI } from "./src/components/sidebarConfig";
 import { REDESIGNED_ROUTES } from "./src/components/redesignRoutes";
+import MobileFallbackStyles from "./src/components/mobileFallback/MobileFallbackStyles";
+import { getMobileFallbackClass } from "./src/components/mobileFallback/mobileFallbackConfig";
 import shellStyles from "./src/components/css/DashboardShell.module.css";
 
 const NO_LEGACY_HEADER_ROUTES = new Set(["dashboard", "daily-brief", "reports"]);
@@ -32,6 +34,7 @@ export default function DashboardClient({
   const segment = pathname.split("/")[1] || "";
   const isRedesigned = (REDESIGNED_ROUTES as readonly string[]).includes(segment);
   const hideLegacyHeader = isRedesigned || NO_LEGACY_HEADER_ROUTES.has(segment);
+  const mobileFallbackClass = isRedesigned ? "" : getMobileFallbackClass(segment);
 
   const isOwner = Boolean(user?.id && user?.main_admin_id && user.id === user.main_admin_id);
   const blocked =
@@ -41,9 +44,10 @@ export default function DashboardClient({
   return (
     <UserProvider user={user}>
       <DateProvider>
+        <MobileFallbackStyles />
         <Sidebar user={user} />
 
-        <div className={`${shellStyles.main} ${isRedesigned ? shellStyles.mainRedesigned : ""}`}>
+        <div className={`${shellStyles.main} ${isRedesigned ? shellStyles.mainRedesigned : ""} ${mobileFallbackClass}`.trim()}>
           {!hideLegacyHeader && (
             <Header
               user_name={user.name}

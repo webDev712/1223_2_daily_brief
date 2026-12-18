@@ -44,9 +44,9 @@ export async function PATCH(request: Request) {
             WHERE u.id = $1 AND u.company_id = $2 AND u.archived IS NOT TRUE
                 AND (u.id = c.main_admin_id OR r.permissions->>'update_brief' = 'true')
         `, [new_lead_id, user.company_id])).rows[0];
-        const loadShift = async () => shift_id ? (await client.query(
-            "SELECT id, name FROM shift WHERE id = $1 AND company_id = $2 AND archived IS NOT TRUE",
-            [shift_id, user.company_id]
+        const loadShift = async (departmentId: string | null) => shift_id ? (await client.query(
+            "SELECT id, name FROM shift WHERE id = $1 AND company_id = $2 AND archived IS NOT TRUE AND (department_id IS NULL OR department_id = $3)",
+            [shift_id, user.company_id, departmentId]
         )).rows[0] : undefined;
 
         const b = await loadBrief(brief_id);
@@ -192,8 +192,8 @@ export async function PATCH(request: Request) {
                 let newShiftName = h.from_shift_name;
                 if (shift_id) {
                     const sRes = await client.query(
-                        "SELECT id, name FROM shift WHERE id = $1 AND company_id = $2 AND archived IS NOT TRUE",
-                        [shift_id, user.company_id]
+                        "SELECT id, name FROM shift WHERE id = $1 AND company_id = $2 AND archived IS NOT TRUE AND (department_id IS NULL OR department_id = $3)",
+                        [shift_id, user.company_id, b.department_id]
                     );
                     if (sRes.rows.length) {
                         newShiftId = sRes.rows[0].id;
@@ -276,7 +276,7 @@ export async function PATCH(request: Request) {
 
             const reportsOnly = !fromDuty && !toDuty && !shift_id;
             if (reports_only && !reportsOnly) throw Object.assign(new Error("handoff_changed"), { status: 409 });
-            const toShift = (shift_id ? await loadShift() : undefined) ?? (toDuty ? { id: toDuty.shift_id, name: toDuty.shift } : undefined);
+            const toShift = (shift_id ? await loadShift(b.department_id) : undefined) ?? (toDuty ? { id: toDuty.shift_id, name: toDuty.shift } : undefined);
             if (!reportsOnly && !toShift) throw Object.assign(new Error("shift_required"), { status: 400 });
 
             const moved = await client.query(`

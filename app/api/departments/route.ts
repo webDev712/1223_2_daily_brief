@@ -1,12 +1,62 @@
 import { NextResponse } from "next/server";
-import sql from "@/lib/db"
+import sql, { pool } from "@/lib/db";
 import { auth } from "@/auth";
 import { getCurrentUser } from "@/lib/auth";
-import { companyDate } from "@/lib/date";
+import {
+    companyDate,
+    DEFAULT_WORKING_DAYS_MASK,
+    maskToWorkingDays,
+    workingDaysToMask,
+} from "@/lib/date";
 import { syncInvenassetMaintenanceTasks } from "@/lib/invenasset";
+import {
+    sqlDepartmentClosedOn,
+    sqlShiftClosedOn,
+    syncDepartmentReports,
+} from "@/lib/briefs";
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function resolveWorkingMask(body: any, fallback: number): number | null {
+    if (Array.isArray(body?.working_days)) {
+        if (body.working_days.length !== 7 || body.working_days.some((d: unknown) => typeof d !== "boolean")) {
+            return null;
+        }
+        return workingDaysToMask(body.working_days);
+    }
+    if (body?.working_days_mask !== undefined) {
+        const mask = Number(body.working_days_mask);
+        if (!Number.isInteger(mask) || mask < 0 || mask > 127) {
+            return null;
+        }
+        return mask;
+    }
+    return fallback;
+}
+
+function serializeDepartment(row: any) {
+    return {
+        ...row,
+        working_days: maskToWorkingDays(row.working_days_mask),
+    };
+}
+
+async function syncScheduleToday(companyId: string) {
+    const client = await pool.connect();
+    try {
+        await client.query("BEGIN");
+        await syncDepartmentReports(client, companyId);
+        await client.query("COMMIT");
+    } catch (error: any) {
+        await client.query("ROLLBACK").catch(() => {});
+        if (error?.message !== "metric_conflict") throw error;
+    } finally {
+        client.release();
+    }
+}
 
 export async function GET(request: Request) {
-    try{
+    try {
         const user = await getCurrentUser();
 
         if (!user) {
@@ -22,28 +72,7 @@ export async function GET(request: Request) {
             await syncInvenassetMaintenanceTasks(company_id, date, user.timezone);
         }
 
-        const rows = date ? await sql`
-            WITH saved AS (
-                SELECT department_id FROM saved_brief
-                WHERE company_id = ${company_id} AND date = ${date}::date AND is_department_journal
-            ),
-            scheduled_reports AS (
-                SELECT r.assigned_to
-                FROM report r
-                JOIN report_schedule s ON s.report_id = r.id AND s.company_id = r.company_id
-                WHERE r.company_id = ${company_id} AND r.archived IS NOT TRUE
-                  AND (s.once_per = 'day'
-                       OR (s.once_per = 'month' AND s.month_day = EXTRACT(DAY FROM ${date}::date)::int)
-                       OR (s.once_per = 'week' AND (s.weekday_mask & (1 << EXTRACT(DOW FROM ${date}::date)::int)) <> 0))
-            ),
-            all_scheduled AS (
-                SELECT EXISTS (SELECT 1 FROM scheduled_reports WHERE assigned_to->'all'->>'assigned' = 'true') AS has_all
-            ),
-            scheduled_depts AS (
-                SELECT DISTINCT elem::uuid AS department_id
-                FROM scheduled_reports,
-                     jsonb_array_elements_text(CASE WHEN assigned_to->'department'->>'assigned' = 'true' AND jsonb_typeof(assigned_to->'department'->'list') = 'array' THEN assigned_to->'department'->'list' ELSE '[]'::jsonb END) elem
-            )
+        const rows = date ? await sql(`
             SELECT
                 d.*,
                 COALESCE(
@@ -57,30 +86,68 @@ export async function GET(request: Request) {
                     '[]'::json
                 ) AS users
             FROM department d
-            CROSS JOIN all_scheduled
             LEFT JOIN website_user u
                 ON d.id = u.department_id
-                AND u.company_id = ${company_id}
-            WHERE d.company_id = ${company_id}
+                AND u.company_id = $1
+            WHERE d.company_id = $1
               AND (
-                all_scheduled.has_all
-                OR d.id IN (SELECT department_id FROM saved)
-                OR d.id IN (SELECT department_id FROM scheduled_depts)
+                EXISTS (
+                    SELECT 1 FROM saved_brief sb
+                    WHERE sb.company_id = $1
+                      AND sb.department_id = d.id
+                      AND sb.date = $2::date
+                      AND sb.is_department_journal
+                )
                 OR EXISTS (
                     SELECT 1 FROM saved_report sr
-                    WHERE sr.company_id = ${company_id} AND sr.department_id = d.id
-                        AND sr.transfer_at = ${date}::date AND sr.cancelled_at IS NULL
+                    WHERE sr.company_id = $1
+                      AND sr.department_id = d.id
+                      AND sr.transfer_at = $2::date
+                      AND sr.cancelled_at IS NULL
                 )
-                OR EXISTS (
-                    SELECT 1 FROM saved_task t
-                    JOIN saved_brief b ON b.id = t.saved_brief_id AND b.company_id = t.company_id
-                    WHERE b.company_id = ${company_id} AND b.department_id = d.id AND b.date = (
-                        SELECT max(date) FROM saved_brief WHERE company_id = ${company_id} AND department_id = d.id AND date < ${date}::date
-                    ) AND t.checked IS NOT TRUE AND t.roll_to_next_brief = true
+                OR (
+                    NOT ${sqlDepartmentClosedOn("d.company_id", "d.id", "d.working_days_mask", "$2")}
+                    AND (
+                        EXISTS (
+                            SELECT 1
+                            FROM report r
+                            JOIN report_schedule s ON s.report_id = r.id AND s.company_id = r.company_id
+                            LEFT JOIN shift sh ON sh.id = s.shift_id AND sh.company_id = r.company_id
+                            LEFT JOIN shift dept_sh ON dept_sh.company_id = r.company_id
+                                AND dept_sh.department_id = d.id
+                                AND dept_sh.archived IS NOT TRUE
+                                AND LOWER(TRIM(dept_sh.name)) = LOWER(TRIM(sh.name))
+                            WHERE r.company_id = $1
+                              AND r.archived IS NOT TRUE
+                              AND (
+                                  (r.assigned_to->'all'->>'assigned' = 'true' AND d.is_main)
+                                  OR (r.assigned_to->'department'->>'assigned' = 'true'
+                                      AND r.assigned_to->'department'->'list' @> jsonb_build_array(d.id::text))
+                              )
+                              AND (
+                                  s.once_per = 'day'
+                                  OR (s.once_per = 'month' AND s.month_day = EXTRACT(DAY FROM $2::date)::int)
+                                  OR (s.once_per = 'week' AND (s.weekday_mask & (1 << EXTRACT(DOW FROM $2::date)::int)) <> 0)
+                              )
+                              AND NOT ${sqlShiftClosedOn(
+                                  "r.company_id",
+                                  "COALESCE(dept_sh.id, s.shift_id)",
+                                  "COALESCE(dept_sh.working_days_mask, sh.working_days_mask)",
+                                  "$2"
+                              )}
+                        )
+                        OR EXISTS (
+                            SELECT 1 FROM saved_task t
+                            JOIN saved_brief b ON b.id = t.saved_brief_id AND b.company_id = t.company_id
+                            WHERE b.company_id = $1 AND b.department_id = d.id AND b.date = (
+                                SELECT max(date) FROM saved_brief WHERE company_id = $1 AND department_id = d.id AND date < $2::date
+                            ) AND t.checked IS NOT TRUE AND t.roll_to_next_brief = true
+                        )
+                    )
                 )
               )
-            GROUP BY d.id, all_scheduled.has_all
-        ` : await sql`
+            GROUP BY d.id;
+        `, [company_id, date]) : await sql`
             SELECT
                 d.*,
                 COALESCE(
@@ -100,19 +167,18 @@ export async function GET(request: Request) {
             WHERE d.company_id = ${company_id}
             GROUP BY d.id;
         `;
-        return NextResponse.json(rows);
+        return NextResponse.json(rows.map(serializeDepartment));
     } catch (error) {
         console.log(error);
         return NextResponse.json(
             { error: "Database error" },
             { status: 500 }
-        )
+        );
     }
 }
 
-
 export async function POST(request: Request) {
-    try{
+    try {
         const session = await auth();
 
         if (!session?.user) {
@@ -153,8 +219,13 @@ export async function POST(request: Request) {
             return NextResponse.json({ error: "Department name is required" }, { status: 400 });
         }
 
+        const mask = resolveWorkingMask(body, DEFAULT_WORKING_DAYS_MASK);
+        if (mask === null) {
+            return NextResponse.json({ error: "Invalid working days" }, { status: 400 });
+        }
+
         const existing = await sql`
-            SELECT id, name, is_main, company_id
+            SELECT id, name, is_main, company_id, working_days_mask
             FROM department
             WHERE company_id = ${company_id}
               AND is_main IS TRUE
@@ -162,30 +233,41 @@ export async function POST(request: Request) {
             LIMIT 1;
         `;
         if (existing.length) {
-            return NextResponse.json({ success: true, department: existing[0], alreadyExists: true });
+            return NextResponse.json({
+                success: true,
+                department: serializeDepartment(existing[0]),
+                alreadyExists: true,
+            });
         }
 
         const rows = await sql`
-            INSERT INTO department (name, is_main, company_id)
-            VALUES (${trimmedName}, TRUE, ${company_id})
-            RETURNING id, name, is_main, company_id;
+            INSERT INTO department (name, is_main, company_id, working_days_mask)
+            VALUES (${trimmedName}, TRUE, ${company_id}, ${mask})
+            RETURNING id, name, is_main, company_id, working_days_mask;
         `;
 
-        return NextResponse.json({ success: true, department: rows[0] })
-    }
-    catch (error) {
-        console.log(error)
+        await sql`
+            UPDATE shift
+            SET department_id = ${rows[0].id}::uuid
+            WHERE company_id = ${company_id}
+              AND department_id IS NULL;
+        `;
+
+        return NextResponse.json({
+            success: true,
+            department: serializeDepartment(rows[0]),
+        });
+    } catch (error) {
+        console.log(error);
         return NextResponse.json(
             { error: "Database Error" },
             { status: 500 }
-        )
+        );
     }
 }
 
-
-
 export async function PATCH(request: Request) {
-    try{
+    try {
         const session = await auth();
 
         if (!session?.user) {
@@ -221,25 +303,60 @@ export async function PATCH(request: Request) {
         }
 
         const body = await request.json();
-        const {
-            id,
-            name,
-            is_main
-        } = body;
+        const id = typeof body?.id === "string" ? body.id : "";
+        if (!UUID_RE.test(id)) {
+            return NextResponse.json({ error: "Invalid department id" }, { status: 400 });
+        }
+
+        const existingRows = await sql`
+            SELECT id, name, is_main, company_id, working_days_mask
+            FROM department
+            WHERE id = ${id}::uuid AND company_id = ${company_id}
+            LIMIT 1;
+        `;
+        if (!existingRows.length) {
+            return NextResponse.json({ error: "Not found" }, { status: 404 });
+        }
+        const existing = existingRows[0];
+
+        const nextName =
+            body?.name !== undefined
+                ? typeof body.name === "string"
+                    ? body.name.trim()
+                    : ""
+                : existing.name;
+        if (!nextName) {
+            return NextResponse.json({ error: "Department name is required" }, { status: 400 });
+        }
+
+        const nextIsMain = typeof body?.is_main === "boolean" ? body.is_main : existing.is_main;
+        const nextMask = resolveWorkingMask(body, existing.working_days_mask ?? DEFAULT_WORKING_DAYS_MASK);
+        if (nextMask === null) {
+            return NextResponse.json({ error: "Invalid working days" }, { status: 400 });
+        }
 
         const rows = await sql`
-            UPDATE department 
-            SET name = ${name}, is_main = ${is_main}
-            WHERE id = ${id} AND company_id = ${company_id};
+            UPDATE department
+            SET name = ${nextName},
+                is_main = ${nextIsMain},
+                working_days_mask = ${nextMask}
+            WHERE id = ${id}::uuid AND company_id = ${company_id}
+            RETURNING id, name, is_main, company_id, working_days_mask;
         `;
 
-        return NextResponse.json({ success: true})
-    }
-    catch (error) {
-        console.log(error)
+        if (nextMask !== existing.working_days_mask || nextIsMain !== existing.is_main) {
+            await syncScheduleToday(company_id);
+        }
+
+        return NextResponse.json({
+            success: true,
+            department: serializeDepartment(rows[0]),
+        });
+    } catch (error) {
+        console.log(error);
         return NextResponse.json(
             { error: "Database Error" },
             { status: 500 }
-        )
+        );
     }
 }
