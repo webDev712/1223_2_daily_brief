@@ -97,6 +97,19 @@ export default function Sidebar({ user }: { user: User }) {
     };
   }, [avatarMenuOpen, mobileMenuOpen]);
 
+  const handleSignOut = async () => {
+    try {
+      const registration = await navigator.serviceWorker?.getRegistration("/push-worker.js");
+      if (registration?.active?.scriptURL === new URL("/push-worker.js", location.origin).href) {
+        const subscription = await registration.pushManager.getSubscription();
+        await subscription?.unsubscribe();
+      }
+    } catch {
+      console.error("Could not unsubscribe from push notifications");
+    }
+    await signOut();
+  };
+
   const toggleExpanded = () => {
     setAllowExpandTransition(true);
     setExpanded((prev) => {
@@ -268,7 +281,7 @@ export default function Sidebar({ user }: { user: User }) {
                 <button
                   type="button"
                   role="menuitem"
-                  onClick={() => signOut()}
+                  onClick={() => { void handleSignOut(); }}
                   className={styles.avatarMenuSignOut}
                 >
                   <SidebarNavIcon name="logout" className={styles.navIcon} />
@@ -316,7 +329,7 @@ export default function Sidebar({ user }: { user: User }) {
               <button
                 type="button"
                 role="menuitem"
-                onClick={() => signOut()}
+                onClick={() => { void handleSignOut(); }}
                 className={styles.avatarMenuSignOut}
               >
                 <SidebarNavIcon name="logout" className={styles.navIcon} />
@@ -385,7 +398,7 @@ export default function Sidebar({ user }: { user: User }) {
           <div className={styles.mobileDrawerDivider} />
           <button
             type="button"
-            onClick={() => signOut()}
+            onClick={() => { void handleSignOut(); }}
             className={styles.mobileSignOutBtn}
           >
             <SidebarNavIcon name="logout" className={styles.navIcon} />

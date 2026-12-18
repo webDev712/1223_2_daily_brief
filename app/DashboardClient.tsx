@@ -1,8 +1,10 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { User } from "@/lib/types";
+import type { CompanySubscriptionState } from "@/lib/subscription";
 
 import Sidebar from "./src/components/Sidebar";
 import Header from "./src/components/Header";
@@ -18,9 +20,11 @@ const NO_LEGACY_HEADER_ROUTES = new Set(["dashboard", "daily-brief", "reports"])
 
 export default function DashboardClient({
   user,
+  subscription,
   children,
 }: {
   user: User;
+  subscription?: CompanySubscriptionState;
   children: React.ReactNode;
 }) {
   const [openChat, setOpenChat] = useState(false);
@@ -28,6 +32,11 @@ export default function DashboardClient({
   const segment = pathname.split("/")[1] || "";
   const isRedesigned = (REDESIGNED_ROUTES as readonly string[]).includes(segment);
   const hideLegacyHeader = isRedesigned || NO_LEGACY_HEADER_ROUTES.has(segment);
+
+  const isOwner = Boolean(user?.id && user?.main_admin_id && user.id === user.main_admin_id);
+  const blocked =
+    Boolean(subscription && !subscription.hasAccess) &&
+    !(isOwner && pathname === "/settings");
 
   return (
     <UserProvider user={user}>
@@ -53,7 +62,27 @@ export default function DashboardClient({
             <div className={shellStyles.hiddenChatSlot} aria-hidden="true" />
           )}
 
-          {children}
+          {blocked ? (
+            <div className={shellStyles.subscriptionBlockedWrap}>
+              <div className={shellStyles.subscriptionBlockedCard}>
+                <h2 className={shellStyles.subscriptionBlockedTitle}>
+                  Subscription inactive
+                </h2>
+                <p className={shellStyles.subscriptionBlockedDesc}>
+                  {isOwner
+                    ? `${subscription?.planName || "Plan"} · ${subscription?.status || "inactive"}`
+                    : "Contact your company administrator."}
+                </p>
+                {isOwner && (
+                  <Link href="/settings" className={shellStyles.subscriptionBlockedAction}>
+                    Open Settings
+                  </Link>
+                )}
+              </div>
+            </div>
+          ) : (
+            children
+          )}
           <FeedbackWidget />
         </div>
       </DateProvider>

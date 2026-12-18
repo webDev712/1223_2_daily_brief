@@ -1054,6 +1054,22 @@
       "companyName": "Nombre de la empresa",
       "companyPlan": "Plan de suscripción",
       "companyCreatedAt": "Fecha de creación",
+      "subscriptionTitle": "Suscripción",
+      "subscriptionSubtitle": "Plan de facturación actual, estado de renovación y cancelación",
+      "subscriptionStatus": "Estado de la suscripción",
+      "subscriptionCancel": "Cancelar suscripción",
+      "subscriptionResume": "Reanudar suscripción",
+      "subscriptionUpdating": "Actualizando…",
+      "subscriptionStatusExempt": "Exento de facturación",
+      "subscriptionStatusCancelsOn": "Se cancela el {date}",
+      "subscriptionStatusActive": "Activa",
+      "subscriptionStatusTrialing": "Prueba",
+      "subscriptionStatusCanceled": "Cancelada",
+      "subscriptionStatusPastDue": "Pago vencido",
+      "subscriptionStatusNone": "Sin suscripción",
+      "subscriptionUpdateFailed": "No se pudo actualizar la suscripción",
+      "deviceNotificationsTitle": "Notificaciones push",
+      "deviceNotificationsSubtitle": "Recibe alertas instantáneas en este dispositivo sobre traspasos, menciones y asignaciones en Seguimiento de Acciones",
       "smrtTitle": "Integración SMRT POS",
       "smrtSubtitle": "Conecta tu clave API de SMRT para sincronizar producción y PPOH",
       "smrtKeyLabel": "Clave API de SMRT",
@@ -1245,5 +1261,20 @@
     "invalid_recipient": "Elija un empleado activo distinto del empleado ausente.",
     "check_before": "Antes de {time}",
     "protected_report": "Completado, enviado o reasignado manualmente: se conserva la asignación actual."
+  },
+  "Push": {
+    "settings": "Configuración de notificaciones",
+    "onDevice": "Notificaciones push en este dispositivo",
+    "loading": "Comprobando la configuración de notificaciones…",
+    "unsupported": "Las notificaciones push no están disponibles en este navegador.",
+    "ios": "Añade Daily Brief a la pantalla de inicio para activar las notificaciones push.",
+    "blocked": "Permite las notificaciones en la configuración de tu navegador.",
+    "unavailable": "Las notificaciones push no están disponibles en este momento.",
+    "failed": "No se pudieron cambiar las notificaciones push. Inténtalo de nuevo.",
+    "events": {
+      "responsible": "Te asignaron como responsable en el Seguimiento de Acciones.",
+      "mention": "Te mencionaron en un hallazgo.",
+      "handoff": "Recibiste una solicitud de traspaso."
+    }
   }
 }

@@ -5,6 +5,7 @@ import "./styles/tokens.css";
 import "./globals.css";
 import { NextIntlClientProvider } from "next-intl";
 import { getMessages, getLocale } from "next-intl/server";
+import WebvisorTracker from "./src/components/WebvisorTracker";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -50,6 +51,7 @@ export default async function RootLayout({
         </NextIntlClientProvider>
 
         <Toaster richColors position="top-right" />
+        <WebvisorTracker />
       </body>
     </html>
   );

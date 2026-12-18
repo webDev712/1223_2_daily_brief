@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 
 export async function GET () {
     try{
-        const rows = await sql`SELECT * FROM plan`;
+        const rows = await sql`SELECT * FROM plan WHERE COALESCE(is_active, true) = true ORDER BY price ASC`;
         return NextResponse.json(rows);
     }
     catch(error) {

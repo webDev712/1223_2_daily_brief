@@ -1,0 +1,42 @@
+@import '../(auth)/login/page.css';
+
+.demo-form {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    width: 100%;
+    margin-top: 6px;
+}
+
+.demo-select {
+    width: 100%;
+    padding: 10px 12px;
+    font-size: 14px;
+    color: #101828;
+    background-color: #FFFFFF;
+    border: 1px solid #EAECF0;
+    border-radius: 8px;
+    outline: none;
+    cursor: pointer;
+}
+
+.demo-select:focus {
+    border-color: #4361EE;
+}
+
+.demo-submit {
+    width: 100%;
+    padding: 10px 16px;
+    background-color: #4361EE;
+    color: #FFFFFF;
+    border: none;
+    border-radius: 8px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: opacity 0.2s ease;
+}
+
+.demo-submit:hover {
+    opacity: 0.92;
+}

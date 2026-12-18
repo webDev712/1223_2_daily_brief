@@ -4,6 +4,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { beforeCheckTime, companyDate } from "@/lib/date";
 import { getBriefs, managesBriefs, syncTimeOffAssignments } from "@/lib/briefs";
 import { getActionLogCategories } from "@/lib/config";
+import { schedulePush, type PushNotice } from "@/lib/push";
 import { clearInvenassetReconcileThrottle, formatInvenassetMaintenanceText, formatInvenassetSupplySummary, invenassetCompanyConnection, invenassetWebhookUrl, requestInvenasset, submitInvenassetSupplyRequest } from "@/lib/invenasset";
 import { InvenassetMaintenanceStep } from "@/lib/types";
 
@@ -15,6 +16,7 @@ export async function POST(request: Request) {
     const client = await pool.connect();
     let inTransaction = false;
     try {
+        const findingPushNotices: PushNotice[] = [];
         let preparedInvenassetUndo: { deleted?: boolean; nextPayload: Record<string, any> } | null = null;
         let preparedInvenassetComplete: { deleted?: boolean; finalText: string; nextPayload: Record<string, any> } | null = null;
         let preparedInvenassetFinding: {
@@ -576,6 +578,16 @@ export async function POST(request: Request) {
                     WHERE id = $2 AND NOT COALESCE(findings, '[]') @> $3::jsonb
                     RETURNING id
                 `, [JSON.stringify([finding]), id, JSON.stringify([{ id: finding.id }])]);
+                const briefDateParam = b.date ? `&date=${b.date.split("-").reverse().join("-")}` : "";
+                const briefUrl = `/daily-brief?brief_id=${id}&finding_id=${encodeURIComponent(finding.id)}${briefDateParam}&department_id=${b.department_id}`;
+                if (updatedBrief.rows.length && Array.isArray(body.mentioned_user_ids)) {
+                    for (const userId of body.mentioned_user_ids) {
+                        if (typeof userId === "string" && userId !== user.id
+                            && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(userId)) {
+                            findingPushNotices.push({ userId, kind: "mention", url: briefUrl });
+                        }
+                    }
+                }
                 if (sendToTracker && updatedBrief.rows.length > 0) {
                     const severityMap: Record<string, string> = { info: "Low", moderate: "Med", high: "High" };
                     const dutyShift = (await client.query(
@@ -605,8 +617,7 @@ export async function POST(request: Request) {
                         finding.id
                     ]);
                     if (assignedToUserId && assignedToUserId !== user.id) {
-                        const briefDateParam = b.date ? `&date=${b.date.split("-").reverse().join("-")}` : "";
-                        const briefUrl = `/daily-brief?brief_id=${id}&finding_id=${finding.id}${briefDateParam}&department_id=${b.department_id}`;
+                        findingPushNotices.push({ userId: assignedToUserId, kind: "responsible", url: "/action-tracker" });
                         await client.query(`
                             INSERT INTO chat (from_user, to_user, text, read, timestamp, company_id)
                             VALUES ($1, $2, $3, false, clock_timestamp(), $4)
@@ -649,6 +660,7 @@ export async function POST(request: Request) {
         `, [id]);
         await client.query("COMMIT");
         inTransaction = false;
+        if (findingPushNotices.length) schedulePush(user.company_id, findingPushNotices);
         const briefs = await getBriefs(user, { id });
         return NextResponse.json({ success: true, brief: briefs[0] });
     } catch (error: any) {

@@ -3,6 +3,7 @@ import { pool } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import { companyDate } from "@/lib/date";
 import { managesBriefs } from "@/lib/briefs";
+import { schedulePush } from "@/lib/push";
 
 export async function PATCH(request: Request) {
     const user = await getCurrentUser();
@@ -117,6 +118,7 @@ export async function PATCH(request: Request) {
             ]);
 
             await client.query("COMMIT");
+            schedulePush(user.company_id, [{ userId: recipient.id, kind: "handoff", url: briefUrl }]);
             return NextResponse.json({ success: true, handoff_id: handoffRes.rows[0].id });
         } else if (action === "decline") {
             if (!handoff_id) throw Object.assign(new Error("invalid_action"), { status: 400 });

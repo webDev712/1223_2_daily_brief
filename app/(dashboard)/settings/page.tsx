@@ -27,6 +27,7 @@ import {
   Switch,
 } from "@/app/src/ui";
 import { SETTINGS_LEGACY_UI } from "./settingsConfig";
+import PushNotifications from "@/app/src/components/PushNotifications";
 import styles from "./settings.module.css";
 
 export function sortShifts(shifts: Shift[]): Shift[] {
@@ -241,6 +242,15 @@ export default function Settings() {
   } | null>(null);
   const [invenassetBusy, setInvenassetBusy] = useState(false);
   const [invenassetError, setInvenassetError] = useState(false);
+  const [subscriptionInfo, setSubscriptionInfo] = useState<{
+    billingExempt: boolean;
+    status: string;
+    cancelAtPeriodEnd: boolean;
+    dateTo: string | null;
+    planName: string | null;
+    isOwner: boolean;
+  } | null>(null);
+  const [billingBusy, setBillingBusy] = useState(false);
   const [allowSave, setAllowSave] = useState(false);
   const [departments, setDepartments] = useState<Department[]>([]);
   const [selectedDepartmentId, setSelectedDepartmentId] = useState<string>("");
@@ -387,7 +397,7 @@ export default function Settings() {
     async function load() {
       setLoading(true);
       try {
-        const [company_res, users_res, , departments_res, shifts_res] = await Promise.all([
+        const [company_res, users_res, billings_res, departments_res, shifts_res] = await Promise.all([
           fetch("/api/company"),
           fetch("/api/users"),
           fetch("/api/billing"),
@@ -399,13 +409,15 @@ export default function Settings() {
           setLoading(false);
           return;
         }
-        const [company_data, users_raw, departments_raw, shifts_raw] = await Promise.all([
+        const [company_data, users_raw, billings_data, departments_raw, shifts_raw] = await Promise.all([
           company_res.json(),
           users_res.json(),
+          billings_res.json().catch(() => null),
           departments_res.json(),
           shifts_res.json(),
         ]);
         if (!active) return;
+        setSubscriptionInfo(billings_res.ok ? billings_data : null);
         const users_data = [...users_raw].sort((a: User, b: User) =>
           b.user_role.localeCompare(a.user_role)
         );
@@ -436,6 +448,33 @@ export default function Settings() {
     load();
     return () => { active = false; };
   }, [reload]);
+
+  const handleSubscriptionAction = async (action: "cancel" | "resume") => {
+    if (billingBusy) return;
+    setBillingBusy(true);
+    try {
+      const res = await fetch("/api/billing", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast.error(data.error || t("v2.subscriptionUpdateFailed"));
+        return;
+      }
+      setSubscriptionInfo(data);
+      toast.success(
+        action === "cancel"
+          ? t("v2.subscriptionStatusCancelsOn", { date: data.dateTo || "" })
+          : t("v2.subscriptionStatusActive")
+      );
+    } catch {
+      toast.error(t("v2.subscriptionUpdateFailed"));
+    } finally {
+      setBillingBusy(false);
+    }
+  };
 
   const saveUser = () => {
     if (!canEditProfile || !user) return;
@@ -1300,6 +1339,16 @@ export default function Settings() {
             </div>
           </Card>
 
+          <Card className={styles.sectionCard}>
+            <div className={styles.cardHeader}>
+              <div className={styles.cardHeaderText}>
+                <h3 className={styles.cardTitle}>{t("v2.deviceNotificationsTitle")}</h3>
+                <p className={styles.caption}>{t("v2.deviceNotificationsSubtitle")}</p>
+              </div>
+            </div>
+            <PushNotifications mode="inline" />
+          </Card>
+
           <Card className={`${styles.sectionCard} ${styles.dangerCard}`}>
             <div className={styles.dangerBanner}>
               <div className={styles.cardLeadGroup}>
@@ -1396,6 +1445,90 @@ export default function Settings() {
                 <Field label={t("v2.companyCreatedAt")}>
                   <Input
                     value={format(new Date(company.created_at), "MMM d, yyyy")}
+                    disabled
+                  />
+                </Field>
+              </div>
+            </Card>
+
+            <Card className={styles.sectionCard}>
+              <div className={styles.cardHeader}>
+                <div className={styles.cardHeaderText}>
+                  <h3 className={styles.cardTitle}>{t("v2.subscriptionTitle")}</h3>
+                  <p className={styles.caption}>{t("v2.subscriptionSubtitle")}</p>
+                </div>
+                {subscriptionInfo &&
+                  !subscriptionInfo.billingExempt &&
+                  subscriptionInfo.isOwner &&
+                  (subscriptionInfo.status === "active" ||
+                  subscriptionInfo.status === "trialing" ? (
+                    subscriptionInfo.cancelAtPeriodEnd ? (
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        disabled={billingBusy}
+                        onClick={() => handleSubscriptionAction("resume")}
+                      >
+                        {billingBusy
+                          ? t("v2.subscriptionUpdating")
+                          : t("v2.subscriptionResume")}
+                      </Button>
+                    ) : (
+                      <Button
+                        variant="danger"
+                        size="sm"
+                        disabled={billingBusy}
+                        onClick={() => handleSubscriptionAction("cancel")}
+                      >
+                        {billingBusy
+                          ? t("v2.subscriptionUpdating")
+                          : t("v2.subscriptionCancel")}
+                      </Button>
+                    )
+                  ) : subscriptionInfo.status === "canceled" &&
+                    subscriptionInfo.cancelAtPeriodEnd ? (
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      disabled={billingBusy}
+                      onClick={() => handleSubscriptionAction("resume")}
+                    >
+                      {billingBusy
+                        ? t("v2.subscriptionUpdating")
+                        : t("v2.subscriptionResume")}
+                    </Button>
+                  ) : null)}
+              </div>
+              <div className={styles.formGrid}>
+                <Field label={t("v2.companyPlan")}>
+                  <Input
+                    value={subscriptionInfo?.planName || company.plan_name || "—"}
+                    disabled
+                  />
+                </Field>
+                <Field label={t("v2.subscriptionStatus")}>
+                  <Input
+                    value={
+                      !subscriptionInfo
+                        ? "—"
+                        : subscriptionInfo.billingExempt
+                          ? t("v2.subscriptionStatusExempt")
+                          : subscriptionInfo.cancelAtPeriodEnd &&
+                              (subscriptionInfo.status === "active" ||
+                                subscriptionInfo.status === "trialing")
+                            ? t("v2.subscriptionStatusCancelsOn", {
+                                date: subscriptionInfo.dateTo || "",
+                              })
+                            : subscriptionInfo.status === "active"
+                              ? t("v2.subscriptionStatusActive")
+                              : subscriptionInfo.status === "trialing"
+                                ? t("v2.subscriptionStatusTrialing")
+                                : subscriptionInfo.status === "canceled"
+                                  ? t("v2.subscriptionStatusCanceled")
+                                  : subscriptionInfo.status === "past_due"
+                                    ? t("v2.subscriptionStatusPastDue")
+                                    : t("v2.subscriptionStatusNone")
+                    }
                     disabled
                   />
                 </Field>

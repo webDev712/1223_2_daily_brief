@@ -16,6 +16,13 @@ export function proxy(request: NextRequest) {
         return NextResponse.next();
     }
 
+    const host = (request.headers.get("x-forwarded-host") || request.headers.get("host") || "").toLowerCase().split(":")[0];
+    if (host.startsWith("demo.")
+        && (process.env.NODE_ENV === "development" || process.env.ALLOW_DEV_LOGIN === "true")
+        && (pathname === "/landing" || pathname === "/login")) {
+        return NextResponse.redirect(new URL("/demo", request.url));
+    }
+
     // Страна пользователя
     const country = request.headers.get("x-vercel-ip-country");
 

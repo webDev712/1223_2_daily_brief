@@ -6,6 +6,7 @@ declare module "next-auth" {
         id: string;
         company_id: string;
         permissions: DBPermissions;
+        is_platform_admin?: boolean;
     }
 
     interface Session {
@@ -13,6 +14,7 @@ declare module "next-auth" {
             id: string;
             company_id: string;
             permissions: DBPermissions;
+            is_platform_admin?: boolean;
         } & DefaultSession["user"];
     }
 }
@@ -22,5 +24,6 @@ declare module "next-auth/jwt" {
         id: string;
         company_id: string;
         permissions: DBPermissions;
+        is_platform_admin?: boolean;
     }
 }

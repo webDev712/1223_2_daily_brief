@@ -1053,6 +1053,22 @@
       "companyName": "Company name",
       "companyPlan": "Subscription plan",
       "companyCreatedAt": "Created on",
+      "subscriptionTitle": "Subscription",
+      "subscriptionSubtitle": "Current billing plan, renewal status, and cancellation controls",
+      "subscriptionStatus": "Subscription status",
+      "subscriptionCancel": "Cancel Subscription",
+      "subscriptionResume": "Resume Subscription",
+      "subscriptionUpdating": "Updating…",
+      "subscriptionStatusExempt": "Billing exempt",
+      "subscriptionStatusCancelsOn": "Cancels on {date}",
+      "subscriptionStatusActive": "Active",
+      "subscriptionStatusTrialing": "Trial",
+      "subscriptionStatusCanceled": "Canceled",
+      "subscriptionStatusPastDue": "Past due",
+      "subscriptionStatusNone": "No subscription",
+      "subscriptionUpdateFailed": "Failed to update subscription",
+      "deviceNotificationsTitle": "Push notifications",
+      "deviceNotificationsSubtitle": "Receive instant alerts on this device for Handoff requests, mentions, and Action Tracker assignments",
       "smrtTitle": "SMRT POS integration",
       "smrtSubtitle": "Connect your SMRT API key to sync production metrics and employee PPOH",
       "smrtKeyLabel": "SMRT API key",
@@ -1244,5 +1260,20 @@
     "invalid_recipient": "Choose an active employee other than the absent employee.",
     "check_before": "Before {time}",
     "protected_report": "Completed, submitted or manually assigned — current assignment is protected."
+  },
+  "Push": {
+    "settings": "Notification settings",
+    "onDevice": "Push notifications on this device",
+    "loading": "Checking notification settings…",
+    "unsupported": "Push notifications are unavailable in this browser.",
+    "ios": "Add Daily Brief to your Home Screen to enable push notifications.",
+    "blocked": "Allow notifications in your browser settings to enable push.",
+    "unavailable": "Push notifications are currently unavailable.",
+    "failed": "Couldn’t change push notifications. Try again.",
+    "events": {
+      "responsible": "You were assigned as Responsible in Action Tracker.",
+      "mention": "You were mentioned in a Finding.",
+      "handoff": "You received a Handoff request."
+    }
   }
 }

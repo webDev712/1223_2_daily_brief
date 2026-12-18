@@ -22,6 +22,58 @@
   display: none;
 }
 
+.subscriptionBlockedWrap {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 48px 16px;
+}
+
+.subscriptionBlockedCard {
+  width: 100%;
+  max-width: 460px;
+  padding: 32px;
+  text-align: center;
+  background-color: var(--db-bg-surface);
+  border: 1px solid var(--db-border-subtle);
+  border-radius: var(--db-radius-lg);
+  box-shadow: var(--db-shadow-xs);
+}
+
+.subscriptionBlockedTitle {
+  margin: 0 0 8px;
+  font-size: 18px;
+  line-height: 26px;
+  font-weight: 700;
+  color: var(--db-text-primary);
+}
+
+.subscriptionBlockedDesc {
+  margin: 0 0 18px;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--db-text-secondary);
+}
+
+.subscriptionBlockedAction {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 36px;
+  padding: 0 16px;
+  border-radius: var(--db-radius-md);
+  background-color: var(--db-brand);
+  color: var(--db-text-inverse);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.subscriptionBlockedAction:hover {
+  background-color: var(--db-brand-hover);
+}
+
 @media (max-width: 500px) {
   .main {
     max-width: 100vw;
