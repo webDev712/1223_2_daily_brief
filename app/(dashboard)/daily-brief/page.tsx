@@ -16,6 +16,7 @@ import './page.css'
 import Link from "next/link";
 import { BriefIcon, ReportGroupHeader, ReportMark, RoundCheck } from "./BriefIcon";
 import icons from "./briefIcons.module.css";
+import CoverageModal from "./CoverageModal";
 import ShiftCards from "./ShiftCards";
 import shiftStyles from "./shiftCards.module.css";
 import setupStyles from "./reportSetup.module.css";
@@ -99,8 +100,7 @@ export default function DailyBrief() {
   } | null>(null);
   const [savingCover, setSavingCover] = useState(false)
   const [savingFinding, setSavingFinding] = useState(false)
-  const [coverModal, setCoverModal] = useState<{ brief: SavedBrief; driverId: string; driverName: string; enableDriving: boolean } | null>(null)
-  const [coveringFor, setCoveringFor] = useState('')
+  const [coverModal, setCoverModal] = useState<{ brief: SavedBrief; driverId: string } | null>(null)
   const [showCallout, setShowCallout] = useState(false)
   const [exportingPDF, setExportingPDF] = useState<number | null>(null)
   const [reportToCallout, setReportToCallout] = useState<Report>()
@@ -119,7 +119,6 @@ export default function DailyBrief() {
     setSavingCover(true);
     if (await changeBrief(b, 'add_cover', {cover, enable_driving: enableDriving})) {
       setCoverModal(null);
-      setCoveringFor('');
     }
     setSavingCover(false);
   };
@@ -926,77 +925,17 @@ export default function DailyBrief() {
                     else startMyBrief();
                   }}
                 />
-                <Modal
-                  open={Boolean(coverModal)}
-                  onClose={() => {
-                    if (savingCover) return;
-                    setCoverModal(null);
-                    setCoveringFor('');
-                  }}
-                  title={translation('add_coverage')}
-                  subtitle={coverModal?.driverName}
-                  footer={
-                    <div className={modalStyles.footerEnd}>
-                      <Button
-                        variant="secondary"
-                        size="md"
-                        disabled={savingCover}
-                        onClick={() => {
-                          setCoverModal(null);
-                          setCoveringFor('');
-                        }}
-                      >
-                        {translation('cancel')}
-                      </Button>
-                      <Button
-                        variant="primary"
-                        size="md"
-                        disabled={!coveringFor || savingCover}
-                        onClick={() => {
-                          if (!coverModal || !coveringFor) return;
-                          addCover(coverModal.brief, {
-                            id: safeUUID(),
-                            driver_id: coverModal.driverId,
-                            covering_for: coveringFor,
-                            route_zone: '',
-                            van: '',
-                            stops: 0,
-                            windows: '',
-                          }, coverModal.enableDriving);
-                        }}
-                      >
-                        {translation('confirm')}
-                      </Button>
-                    </div>
-                  }
-                >
-                  {coverModal?.enableDriving && (
-                    <div className={modalStyles.infoBanner}>{translation("cover_driving_notice")}</div>
-                  )}
-                  {coverModal && (
-                    <Field label={translation('covering_for')}>
-                      <Select
-                        disabled={savingCover}
-                        value={coveringFor}
-                        onChange={(e) => setCoveringFor(e.target.value)}
-                      >
-                        <option value="">{translation('select_driver')}</option>
-                        <optgroup label={translation('department_employees')}>
-                          {leads
-                            .filter(u => !u.archived && u.id !== coverModal.driverId && u.department_id === coverModal.brief.department_id)
-                            .sort((a, b) => a.name.localeCompare(b.name))
-                            .map(u => <option key={u.id} value={u.name}>{u.name}</option>)}
-                        </optgroup>
-                        <optgroup label={translation('other_employees')}>
-                          {leads
-                            .filter(u => !u.archived && u.id !== coverModal.driverId && u.department_id !== coverModal.brief.department_id)
-                            .sort((a, b) => a.name.localeCompare(b.name))
-                            .map(u => <option key={u.id} value={u.name}>{u.department ? `${u.name} - ${u.department}` : u.name}</option>)}
-                        </optgroup>
-                      </Select>
-                    </Field>
-                  )}
-                </Modal>
+                {coverModal && (
+                  <CoverageModal
+                    brief={coverModal.brief}
+                    initialDriver={coverModal.driverId}
+                    manager={manager}
+                    employees={leads}
+                    saving={savingCover}
+                    close={() => setCoverModal(null)}
+                    save={addCover}
+                  />
+                )}
                 <Modal
                   open={Boolean(decliningHandoff)}
                   onClose={() => {setDecliningHandoff(null); setDeclineReason("")}}
@@ -1403,10 +1342,7 @@ export default function DailyBrief() {
                         savingCover={savingCover}
                         changeShift={(shiftId, userId) => changeShift(b, shiftId, userId)}
                         changeDriving={(driving, userId) => changeDrivingStatus(b, driving, userId)}
-                        addCover={(driverId, driverName, enableDriving) => {
-                          setCoveringFor('');
-                          setCoverModal({brief: b, driverId, driverName, enableDriving});
-                        }}
+                        addCover={driverId => setCoverModal({brief: b, driverId})}
                         removeCover={id => removeCover(b, id)}
                       >
                         {(() => {

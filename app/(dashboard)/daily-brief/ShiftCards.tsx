@@ -27,7 +27,7 @@ interface Props {
   savingCover: boolean;
   changeShift: (shiftId: string, userId: string) => void;
   changeDriving: (driving: boolean, userId: string) => void;
-  addCover: (driverId: string, name: string, enableDriving: boolean) => void;
+  addCover: (driverId: string) => void;
   removeCover: (coverId: string) => void;
   children?: ReactNode;
 }
@@ -131,6 +131,15 @@ export default function ShiftCards({
     </div>;
   }
 
+  function routeDetails(route: SavedBrief["covered"][number]) {
+    return [
+      route.route_zone && t("route_zone") + " " + route.route_zone,
+      route.van && t("van") + " " + route.van,
+      route.stops > 0 && t("stops") + " " + route.stops,
+      route.windows && t("window") + " " + route.windows,
+    ].filter(Boolean).join(" · ");
+  }
+
   function coverage(d: Member) {
     const canDrive = !readOnly && !d.ended_at && (manager || (d.user_id === userId && editOwnDriving));
     const covers = coversFor(d);
@@ -142,11 +151,13 @@ export default function ShiftCards({
           <p>{t("cover_hint")}</p>
         </div>
         <Button size="sm" disabled={savingCover}
-          onClick={() => addCover(d.user_id, d.name, !d.driving)}>{t("cover_someone")}</Button>
+          onClick={() => addCover(d.user_id)}>{t("cover_someone")}</Button>
       </div>}
       {covers.length > 0 && <div className={s.covers}>
         {covers.map(route => <span key={route.id} className={s.chip}>
-          <span>{t("covering_for")} <span className="rr-mask">{route.covering_for}</span></span>
+          <span>{t("covering_for")} <span className="rr-mask">{route.covering_for}</span>
+            <span className={s.routeDetails}>{routeDetails(route)}</span>
+          </span>
           {canDrive && <button type="button" disabled={savingCover} aria-label={t("remove_coverage", {name: route.covering_for})}
             onClick={() => removeCover(route.id)}>×</button>}
         </span>)}
@@ -177,7 +188,10 @@ export default function ShiftCards({
         {assignment(d)}
         {!own && coverage(d)}
       </div>
-    </details> : <div className={s.member} key={d.user_id}>{row}</div>;
+    </details> : <div className={s.member} key={d.user_id}>
+      {row}
+      {!own && covers.map(route => <span className={s.routeDetails} key={route.id}>{routeDetails(route)}</span>)}
+    </div>;
   }
 
   return <>

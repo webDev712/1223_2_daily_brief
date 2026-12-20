@@ -89,7 +89,17 @@
   font-size: 12px;
 }
 
+.routeDetails {
+  display: block;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--db-text-secondary);
+}
+
 .chip {
+  min-width: 0;
+  overflow-wrap: anywhere;
   padding: 4px 9px;
   border: 1px solid var(--db-brand-border);
   border-radius: var(--db-radius-md);
