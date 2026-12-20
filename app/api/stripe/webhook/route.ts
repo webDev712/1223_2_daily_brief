@@ -1,4 +1,5 @@
 import { companyRoles } from '@/lib/companyRoles';
+import { getAppBaseUrl } from '@/lib/platformHtml';
 import { pool } from '@/lib/db';
 import {
     ensureStripeIdempotencySchema,
@@ -207,10 +208,10 @@ export async function POST(request: NextRequest) {
                 }
 
                 const companyRes = await client.query(
-                    `INSERT INTO company (name, plan_id, stripe_customer_id, created_at)
-                     VALUES ($1, $2, $3, NOW())
+                    `INSERT INTO company (name, plan_id, stripe_customer_id, created_at, application_url)
+                     VALUES ($1, $2, $3, NOW(), $4)
                      RETURNING id;`,
-                    [companyName, planId, stripeCustomerId]
+                    [companyName, planId, stripeCustomerId, new URL(getAppBaseUrl()).origin]
                 );
                 const createdCompanyId = companyRes.rows[0].id;
 

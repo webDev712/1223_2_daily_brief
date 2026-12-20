@@ -11,7 +11,20 @@ interface AuthUser {
     permissions: DBPermissions;
 }
 
-export const { handlers, signIn, signOut, auth } = NextAuth({
+const signupId = "google-signup";
+
+async function findMember(email: string): Promise<AuthUser | undefined> {
+    const [member] = await sql`
+        SELECT w.id, w.company_id, r.permissions
+        FROM website_user w
+        JOIN role r ON r.id = w.role_id AND r.company_id = w.company_id
+        WHERE LOWER(w.email) = LOWER(${email}) AND w.archived = false
+        LIMIT 1;
+    `;
+    return member;
+}
+
+const { handlers, signIn, signOut, auth: readSession, unstable_update } = NextAuth({
     trustHost: true,
     providers: [
         Google({
@@ -61,37 +74,18 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
             if (account?.provider === "credentials") return true;
             if (!user.email) return false;
 
-            const googleEmailVerified =
-                account?.provider !== "google" ||
-                (profile as { email_verified?: boolean } | undefined)?.email_verified !== false;
-            const platformAdmin = googleEmailVerified && isPlatformAdminEmail(user.email);
+            if (account?.provider !== "google" || profile?.email_verified !== true) return false;
+            const platformAdmin = isPlatformAdminEmail(user.email);
 
             try {
-                const users = await sql`
-                    SELECT
-                        w.id,
-                        w.company_id,
-                        r.permissions
-                    FROM website_user w
-                    JOIN role r
-                        ON r.id = w.role_id
-                    WHERE LOWER(w.email) = LOWER(${user.email})
-                      AND w.archived = false
-                    LIMIT 1;
-                `;
-
-                if (users.length === 0) {
-                    if (!platformAdmin) {
-                        return false;
-                    }
-                    user.id = `platform-admin:${user.email.trim().toLowerCase()}`;
+                const dbUser = await findMember(user.email);
+                if (!dbUser) {
+                    user.id = platformAdmin ? `platform-admin:${user.email.trim().toLowerCase()}` : signupId;
                     user.company_id = "";
                     user.permissions = {} as DBPermissions;
-                    user.is_platform_admin = true;
+                    user.is_platform_admin = platformAdmin;
                     return true;
                 }
-
-                const dbUser = users[0] as AuthUser;
 
                 user.id = dbUser.id as string;
                 user.company_id = dbUser.company_id as string;
@@ -105,7 +99,15 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
             }
         },
 
-        async jwt({ token, user }) {
+        async jwt({ token, user, trigger }) {
+            if (trigger === "update" && token.id === signupId && token.email) {
+                const member = await findMember(token.email);
+                if (member) {
+                    token.id = member.id;
+                    token.company_id = member.company_id;
+                    token.permissions = member.permissions;
+                }
+            }
             if (user) {
                 token.id = user.id;
                 token.company_id = user.company_id;
@@ -126,3 +128,20 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         },
     },
 });
+export { handlers, signIn, signOut };
+
+export async function auth() {
+    const session = await readSession();
+    return session?.user?.id === signupId ? null : session;
+}
+
+export async function getSignupIdentity() {
+    const user = (await readSession())?.user;
+    if (user?.id !== signupId || !user.email) return null;
+    return { email: user.email.trim().toLowerCase(), name: user.name?.trim() || "Company Owner" };
+}
+
+export async function refreshMembership() {
+    const session = await unstable_update({});
+    return session?.user?.company_id;
+}

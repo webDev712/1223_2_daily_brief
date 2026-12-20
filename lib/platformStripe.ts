@@ -9,6 +9,7 @@ import {
     maskSecret,
     setPlatformSetting,
 } from "@/lib/platformAdmin";
+import { getAppBaseUrl } from "@/lib/platformHtml";
 import { ensureBillingExemptSchema } from "@/lib/subscription";
 
 export const STRIPE_WEBHOOK_EVENTS: Stripe.WebhookEndpointCreateParams.EnabledEvent[] = [
@@ -165,6 +166,14 @@ export async function saveStripeConfig(
 
     await setPlatformSetting("stripe", next, updatedBy);
     return getStripeConfig();
+}
+
+export function canStartCheckout(config: ResolvedStripeConfig): boolean {
+    if (!config.apiKey || !config.webhookSecret) return false;
+    const site = new URL(getAppBaseUrl());
+    if (process.env.NODE_ENV === "production" && site.protocol !== "https:") return false;
+    return config.webhookSource === "env" || !config.webhookUrl ||
+        config.webhookUrl === new URL("/api/stripe/webhook", site).href;
 }
 
 export async function getStripeClient(customKey?: string): Promise<Stripe | null> {

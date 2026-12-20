@@ -1,32 +1,23 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { getSignupIdentity } from '@/auth';
 import sql from '@/lib/db';
-import { isValidEmail } from '@/lib/platformHtml';
-import { buildStripeIdempotencyKey, getStripeClient } from '@/lib/platformStripe';
-import { getAppBaseUrl } from '@/lib/mailer';
+import { getAppBaseUrl, isValidEmail, isValidUuid } from '@/lib/platformHtml';
+import { buildStripeIdempotencyKey, canStartCheckout, getStripeClient, getStripeConfig } from '@/lib/platformStripe';
 
 export async function POST(request: NextRequest) {
     try {
-        const {
-            email,
-            adminName,
-            companyName,
-            planId,
-            idempotencyKey: clientKey,
-        } = await request.json();
-
-        if (!email || !adminName || !companyName || !planId) {
-            return NextResponse.json(
-                { error: 'Email, admin name, company name and plan are required' },
-                { status: 400 }
-            );
+        const identity = await getSignupIdentity();
+        if (!identity) {
+            return NextResponse.json({ error: 'Sign in with Google to continue.' }, { status: 401 });
         }
-
-        const normalizedEmail = String(email).trim().toLowerCase();
-        if (!isValidEmail(normalizedEmail)) {
-            return NextResponse.json(
-                { error: 'Valid email is required' },
-                { status: 400 }
-            );
+        const normalizedEmail = identity.email;
+        const { adminName, companyName, planId } = await request.json();
+        const normalizedCompanyName = typeof companyName === 'string' ? companyName.trim() : '';
+        const normalizedAdminName = typeof adminName === 'string' ? adminName.trim() : '';
+        if (!isValidEmail(normalizedEmail) || !normalizedCompanyName || !normalizedAdminName ||
+            normalizedCompanyName.length > 100 || normalizedAdminName.length > 100 ||
+            typeof planId !== 'string' || !isValidUuid(planId)) {
+            return NextResponse.json({ error: 'Check your company name, name and plan.' }, { status: 400 });
         }
 
         const existingUser = await sql`
@@ -34,15 +25,16 @@ export async function POST(request: NextRequest) {
         `;
         if (existingUser.length > 0) {
             return NextResponse.json(
-                { error: 'An account with this email already exists' },
+                { error: 'This Google account is already registered. Sign in again or contact your company administrator.' },
                 { status: 409 }
             );
         }
 
-        const stripe = await getStripeClient();
+        const config = await getStripeConfig();
+        const stripe = canStartCheckout(config) ? await getStripeClient(config.apiKey) : null;
         if (!stripe) {
             return NextResponse.json(
-                { error: 'Stripe is not configured' },
+                { error: 'Checkout is currently unavailable. Please try again later.' },
                 { status: 503 }
             );
         }
@@ -63,22 +55,11 @@ export async function POST(request: NextRequest) {
         }
 
         const trialDays = Math.max(0, Math.floor(Number(plans[0].trial_days || 0)));
-        const origin = request.nextUrl.origin || getAppBaseUrl();
-        const normalizedCompanyName = String(companyName).trim();
-        const normalizedAdminName = String(adminName).trim();
-        const bucket = Math.floor(Date.now() / 60000);
-        const stripeIdempotencyKey =
-            typeof clientKey === 'string' && /^[a-zA-Z0-9_-]{8,128}$/.test(clientKey.trim())
-                ? clientKey.trim()
-                : buildStripeIdempotencyKey('checkout', [
-                      normalizedEmail,
-                      planId,
-                      plans[0].stripe_price_id,
-                      normalizedCompanyName,
-                      normalizedAdminName,
-                      trialDays,
-                      bucket,
-                  ]);
+        const origin = new URL(getAppBaseUrl()).origin;
+        const stripeIdempotencyKey = buildStripeIdempotencyKey('checkout', [
+            normalizedEmail, planId, plans[0].stripe_price_id, normalizedCompanyName,
+            normalizedAdminName, trialDays, origin, Math.floor(Date.now() / 60000),
+        ]);
 
         const session = await stripe.checkout.sessions.create(
             {
@@ -94,7 +75,7 @@ export async function POST(request: NextRequest) {
                 success_url:
                     `${origin}/landing?checkout=success&session_id={CHECKOUT_SESSION_ID}`,
 
-                cancel_url: `${origin}/landing?checkout=canceled`,
+                cancel_url: `${origin}/landing?checkout=canceled&plan=${encodeURIComponent(planId)}`,
 
                 customer_email: normalizedEmail,
 

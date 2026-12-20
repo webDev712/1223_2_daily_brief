@@ -1,4 +1,5 @@
 import { getCurrentUser } from "@/lib/auth";
+import { getAppBaseUrl } from "@/lib/platformHtml";
 import sql from "@/lib/db";
 import { buildStripeIdempotencyKey, getStripeClient } from "@/lib/platformStripe";
 import { getCompanySubscriptionState } from "@/lib/subscription";
@@ -158,7 +159,7 @@ export async function POST(request: NextRequest) {
             return NextResponse.json({ error: "No active Stripe plan available" }, { status: 400 });
         }
 
-        const origin = request.nextUrl.origin || process.env.NEXTAUTH_URL || "https://dailybrief-web.vercel.app";
+        const origin = new URL(getAppBaseUrl()).origin;
         const session = await stripe.checkout.sessions.create(
             {
                 mode: "subscription",
