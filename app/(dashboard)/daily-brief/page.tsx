@@ -1,4 +1,5 @@
 'use client';
+import VideoGuide from "@/app/src/components/VideoGuide";
 /** OLD VERSION */
 import { interfaceFetch as fetch } from "@/lib/interfaceRequests";
 
@@ -101,7 +102,6 @@ export default function DailyBrief() {
   const [coverModal, setCoverModal] = useState<{ brief: SavedBrief; driverId: string; driverName: string; enableDriving: boolean } | null>(null)
   const [coveringFor, setCoveringFor] = useState('')
   const [showCallout, setShowCallout] = useState(false)
-  const [showVideoGuide, setShowVideoGuide] = useState(false)
   const [exportingPDF, setExportingPDF] = useState<number | null>(null)
   const [reportToCallout, setReportToCallout] = useState<Report>()
   const [invenassetStepModal, setInvenassetStepModal] = useState<{
@@ -599,14 +599,6 @@ export default function DailyBrief() {
     && (!departmentBrief || !readOnly(departmentBrief)) && (manager
       || (user?.permissions.update_brief && (user.department_id === (departmentBrief?.department_id ?? selectedDepartment)
         || departmentBrief?.reports.some(r => r.holder_id === user.id))));
-  useEffect(() => {
-    if (!showVideoGuide) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setShowVideoGuide(false);
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [showVideoGuide]);
 
   function getGreeting() {
     const hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: timezone, hour: '2-digit', hourCycle: 'h23' }).format(now));
@@ -855,13 +847,7 @@ export default function DailyBrief() {
         </div>
         <div className='flex _3'>
           <DatePicker className="picker input button-w" locale={false ? 'es' : undefined} selected={date} onChange={(d: Date | null) => d && setDate(d)} dateFormat={`${isToday(date) ? "'Today' · " : isYesterday(date) ? "'Yesterday' · " : ""}EEE, MMM dd`} maxDate={new Date()}></DatePicker>
-          <div className='button-w video-guide-btn video' title={translation('video_guide')} aria-label={translation('video_guide')} onClick={() => setShowVideoGuide(true)}>
-            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-              <circle cx="8" cy="8" r="6.75" stroke="currentColor" strokeWidth="1.5"/>
-              <path d="M6.5 5.3L11.1 8L6.5 10.7V5.3Z" fill="currentColor"/>
-            </svg>
-            <span className='video-guide-label'>{translation('video_guide')}</span>
-          </div>
+          <VideoGuide />
           {user && <TimeOffCover userId={user.id} onSaved={reloadBriefs} />}
           <div className='button-w email' onClick={() => {generateEmailHTML(briefs.find((b) => b.department_id === selectedDepartment))}} ><BriefIcon name="mail" /> {translation('copy_for_email')}</div>
           <div className={'button-w pdf' + (exportingPDF !== null ? ' d' : '')} aria-busy={exportingPDF === departmentBrief?.id} onClick={async () => {
@@ -928,21 +914,6 @@ export default function DailyBrief() {
         {loading ?
          (<div className='briefs brief-loading-skeleton' aria-busy='true'><Loader block /><Loader block small /><div className='brief-loading-columns'><Loader block /><div><Loader block /><Loader block /><Loader block /></div></div></div>)
          : (<div className='briefs'>
-                <Modal
-                  open={showVideoGuide}
-                  onClose={() => setShowVideoGuide(false)}
-                  title={translation('video_guide')}
-                  footer={<Button variant="secondary" size="md" onClick={() => setShowVideoGuide(false)}>{translation('close')}</Button>}
-                >
-                  <div className={modalStyles.videoFrame}>
-                    <iframe
-                      src='https://www.youtube.com/embed/IKRbK0pwmCw?autoplay=1&rel=0'
-                      title={translation('video_guide')}
-                      allow='accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share'
-                      allowFullScreen
-                    />
-                  </div>
-                </Modal>
                 <ShiftDialogs
                   open={showSelectShift}
                   shifts={departmentShifts}

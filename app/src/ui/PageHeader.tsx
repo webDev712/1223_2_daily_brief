@@ -1,3 +1,4 @@
+import VideoGuide from "@/app/src/components/VideoGuide";
 import { ReactNode } from "react";
 import { Badge, BadgeTone } from "./Badge";
 import styles from "./PageHeader.module.css";
@@ -21,6 +22,7 @@ export function PageHeader({
         <div className={styles.titleRow}>
           <h1 className={styles.title}>{title}</h1>
           {badge && <Badge tone={badgeTone}>{badge}</Badge>}
+          <VideoGuide />
         </div>
         {subtitle && <p className={styles.subtitle}>{subtitle}</p>}
       </div>

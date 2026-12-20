@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { getCompanySubscriptionState } from "@/lib/subscription";
 
+import { GuideFallback } from "../src/components/VideoGuide";
 import FeedbackWidget from "../src/components/FeedbackWidget";
 import DashboardClient from "../DashboardClient";
 /** OLD VERSION */
@@ -52,6 +53,7 @@ export default async function DashboardLayout({
       enabled={LEGACY_INTERFACE_ENABLED}
       initialMode={resolveInterface((await cookies()).get(interfaceCookieName(user.id, user.company_id))?.value, LEGACY_INTERFACE_ENABLED)}
     >
+      <GuideFallback />
       <DashboardClient
         user={user}
         subscription={subscription}

@@ -17,6 +17,7 @@ import { format } from "date-fns";
 import { toast } from "sonner";
 import './page.css'
 import UserCircle from "@/app/src/components/UserCircle";
+import VideoGuide from "@/app/src/components/VideoGuide";
 import StarterReportsWizard, { SparklesIcon } from "./StarterReportsWizard";
 import wizardStyles from "./StarterReportsWizard.module.css";
 import { Button, Field, Input, Modal } from "@/app/src/ui";
@@ -41,6 +42,7 @@ export default function Reports() {
   const t = useTranslations('Reports');
 
   const [loading, setLoading] = useState(true)
+  const [welcome, setWelcome] = useState<string>();
   const [reports, setReports] = useState<Report[]>([]);
   const [shifts, setShifts] = useState<Shift[]>([]);
   const user = useUser();
@@ -276,6 +278,7 @@ export default function Reports() {
 
         const reports_data = reports_raw.filter((r: Report) => !r.archived)
         setReports(reports_data)
+        setWelcome(!reports_raw.length && user.id === user.main_admin_id ? user.company_id : undefined)
 
         setAllUsers(leads_raw);
         if (shifts_raw.length) setShifts(shifts_raw);
@@ -698,6 +701,7 @@ return (
           departments={departments}
           shifts={shifts}
           isCompanyEmpty={isCompanyEmpty}
+          welcome={welcome}
           canManageDepartments={canManageDepartments}
           onCancel={() => {
             setSetupOpen(false);
@@ -715,6 +719,7 @@ return (
               <div>
                 <h1>Reports</h1>
                 {user?.role && (<span>{capitalize(user?.role)}</span>)}
+                <VideoGuide />
               </div>
               <p>Choose which reports appear on each department’s Daily Brief</p>
             </div>

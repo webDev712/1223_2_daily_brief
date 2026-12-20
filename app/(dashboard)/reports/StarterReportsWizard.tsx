@@ -1,5 +1,6 @@
 "use client";
 
+import VideoGuide from "@/app/src/components/VideoGuide";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
@@ -27,6 +28,7 @@ interface StarterReportsWizardProps {
   departments: Department[];
   shifts: Shift[];
   isCompanyEmpty: boolean;
+  welcome?: string;
   canManageDepartments: boolean;
   onCancel?: () => void;
   onCompleted: () => void;
@@ -143,6 +145,7 @@ export default function StarterReportsWizard({
   departments,
   shifts,
   isCompanyEmpty,
+  welcome,
   canManageDepartments,
   onCancel,
   onCompleted,
@@ -585,6 +588,7 @@ export default function StarterReportsWizard({
                 : t("setup.step_2_subtitle")}
             </p>
           </div>
+          <VideoGuide welcome={welcome} />
           {onCancel && !isCompanyEmpty && (
             <Button variant="ghost" size="sm" onClick={onCancel}>
               {t("cancel")}
