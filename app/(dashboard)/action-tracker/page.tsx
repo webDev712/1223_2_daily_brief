@@ -517,9 +517,9 @@ export default function ActionTracker() {
       setResultsCount(actionLogResult.count);
 
       if (departmentsResult && usersResult) {
-        const sortedDepartments = [...departmentsResult].sort(
-          (a: Department, b: Department) => a.name.localeCompare(b.name)
-        );
+        const sortedDepartments = departmentsResult
+          .filter((department: Department) => department.is_main)
+          .sort((a: Department, b: Department) => a.name.localeCompare(b.name));
         setDepartments(sortedDepartments);
         setUsers(usersResult);
         setAuditLogRowToAdd((prev) => ({
@@ -601,6 +601,7 @@ export default function ActionTracker() {
   ).length;
 
   const isSubmitDisabled =
+    !auditLogRowToAdd.department_id ||
     (isInvenassetEquipment &&
       (invenassetLoading ||
         !!invenassetError ||
@@ -1339,6 +1340,10 @@ export default function ActionTracker() {
                     })
                   }
                 >
+                  {auditLogRowToAdd.id && auditLogRowToAdd.department_id &&
+                    !departments.some(dept => dept.id === auditLogRowToAdd.department_id) && (
+                      <option hidden value={auditLogRowToAdd.department_id}>{auditLogRowToAdd.d_name}</option>
+                    )}
                   {departments.map((department: Department) => (
                     <option
                       value={department.id}
