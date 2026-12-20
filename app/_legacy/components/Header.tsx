@@ -1,4 +1,5 @@
 "use client";
+import VideoGuide from "@/app/src/components/VideoGuide";
 import { interfaceFetch as fetch } from "@/lib/interfaceRequests";
 import "react-datepicker/dist/react-datepicker.css";
 import { addDays, subDays } from "date-fns";
@@ -96,6 +97,7 @@ export default function Header({ user_name, user_role, user_id }: HeaderProps) {
           <h1>{header_text}</h1>
           <p>{header_description}</p>
         </div>
+        <VideoGuide key={pathname} />
         <PushNotifications key={user_id}/>
         <div id='user_name'>
           <div>

@@ -3,6 +3,7 @@ import { randomUUID } from "crypto";
 import { pool } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import getReportsTypes from "@/lib/config";
+import { defaultStarterShift, starterShifts } from "@/lib/starterShifts";
 import { getStarterLibrary } from "@/lib/starterLibrary";
 import { saveReportSchedules, syncDepartmentReports, validateReportAssignment } from "@/lib/briefs";
 
@@ -13,6 +14,7 @@ interface RawScheduleInput {
   month_day?: unknown;
   day_time?: unknown;
   shift_id?: unknown;
+  starterShift?: unknown;
   holder_id?: unknown;
   check_before?: unknown;
 }
@@ -101,15 +103,29 @@ export async function POST(request: Request) {
         }
       }
 
+      const newShifts = new Map<string, number>();
       if (!resolvedDept) {
         if (!canManageDepartments) {
           throw Object.assign(new Error("Forbidden"), { status: 403 });
+        }
+        const picks = deptItem.shifts ?? [defaultStarterShift];
+        if (!deptName || !Array.isArray(picks) || !picks.length || picks.some(name => !starterShifts.includes(name))) {
+          throw Object.assign(new Error("invalid_schedule"), { status: 400 });
         }
         const insertedDept = await client.query(
           "INSERT INTO department (name, is_main, company_id) VALUES ($1, TRUE, $2) RETURNING id, name",
           [deptName, companyId]
         );
         resolvedDept = insertedDept.rows[0];
+        const insertedShifts = await client.query(
+          `INSERT INTO shift (name, archived, company_id, department_id, working_days_mask)
+           SELECT selected.name, false, d.company_id, d.id, d.working_days_mask
+           FROM department d CROSS JOIN unnest($3::text[]) AS selected(name)
+           WHERE d.company_id = $1 AND d.id = $2
+           RETURNING id, name`,
+          [companyId, insertedDept.rows[0].id, [...new Set(picks)]]
+        );
+        for (const shift of insertedShifts.rows) newShifts.set(shift.name, shift.id);
         createdDepartments += 1;
       }
 
@@ -137,6 +153,13 @@ export async function POST(request: Request) {
         const rawSchedules: RawScheduleInput[] = Array.isArray(reportItem?.schedules)
           ? reportItem.schedules
           : [];
+        for (const slot of rawSchedules) {
+          if (slot?.starterShift !== undefined) {
+            const id = typeof slot.starterShift === "string" && newShifts.get(slot.starterShift);
+            if (!id) throw Object.assign(new Error("invalid_schedule"), { status: 400 });
+            slot.shift_id = id;
+          }
+        }
         const normalizedSchedules = rawSchedules.map((slot, idx) => ({
           slot_key: typeof slot?.slot_key === "string" && UUID_RE.test(slot.slot_key) ? slot.slot_key : randomUUID(),
           position: idx + 1,

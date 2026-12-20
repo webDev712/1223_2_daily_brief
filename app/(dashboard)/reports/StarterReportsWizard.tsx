@@ -1,11 +1,11 @@
 "use client";
 
-import VideoGuide from "@/app/src/components/VideoGuide";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { Department, Report, ReportSchedule, Shift } from "@/lib/types";
 import getReportsTypes, { getWeekDays } from "@/lib/config";
+import { defaultStarterShift, starterShifts } from "@/lib/starterShifts";
 import { safeUUID } from "@/lib/uuid";
 import type { StarterDepartmentTemplate } from "@/lib/starterLibrary";
 import { Badge, Button, Card, Field, Input, Modal, Select } from "@/app/src/ui";
@@ -19,7 +19,12 @@ interface CustomDeptDraft {
   selected: boolean;
 }
 
-interface DraftReportItem extends Report {
+type DraftSchedule = ReportSchedule & { starterShift?: string };
+interface DraftReport extends Report {
+  schedules?: DraftSchedule[];
+}
+
+interface DraftReportItem extends DraftReport {
   draftKey: string;
   included: boolean;
 }
@@ -28,7 +33,6 @@ interface StarterReportsWizardProps {
   departments: Department[];
   shifts: Shift[];
   isCompanyEmpty: boolean;
-  welcome?: string;
   canManageDepartments: boolean;
   onCancel?: () => void;
   onCompleted: () => void;
@@ -145,7 +149,6 @@ export default function StarterReportsWizard({
   departments,
   shifts,
   isCompanyEmpty,
-  welcome,
   canManageDepartments,
   onCancel,
   onCompleted,
@@ -161,6 +164,7 @@ export default function StarterReportsWizard({
   const [customDeptInputOpen, setCustomDeptInputOpen] = useState(false);
   const [customDeptName, setCustomDeptName] = useState("");
   const [draftReportsByDept, setDraftReportsByDept] = useState<Record<string, DraftReportItem[]>>({});
+  const [shiftsByDept, setShiftsByDept] = useState<Record<string, string[]>>({});
   const [activeSetupDeptKey, setActiveSetupDeptKey] = useState("");
   const [savingSetup, setSavingSetup] = useState(false);
 
@@ -169,7 +173,7 @@ export default function StarterReportsWizard({
     draftKey: string | null;
   } | null>(null);
   const [draftModalOpen, setDraftModalOpen] = useState(false);
-  const [draftForm, setDraftForm] = useState<Report>(createBlankReport);
+  const [draftForm, setDraftForm] = useState<DraftReport>(createBlankReport);
 
   useEffect(() => {
     let cancelled = false;
@@ -360,6 +364,9 @@ export default function StarterReportsWizard({
     ? draftReportsByDept[activeSetupDept.key] ?? []
     : [];
 
+  const selectedShifts = (key: string) => shiftsByDept[key] ?? [defaultStarterShift];
+  const activeShifts = activeSetupDept ? selectedShifts(activeSetupDept.key) : [];
+
   const proceedToSetupReports = () => {
     if (selectedSetupDepartments.length === 0) return;
     setDraftReportsByDept((prev) => {
@@ -449,7 +456,7 @@ export default function StarterReportsWizard({
     setDraftModalOpen(true);
   };
 
-  const updateScheduleSlot = (slotKey: string, values: Partial<ReportSchedule>) => {
+  const updateScheduleSlot = (slotKey: string, values: Partial<DraftSchedule>) => {
     setDraftForm((prev) => ({
       ...prev,
       schedules: (prev.schedules ?? []).map((slot) =>
@@ -524,6 +531,7 @@ export default function StarterReportsWizard({
       const payload = {
         departments: selectedSetupDepartments.map((dept) => ({
           departmentId: dept.existingId,
+          shifts: dept.existingId ? undefined : selectedShifts(dept.key),
           name: dept.name,
           reports: (draftReportsByDept[dept.key] ?? [])
             .filter((item) => item.included)
@@ -588,7 +596,6 @@ export default function StarterReportsWizard({
                 : t("setup.step_2_subtitle")}
             </p>
           </div>
-          <VideoGuide welcome={welcome} />
           {onCancel && !isCompanyEmpty && (
             <Button variant="ghost" size="sm" onClick={onCancel}>
               {t("cancel")}
@@ -800,6 +807,31 @@ export default function StarterReportsWizard({
                     </div>
                   </div>
 
+                  {!activeSetupDept.existingId && (
+                    <fieldset className={styles.shiftChoices}>
+                      <legend>{t("setup.shifts")}</legend>
+                      {starterShifts.map(name => {
+                        const selected = activeShifts.includes(name);
+                        const assigned = activeSetupDrafts.some(report =>
+                          report.schedules?.some(slot => slot.starterShift === name)
+                        );
+                        return (
+                          <label key={name} title={assigned ? t("setup.shift_in_use") : undefined}>
+                            <input type="checkbox" checked={selected}
+                              disabled={savingSetup || assigned || (selected && activeShifts.length === 1)}
+                              onChange={() => setShiftsByDept(previous => ({
+                                ...previous,
+                                [activeSetupDept.key]: selected
+                                  ? activeShifts.filter(item => item !== name)
+                                  : [...activeShifts, name],
+                              }))} />
+                            {name}
+                          </label>
+                        );
+                      })}
+                    </fieldset>
+                  )}
+
                   {activeSetupDrafts.length === 0 ? (
                     <Card className={styles.emptyDepartment}>
                       <span>{t("setup.custom_empty_hint")}</span>
@@ -850,6 +882,7 @@ export default function StarterReportsWizard({
                                 {item.schedules?.map((slot) => (
                                   <Badge key={slot.slot_key} tone="neutral">
                                     {formatPeriodText(slot)} · {tr("day_time_" + slot.day_time)}
+                                    {slot.starterShift && ` · ${slot.starterShift}`}
                                     {slot.check_before
                                       ? ` · ${t("before_time", { time: slot.check_before })}`
                                       : ""}
@@ -1105,14 +1138,18 @@ export default function StarterReportsWizard({
                 <div className={styles.slotGrid}>
                   <Field label={t("field_shift")}>
                     <Select
-                      value={slot.shift_id ?? ""}
+                      value={slot.starterShift ?? slot.shift_id ?? ""}
                       onChange={(e) =>
                         updateScheduleSlot(slot.slot_key, {
-                          shift_id: e.target.value ? Number(e.target.value) : null,
+                          starterShift: activeShifts.includes(e.target.value) ? e.target.value : undefined,
+                          shift_id: Number(e.target.value) || null,
                         })
                       }
                     >
                       <option value="">{t("any_shift")}</option>
+                      {!editingDeptExistingId && activeShifts.map(name => (
+                        <option key={name} value={name}>{name}</option>
+                      ))}
                       {sortedActiveShifts.map((shift) => (
                         <option key={shift.id} value={shift.id}>
                           {shift.name}

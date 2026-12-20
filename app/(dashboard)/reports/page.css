@@ -525,7 +525,7 @@
     margin: auto 0 auto auto;
 }
 
-.report-header > :last-child{
+.report-header > .add-report{
     margin: auto 0;
     display: inline-flex;
     align-items: center;

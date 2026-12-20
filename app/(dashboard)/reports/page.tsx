@@ -696,58 +696,61 @@ return (
         </div>
       )}
 
-      {loading ? (<div className="route-loading" style={{ padding: 0 }}><Loader block small /><Loader block /><Loader block /></div>) : showSetupView ? (
-        <StarterReportsWizard
-          departments={departments}
-          shifts={shifts}
-          isCompanyEmpty={isCompanyEmpty}
-          welcome={welcome}
-          canManageDepartments={canManageDepartments}
-          onCancel={() => {
-            setSetupOpen(false);
-            setSetupDismissed(true);
-          }}
-          onCompleted={() => {
-            setSetupOpen(false);
-            setSetupDismissed(true);
-            setReload((prev) => prev + 1);
-          }}
-        />
-      ) : (<div>
+      {loading ? (<div className="route-loading" style={{ padding: 0 }}><Loader block small /><Loader block /><Loader block /></div>) : (<div>
           <div className="report-header">
             <div>
               <div>
                 <h1>Reports</h1>
                 {user?.role && (<span>{capitalize(user?.role)}</span>)}
-                <VideoGuide />
+                <VideoGuide welcome={welcome} />
               </div>
               <p>Choose which reports appear on each department’s Daily Brief</p>
             </div>
-            <input
-              className="search"
-              type="text"
-              placeholder={t("search_placeholder")}
-              value={reportSearch}
-              onChange={(e) => setReportSearch(e.target.value)}
-            />
-            {canEditReports && (
-              <button
-                type="button"
-                className={wizardStyles.openWizardBtn}
-                onClick={() => setSetupOpen(true)}
-              >
-                <SparklesIcon />
-                {t("setup.open_button")}
-              </button>
-            )}
-            <div className="button-d-bl-sm add-report" onClick={() => {
-              if (!canEditReports){
-                toast.error(t("no_permission"))
-                return;
-              }
-              openNewReport(departments[0]?.id);
-            }}>+ {t("add_report")}</div>
+            {!showSetupView && <>
+              <input
+                className="search"
+                type="text"
+                placeholder={t("search_placeholder")}
+                value={reportSearch}
+                onChange={(e) => setReportSearch(e.target.value)}
+              />
+              {canEditReports && (
+                <button
+                  type="button"
+                  className={wizardStyles.openWizardBtn}
+                  onClick={() => setSetupOpen(true)}
+                >
+                  <SparklesIcon />
+                  {t("setup.open_button")}
+                </button>
+              )}
+              <div className="button-d-bl-sm add-report" onClick={() => {
+                if (!canEditReports){
+                  toast.error(t("no_permission"))
+                  return;
+                }
+                openNewReport(departments[0]?.id);
+              }}>+ {t("add_report")}</div>
+            </>}
           </div>
+          {showSetupView ? (
+            <StarterReportsWizard
+              departments={departments}
+              shifts={shifts}
+              isCompanyEmpty={isCompanyEmpty}
+              canManageDepartments={canManageDepartments}
+              onCancel={() => {
+                setSetupOpen(false);
+                setSetupDismissed(true);
+              }}
+              onCompleted={() => {
+                invalidateClientCache("/api/shifts");
+                setSetupOpen(false);
+                setSetupDismissed(true);
+                setReload((prev) => prev + 1);
+              }}
+            />
+          ) : (<>
           <div className="report-filter">
             <p>{departments.length} departments · {reports.length} reports</p>
             <select value={filters.source} onChange={(e) => setFilters(prev => ({...prev, source: e.target.value}))}>
@@ -800,6 +803,7 @@ return (
           ) : (
             departmentsTable
           )}
+          </>)}
         </div>)
       }
     </div>

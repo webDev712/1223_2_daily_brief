@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { createPortal } from "react-dom";
+import GuidePlayer from "./GuidePlayer";
 import { guides, sectionGuides } from "@/lib/videoGuides";
 import { Button } from "../ui/Button";
 import { useInterface } from "./InterfaceProvider";
@@ -18,14 +19,27 @@ function PlayIcon() {
   );
 }
 
-export function GuideFallback() {
+export function DashboardGuide() {
   const { mode } = useInterface();
-  const path = usePathname();
-  if (path !== "/dashboard" && (mode !== "legacy" || path === "/daily-brief")) return null;
-  return <VideoGuide key={path} floating />;
+  const active = usePathname() === "/dashboard" && mode !== "legacy";
+  return active ? <DashboardGuideSlot /> : null;
 }
 
-export default function VideoGuide({ welcome, floating }: { welcome?: string; floating?: boolean }) {
+function DashboardGuideSlot() {
+  const [header, setHeader] = useState<Element | null>(null);
+
+  useEffect(() => {
+    const locate = () => setHeader(document.querySelector(".dashboard.new .select-dep-cont"));
+    const observer = new MutationObserver(locate);
+    observer.observe(document.body, { childList: true, subtree: true });
+    locate();
+    return () => observer.disconnect();
+  }, []);
+
+  return header && createPortal(<VideoGuide />, header);
+}
+
+export default function VideoGuide({ welcome }: { welcome?: string }) {
   const path = usePathname();
   const label = useTranslations("DailyBrief")("video_guide");
   const [open, setOpen] = useState(false);
@@ -47,7 +61,7 @@ export default function VideoGuide({ welcome, floating }: { welcome?: string; fl
 
   return (
     <>
-      <Button size="sm" className={floating ? styles.floating : styles.trigger} title={label} aria-label={label}
+      <Button size="sm" className={styles.trigger} title={label} aria-label={label}
         aria-haspopup="dialog" onClick={() => setOpen(true)}>
         <PlayIcon /><b>{label}</b>
       </Button>
@@ -61,11 +75,11 @@ export default function VideoGuide({ welcome, floating }: { welcome?: string; fl
 
 function GuideDialog({ label, section, close }: { label: string; section: string; close: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const video = useRef<HTMLVideoElement>(null);
+  const listId = useId();
   const lang = useLocale().startsWith("es") ? 1 : 0;
   const topics = sectionGuides(section);
   const [index, setIndex] = useState(0);
-  const [speed, setSpeed] = useState(1);
+  const [expanded, setExpanded] = useState(() => !window.matchMedia("(max-width: 850px)").matches);
   const [failed, setFailed] = useState(false);
   const current = topics[index];
 
@@ -81,17 +95,15 @@ function GuideDialog({ label, section, close }: { label: string; section: string
       <div>
         <div className={styles.top}>
           <strong>{current ? guides[current][lang] : label}</strong>
-          {current && (
-            <select aria-label={lang ? "Velocidad" : "Playback speed"} value={speed} onChange={event => {
-              const rate = Number(event.target.value);
-              setSpeed(rate);
-              if (video.current) {
-                video.current.defaultPlaybackRate = rate;
-                video.current.playbackRate = rate;
-              }
-            }}>
-              {[0.75, 1, 1.25, 1.5, 1.75, 2].map(rate => <option key={rate} value={rate}>{rate}×</option>)}
-            </select>
+          {topics.length > 1 && (
+            <Button size="sm" variant={expanded ? "secondary" : "ghost"} aria-controls={listId}
+              aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>
+              <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+                <rect x="2" y="3" width="16" height="14" rx="2" />
+                <path d="M12 3v14M14 7h2m-2 3h2m-2 3h2" />
+              </svg>
+              {lang ? "Temas" : "Topics"}
+            </Button>
           )}
           <Button size="iconSm" variant="ghost" aria-label={lang ? "Cerrar" : "Close"} onClick={close}>
             <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
@@ -99,39 +111,33 @@ function GuideDialog({ label, section, close }: { label: string; section: string
             </svg>
           </Button>
         </div>
-        {current && !failed ? (
-          <video ref={video} className={styles.video} src={`/api/guides/${current}`} controls playsInline
-            autoPlay preload="metadata" aria-label={guides[current][lang]}
-            onLoadedMetadata={event => { event.currentTarget.playbackRate = speed; }}
-            onRateChange={event => {
-              const player = event.currentTarget;
-              if (player.readyState) {
-                if (player.defaultPlaybackRate !== player.playbackRate) player.defaultPlaybackRate = player.playbackRate;
-                setSpeed(player.playbackRate);
-              }
-            }}
-            onError={() => setFailed(true)} />
-        ) : (
-          <div className={styles.message}>
-            <div><PlayIcon /></div>
-            <strong>{failed ? (lang ? "No se pudo cargar el vídeo" : "Couldn’t load the video")
-              : (lang ? "Guía en preparación" : "Video guide coming soon")}</strong>
-            {failed ? <Button onClick={() => setFailed(false)}>{lang ? "Reintentar" : "Try again"}</Button>
-              : <p>{lang ? "Estamos preparando una guía para esta sección." : "We’re recording a walkthrough for this section."}</p>}
-          </div>
-        )}
-        {topics.length > 1 && (
-          <div className={styles.topics}>
-            {topics.map((topic, i) => (
-              <button key={topic} type="button" aria-pressed={index === i} onClick={() => {
-                setFailed(false);
-                setIndex(i);
-              }}>
-                {guides[topic][lang]} <span>{guides[topic][2]}</span>
-              </button>
-            ))}
-          </div>
-        )}
+        <div className={styles.body}>
+          {current && !failed ? (
+            <GuidePlayer topic={current} lang={lang} onError={() => setFailed(true)} />
+          ) : (
+            <div className={styles.message}>
+              <div><PlayIcon /></div>
+              <strong>{failed ? (lang ? "No se pudo cargar el vídeo" : "Couldn’t load the video")
+                : (lang ? "Guía en preparación" : "Video guide coming soon")}</strong>
+              {failed ? <Button onClick={() => setFailed(false)}>{lang ? "Reintentar" : "Try again"}</Button>
+                : <p>{lang ? "Estamos preparando una guía para esta sección." : "We’re recording a walkthrough for this section."}</p>}
+            </div>
+          )}
+          {topics.length > 1 && (
+            <aside id={listId} className={styles.topics} hidden={!expanded} aria-label={lang ? "Temas" : "Topics"}>
+              {topics.map((topic, i) => (
+                <button key={topic} type="button" aria-pressed={index === i} onClick={() => {
+                  setFailed(false);
+                  setIndex(i);
+                  if (window.matchMedia("(max-width: 850px)").matches) setExpanded(false);
+                }}>
+                  <span>{String(i + 1).padStart(2, "0")}</span>
+                  {guides[topic][lang]} <span>{guides[topic][2]}</span>
+                </button>
+              ))}
+            </aside>
+          )}
+        </div>
       </div>
     </dialog>
   );

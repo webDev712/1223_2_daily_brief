@@ -1,5 +1,4 @@
 'use client';
-import VideoGuide from "@/app/src/components/VideoGuide";
 import { useInterfaceLock } from "@/app/src/components/InterfaceProvider";
 import { canCreateShift } from "@/lib/permissions";
 import { isDepartmentWorkingOn } from "@/lib/date";
@@ -1086,7 +1085,6 @@ export default function DailyBrief() {
                     <div className={'shift-info'}>
                       <div>
                         <h1>{b.department_name} {translation('brief')}, {b.date ? format(parse(b.date, "yyyy-MM-dd", new Date()), "MMMM d, yyyy") : translation('unknown_date')}{(!b.date || b.date < todayString || b.freezed) && <> ({translation(b.freezed ? 'frozen_submitted' : 'frozen_day_passed')})</>}</h1>
-                        <VideoGuide />
                         <div className={'button-w-bl'} onClick={() => { generateEmailHTML(b); }}>{translation('copy_for_email')}</div>
                         <div className={'button-w-bl'} onClick={() => { downloadPDF(b); }}>{translation('save_as_pdf')}</div>
                         {reportTransfer?.briefId === b.id && !readOnly(b) && (<form className={'confirm'} onSubmit={async (event) => {
