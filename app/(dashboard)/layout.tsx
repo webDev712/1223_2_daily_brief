@@ -3,10 +3,13 @@ import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { getCompanySubscriptionState } from "@/lib/subscription";
 
+import FeedbackWidget from "../src/components/FeedbackWidget";
 import DashboardClient from "../DashboardClient";
 /** OLD VERSION */
 import InterfaceProvider from "../src/components/InterfaceProvider";
 import { interfaceCookieName, LEGACY_INTERFACE_ENABLED, resolveInterface } from "@/lib/interface";
+
+const HELENAS_CLEANERS_ID = "f1aef0e2-e0fd-4b2b-9b5e-1c64eac71460";
 
 export default async function DashboardLayout({
   children,
@@ -49,7 +52,11 @@ export default async function DashboardLayout({
       enabled={LEGACY_INTERFACE_ENABLED}
       initialMode={resolveInterface((await cookies()).get(interfaceCookieName(user.id, user.company_id))?.value, LEGACY_INTERFACE_ENABLED)}
     >
-      <DashboardClient user={user} subscription={subscription}>
+      <DashboardClient
+        user={user}
+        subscription={subscription}
+        feedbackWidget={user.company_id === HELENAS_CLEANERS_ID ? <FeedbackWidget /> : null}
+      >
         {children}
       </DashboardClient>
     </InterfaceProvider>

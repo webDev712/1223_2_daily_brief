@@ -12,7 +12,6 @@ import Header from "./src/components/Header";
 import DateProvider from "./src/components/DateProvider";
 import { UserProvider } from "./src/components/UserProvider";
 import Chat from "./src/components/Chat";
-import FeedbackWidget from "./src/components/FeedbackWidget";
 import { SIDEBAR_LEGACY_UI } from "./src/components/sidebarConfig";
 import { REDESIGNED_ROUTES } from "./src/components/redesignRoutes";
 import MobileFallbackStyles from "./src/components/mobileFallback/MobileFallbackStyles";
@@ -29,9 +28,11 @@ const NO_LEGACY_HEADER_ROUTES = new Set(["dashboard", "daily-brief", "reports"])
 export default function DashboardClient({
   user,
   subscription,
+  feedbackWidget,
   children,
 }: {
   user: User;
+  feedbackWidget: React.ReactNode;
   subscription?: CompanySubscriptionState;
   children: React.ReactNode;
 }) {
@@ -109,7 +110,7 @@ export default function DashboardClient({
               legacy ? <LegacyPage>{children}</LegacyPage> : children
             ) : <div role="alert">{interfaceText("accessDenied")}</div>
           )}
-          <FeedbackWidget />
+          {feedbackWidget}
         </div>
         </ActiveMessages>
       </DateProvider>
