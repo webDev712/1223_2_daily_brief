@@ -191,8 +191,11 @@ export function Setup({ identity, plans, canceled, planId, available }: {
 
     return (
         <Frame>
-            <h1>Set up your workspace</h1>
-            <p>Confirm your details and choose a plan. You can review your subscription before you pay.</p>
+            <div className={styles.notice}>
+                <p>No Daily Brief account found for <strong className="rr-mask">{identity.email}</strong>.</p>
+                <button type="button" disabled={busy} onClick={() => startGoogle(plan?.id)}>Switch Google account</button>
+            </div>
+            <h1>Create a new company</h1>
             <form className={styles.setup} onSubmit={pay}>
                 <section className={styles.details}>
                     <h2>Company details</h2>
@@ -205,7 +208,6 @@ export function Setup({ identity, plans, canceled, planId, available }: {
                     <div className={styles.account}>
                         <span>Google account · Owner</span>
                         <strong className="rr-mask">{identity.email}</strong>
-                        <button type="button" disabled={busy} onClick={() => startGoogle(plan?.id)}>Switch Google account</button>
                     </div>
                     <button type="button" disabled={busy} onClick={() => signOut({ redirectTo: "/landing" })}>Sign out and return</button>
                 </section>

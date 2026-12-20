@@ -184,7 +184,25 @@
   overflow-wrap: anywhere;
 }
 
-.details button {
+.notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 16px;
+  max-width: 850px;
+  margin: 0 auto 22px;
+  padding: 12px 16px;
+  border-radius: var(--db-radius-md);
+  background: var(--db-brand-tint);
+  overflow-wrap: anywhere;
+}
+
+.notice p:first-child {
+  color: var(--db-text-primary);
+}
+
+.notice button, .details button {
   width: fit-content;
   border: 0;
   background: transparent;
@@ -200,7 +218,7 @@
   color: var(--db-text-secondary);
 }
 
-.details button:hover {
+.notice button:hover, .details button:hover {
   text-decoration: underline;
 }
 
