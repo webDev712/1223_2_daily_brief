@@ -6,14 +6,14 @@ import Landing from "./Landing";
 import { CheckoutReturn, Setup, type Offer } from "./Purchase";
 
 export default async function LandingPage({ searchParams }: {
-    searchParams: Promise<{ checkout?: string; session_id?: string; plan?: string }>;
+    searchParams: Promise<{ checkout?: string; session_id?: string; plan?: string; view?: string }>;
 }) {
     const params = await searchParams;
     if (params.checkout === "success" && typeof params.session_id === "string") {
         return <CheckoutReturn sessionId={params.session_id} />;
     }
 
-    const identity = await getSignupIdentity();
+    const identity = params.view === "home" ? null : await getSignupIdentity();
     if (!identity && params.plan && await auth()) redirect("/");
     const plans: Offer[] = await sql`
         SELECT id, name, price, max_users, billing_interval, COALESCE(trial_days, 0) AS trial_days
