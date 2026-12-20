@@ -223,7 +223,10 @@ export interface TimeOffPeriod {
   reports: TimeOffReport[];
 }
 
+export type DemoMember = { id: string; name: string; role: string };
+
 export interface User {
+  demoUsers?: DemoMember[];
   id: string,
   email: string,
   name: string,

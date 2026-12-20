@@ -1,5 +1,5 @@
 import { DefaultSession } from "next-auth";
-import { DBPermissions } from "@/lib/types";
+import { DBPermissions, DemoMember } from "@/lib/types";
 
 declare module "next-auth" {
     interface User {
@@ -11,6 +11,7 @@ declare module "next-auth" {
 
     interface Session {
         user: {
+            demoUsers?: DemoMember[];
             id: string;
             company_id: string;
             permissions: DBPermissions;
@@ -21,6 +22,8 @@ declare module "next-auth" {
 
 declare module "next-auth/jwt" {
     interface JWT {
+        demoGoogleEmail?: string;
+        demoUsers?: DemoMember[];
         id: string;
         company_id: string;
         permissions: DBPermissions;

@@ -25,6 +25,21 @@ async function findMember(email: string): Promise<AuthUser | undefined> {
     return member;
 }
 
+async function demoMembers(companyId: string) {
+    const rows: (AuthUser & { email: string; role: string })[] = await sql`
+        SELECT w.id, w.name, w.email, w.company_id, r.name AS role, r.permissions
+        FROM company c
+        JOIN website_user owner ON owner.id = c.main_admin_id AND owner.company_id = c.id
+        JOIN website_user w ON w.company_id = c.id
+        JOIN role r ON r.id = w.role_id AND r.company_id = c.id
+        WHERE c.id = ${companyId} AND owner.id = ${process.env.DEMO_USER_ID}
+          AND LOWER(owner.email) = 'demo@dytabrief.com' AND owner.archived = false
+          AND w.archived = false
+        ORDER BY (w.id = c.main_admin_id) DESC, w.name, w.id
+    `;
+    return rows.filter(member => !isPlatformAdminEmail(member.email));
+}
+
 const { handlers, signIn, signOut, auth: readSession, unstable_update } = NextAuth({
     trustHost: true,
     providers: [
@@ -106,7 +121,7 @@ const { handlers, signIn, signOut, auth: readSession, unstable_update } = NextAu
             }
         },
 
-        async jwt({ token, user, trigger }) {
+        async jwt({ token, user, trigger, account, profile, session }) {
             if (trigger === "update" && token.id === signupId && token.email) {
                 const member = await findMember(token.email);
                 if (member) {
@@ -120,8 +135,30 @@ const { handlers, signIn, signOut, auth: readSession, unstable_update } = NextAu
                 token.company_id = user.company_id;
                 token.permissions = user.permissions;
                 token.is_platform_admin = Boolean(user.is_platform_admin ?? isPlatformAdminEmail(user.email));
+                if (account?.provider === "google" && profile?.email_verified === true &&
+                    profile.email && profile.email.trim().toLowerCase() === process.env.DEMO_GOOGLE_EMAIL &&
+                    user.id === process.env.DEMO_USER_ID) {
+                    token.demoGoogleEmail = process.env.DEMO_GOOGLE_EMAIL;
+                }
             }
 
+            if (token.demoGoogleEmail) {
+                if (typeof token.company_id !== "string" || token.demoGoogleEmail !== process.env.DEMO_GOOGLE_EMAIL || !process.env.DEMO_USER_ID) return null;
+                const members = await demoMembers(token.company_id);
+                if (!members.some(member => member.id === process.env.DEMO_USER_ID)) return null;
+                const requested = trigger === "update" ? session?.user?.id : undefined;
+                const active = members.find(member => member.id === requested)
+                    ?? members.find(member => member.id === token.id);
+                if (!active) return null;
+                token.id = active.id;
+                token.sub = active.id;
+                token.email = active.email;
+                token.name = active.name;
+                token.picture = null;
+                token.permissions = active.permissions;
+                token.is_platform_admin = false;
+                token.demoUsers = members.map(({ id, name, role }) => ({ id, name, role }));
+            }
             return token;
         },
 
@@ -131,6 +168,7 @@ const { handlers, signIn, signOut, auth: readSession, unstable_update } = NextAu
             session.user.permissions = token.permissions as DBPermissions;
             session.user.is_platform_admin = Boolean(token.is_platform_admin ?? isPlatformAdminEmail(session.user.email));
 
+            if (Array.isArray(token.demoUsers)) session.user.demoUsers = token.demoUsers;
             return session;
         },
     },
@@ -151,4 +189,11 @@ export async function getSignupIdentity() {
 export async function refreshMembership() {
     const session = await unstable_update({});
     return session?.user?.company_id;
+}
+
+export async function switchDemoMember(id: string) {
+    const current = await auth();
+    if (!current?.user.demoUsers?.some(member => member.id === id)) return false;
+    const updated = await unstable_update({ user: { id } });
+    return updated?.user.id === id && updated.user.company_id === current.user.company_id;
 }

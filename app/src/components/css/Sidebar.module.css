@@ -566,3 +566,45 @@
     background-color: var(--db-sidebar-hover);
   }
 }
+
+.demoMenu {
+  display: grid;
+  gap: 4px;
+  width: min(240px, 70vw);
+  max-height: 42dvh;
+  overflow-y: auto;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--db-border-subtle);
+  font-size: 12px;
+  color: var(--db-text-secondary);
+}
+
+.demoMenu button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px;
+  border: 0;
+  border-radius: var(--db-radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.demoMenu strong {
+  color: var(--db-text-primary);
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+
+.demoMenu button span {
+  text-transform: capitalize;
+}
+
+.demoMenu button:hover, .demoMenu button:focus-visible {
+  background: var(--db-brand-tint);
+  color: var(--db-brand);
+}

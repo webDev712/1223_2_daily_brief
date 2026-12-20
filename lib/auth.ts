@@ -38,6 +38,7 @@ export async function getCurrentUser(): Promise<User | null> {
         return null;
     }
 
+    if (session.user.demoUsers) users[0].demoUsers = session.user.demoUsers;
     return users[0] as User;
 }
 

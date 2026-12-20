@@ -3,6 +3,8 @@
 import { usePathname } from "next/navigation";
 import Link from "next/link";
 import { useState, useEffect, useRef } from "react";
+import { switchDemoUser } from "./switchDemoUser";
+import { toast } from "sonner";
 import { signOut } from "next-auth/react";
 import { User } from "@/lib/types";
 import { useTranslations } from "next-intl";
@@ -39,6 +41,7 @@ export default function Sidebar({ user }: { user: User }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [avatarMenuOpen, setAvatarMenuOpen] = useState(false);
 
+  const [switching, setSwitching] = useState<string | null>(null);
   const avatarMenuRef = useRef<HTMLDivElement>(null);
   const mobileAvatarRef = useRef<HTMLDivElement>(null);
 
@@ -99,6 +102,36 @@ export default function Sidebar({ user }: { user: User }) {
       document.removeEventListener("keydown", handleKeyDown);
     };
   }, [avatarMenuOpen, mobileMenuOpen]);
+
+  async function switchUser(id: string) {
+    if (switching) return;
+    setSwitching(id);
+    try {
+      if (!await switchDemoUser(id)) throw new Error();
+      window.location.replace("/");
+    } catch {
+      setSwitching(null);
+      toast.error("Couldn’t switch users. Please try again.");
+    }
+  }
+
+  const demoMenu = user.demoUsers && (
+    <div className={styles.demoMenu}>
+      <span>Switch user</span>
+      {user.demoUsers.filter(member => member.id !== user.id).map(member => (
+        <button
+          key={member.id}
+          type="button"
+          role="menuitem"
+          disabled={Boolean(switching)}
+          onClick={() => void switchUser(member.id)}
+        >
+          <strong>{member.name}</strong>
+          <span>{switching === member.id ? "Switching…" : member.role}</span>
+        </button>
+      ))}
+    </div>
+  );
 
   const handleSignOut = async () => {
     try {
@@ -280,6 +313,7 @@ export default function Sidebar({ user }: { user: User }) {
                   <span className={styles.avatarMenuName}>{user?.name}</span>
                   {userRoleLabel && <span className={styles.avatarMenuRole}>{userRoleLabel}</span>}
                 </div>
+                {demoMenu}
                 <button
                   type="button"
                   role="menuitem"
@@ -330,6 +364,7 @@ export default function Sidebar({ user }: { user: User }) {
                 <span className={styles.avatarMenuName}>{user?.name}</span>
                 {userRoleLabel && <span className={styles.avatarMenuRole}>{userRoleLabel}</span>}
               </div>
+              {demoMenu}
               <button
                 type="button"
                 role="menuitem"
