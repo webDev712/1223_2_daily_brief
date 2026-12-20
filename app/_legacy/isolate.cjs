@@ -7,7 +7,7 @@ const shared = new Set([
 function sourceFile(result) {
   const source = (result.opts.from || "").replaceAll("\\", "/");
   const root = process.cwd().replaceAll("\\", "/") + "/";
-  const relative = source.startsWith(root) ? source.slice(root.length) : source;
+  const relative = source.startsWith(root) ? source.slice(root.length) : source.replace(/^\.\//, "");
   if (!relative.startsWith("app/")) return null;
   const file = relative.slice(4);
   if (file.endsWith(".module.css") || shared.has(file)) return null;
