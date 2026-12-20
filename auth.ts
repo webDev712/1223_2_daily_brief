@@ -7,6 +7,7 @@ import { isPlatformAdminEmail } from "./lib/platformAdmin";
 
 interface AuthUser {
     id: string;
+    name: string;
     company_id: string;
     permissions: DBPermissions;
 }
@@ -15,7 +16,7 @@ const signupId = "google-signup";
 
 async function findMember(email: string): Promise<AuthUser | undefined> {
     const [member] = await sql`
-        SELECT w.id, w.company_id, r.permissions
+        SELECT w.id, w.name, w.company_id, r.permissions
         FROM website_user w
         JOIN role r ON r.id = w.role_id AND r.company_id = w.company_id
         WHERE LOWER(w.email) = LOWER(${email}) AND w.archived = false
@@ -78,7 +79,13 @@ const { handlers, signIn, signOut, auth: readSession, unstable_update } = NextAu
             const platformAdmin = isPlatformAdminEmail(user.email);
 
             try {
-                const dbUser = await findMember(user.email);
+                const demoLogin = user.email.trim().toLowerCase() === process.env.DEMO_GOOGLE_EMAIL;
+                const dbUser = await findMember(demoLogin ? "demo@dytabrief.com" : user.email);
+                if (demoLogin) {
+                    if (!dbUser || dbUser.id !== process.env.DEMO_USER_ID) return false;
+                    user.email = "demo@dytabrief.com";
+                    user.name = dbUser.name;
+                }
                 if (!dbUser) {
                     user.id = platformAdmin ? `platform-admin:${user.email.trim().toLowerCase()}` : signupId;
                     user.company_id = "";
