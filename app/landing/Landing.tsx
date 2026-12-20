@@ -47,7 +47,7 @@ export default function Landing({ plans }: { plans: Offer[] }) {
                 </div>
                 <div>
                     <LoginButton onClick={loginGoogle} />
-                    <div className="button-d-bl" onClick={() => startGoogle()}>Get Started</div>
+                    <div className="button-d-bl" onClick={() => scrollToElement('plans')}>Get Started</div>
                 </div>
             </div>
             <div className="block block_1">
@@ -57,7 +57,7 @@ export default function Landing({ plans }: { plans: Offer[] }) {
                     <h1>One Brief.</h1>
                     <p>Daily Brief helps teams organize daily operations, manage employees, track tasks, and keep everyone aligned in one simple platform.</p>
                     <div className="flex">
-                        <div className="button-d-bl" onClick={() => startGoogle()}>Get Started</div>
+                        <div className="button-d-bl" onClick={() => scrollToElement('plans')}>Get Started</div>
                         <LoginButton onClick={loginGoogle} />
                     </div>
                     <div>
@@ -100,7 +100,7 @@ export default function Landing({ plans }: { plans: Offer[] }) {
                     <h3>Move work forward, together</h3>
                     <h4>Make every workday easier.</h4>
                     <h5>Bring your daily operations, reports and team management into one place.</h5>
-                    <div className="button-w-bl" onClick={() => startGoogle()}>Get Started</div>
+                    <div className="button-w-bl" onClick={() => scrollToElement('plans')}>Get Started</div>
                 </div>
             </div>
             <div className='videos'>
