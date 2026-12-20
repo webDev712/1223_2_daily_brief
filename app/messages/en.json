@@ -242,6 +242,7 @@
     },
     "mentionedNotification": "INFO: You were mentioned in a finding in the {department} department on {date}: \"{action}...\"",
     "add_finding_modal": "Add finding related to report \"{name}\"",
+    "late_by": "{delay} late",
     "past_deadline_by": "Past Deadline ({delay} late).",
     "time_off_covers": "Covers <privateName>{name}</privateName>",
     "finding_responsible": "Responsible",

@@ -416,14 +416,15 @@ export default function DailyBrief() {
   const reportDelay = (r: Report, date: string) => r.transfer_at ? 0 :
     getDeadlineDelayMinutes(r.check_before, timezone, r.timestamp ? new Date(r.timestamp) : now, date);
 
-  const getReportDeadlineProps = (r: Report, briefDate: string, baseClass: string) => {
-    const delayMinutes = reportDelay(r, briefDate);
-    if (delayMinutes <= 0) return { className: baseClass };
-    const statusClass = delayMinutes < 60 ? 'orange-background' : 'red-background';
-    return {
-      className: `${baseClass} ${statusClass}`,
-      'data-deadline-label': translation('past_deadline_by', { delay: formatDeadlineDelay(delayMinutes) }),
-    };
+  const renderReportDeadline = (r: Report, briefDate: string) => {
+    if (!r.check_before) return null;
+    const delay = reportDelay(r, briefDate);
+    return (
+      <div className={delay > 0 ? 'check_before-b overdue' : 'check_before-b'}>
+        {translation('check_before')} <span>{r.check_before}</span>
+        {delay > 0 && <div>{translation('late_by', { delay: formatDeadlineDelay(delay) })}</div>}
+      </div>
+    );
   };
   const renderReportSource = (r: Report) => r.external_source === 'invenasset' ? 'InvenAsset' : r.source;
   const getInvenassetDueInfo = (r: Report, briefDate: string) => {
@@ -1115,7 +1116,7 @@ export default function DailyBrief() {
                       readOnly={readOnly}
                       noAccessReport={noAccessReport}
                       noAccessEdit={noAccessEdit}
-                      getReportDeadlineProps={getReportDeadlineProps}
+                      renderReportDeadline={renderReportDeadline}
                       renderReportTitle={renderReportTitle}
                       renderReportSource={renderReportSource}
                       renderReportActions={renderReportActions}

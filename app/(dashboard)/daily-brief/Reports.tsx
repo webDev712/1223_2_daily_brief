@@ -16,7 +16,7 @@ interface ReportsProps {
     leads: User[];
     manager: boolean;
     readOnly: (b: SavedBrief) => boolean;
-    getReportDeadlineProps: (r: Report, date: string, cls: string) => { className: string; 'data-deadline-label'?: string };
+    renderReportDeadline: (r: Report, date: string) => React.ReactNode;
     renderReportTitle: (r: Report, b: SavedBrief) => React.ReactNode;
     renderReportSource: (r: Report) => React.ReactNode;
     renderReportActions: (r: Report, b: SavedBrief) => React.ReactNode;
@@ -108,7 +108,7 @@ function NumericResult({ report, disabled, saving, onChange }: {
   );
 }
 
-const Reports = ({ reports, b, leads, manager, readOnly, getReportDeadlineProps,
+const Reports = ({ reports, b, leads, manager, readOnly, renderReportDeadline,
     renderReportTitle, renderReportSource, renderReportActions, renderReportStatus,
     getReportMetricLabel, onCallout, user, savingReports, noAccessReport, updateReports,
     noAccessEdit, openInvenassetStepModal }: ReportsProps) => {
@@ -120,9 +120,8 @@ const Reports = ({ reports, b, leads, manager, readOnly, getReportDeadlineProps,
                 reports.map(
                     (r: Report, i: number) => {
                     if (r.holder_id === user.id) {
-                        const deadlineProps = getReportDeadlineProps(r, b.date, i === 0 ? 'report reports-you-took' : 'report');
                         return (
-                            <div key={r.id + "1"} {...deadlineProps}>
+                            <div key={r.id + "1"} className={i === 0 ? 'report reports-you-took' : 'report'}>
                               <label key={r.id + "2"}>
                                 <RoundCheck aria-label={r.name} disabled={savingReports.includes(r.id) || noAccessReport(b, r)} checked={!!r.checked} onChange={() => {
                                 if (!r.checked && r.external_source === 'invenasset' && (r.external_payload?.steps?.length ?? 0) > 1) {
@@ -148,7 +147,7 @@ const Reports = ({ reports, b, leads, manager, readOnly, getReportDeadlineProps,
                               <div>
                                 <div>{capitalize(r.day_time)}</div>
                                 {r.shift_name && <div style={{fontSize: 10}}>{r.shift_name}</div>}
-                                {r.check_before && (<div className="check_before-b">{translation('check_before')}: {r.check_before}</div>)}
+                                {renderReportDeadline(r, b.date)}
                               </div>
                               <div>{renderReportSource(r)}</div>
                               <div>
@@ -270,13 +269,13 @@ const Reports = ({ reports, b, leads, manager, readOnly, getReportDeadlineProps,
                             </div>)
                     }
                     return(
-                    <div key={`${r.id}-1`} {...getReportDeadlineProps(r, b.date, 'report')}>
+                    <div key={`${r.id}-1`} className="report">
                         <div key={`${r.id}-10`}><ReportMark checked={!!r.checked} unassigned={!r.holder_id} /></div>
                         {renderReportTitle(r, b)}
                         <div>
                             <div>{capitalize(r.day_time)}</div>
                             {r.shift_name && <div style={{fontSize: 10}}>{r.shift_name}</div>}
-                            {r.check_before && (<div className="check_before-b">{translation('check_before')}: {r.check_before}</div>)}
+                            {renderReportDeadline(r, b.date)}
                         </div>
                         <div>{renderReportSource(r)}</div>
                         {r.holder_id ? (<div><div className='' style={{display: 'flex', gap: '5px'}}><UserCircle round user_name={leadsById.get(r.holder_id)?.name || 'A'} size={25}></UserCircle><span>{privateName(leadsById.get(r.holder_id)?.name)}</span></div>{r.is_time_off_cover && r.planned_holder_name && <div className="time-off-assignment">{translation.rich('time_off_covers', { name: r.planned_holder_name, privateName })}</div>}</div>) : (<div>—</div>)}

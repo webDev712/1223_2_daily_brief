@@ -1696,12 +1696,22 @@
     font-size: 12px;
 }
 
-.check_before-b{
-    font-size: 10px !important;
-    font-weight: 600 !important;
-    line-height: 1.2 !important;
-    color: #F04438 !important;
+.daily-brief .report .check_before-b {
+    font-size: 10px;
+    font-weight: 600;
+    line-height: 1.3;
+    color: var(--db-text-muted);
 }
+
+.daily-brief .report .check_before-b.overdue {
+    color: var(--db-danger);
+}
+
+.daily-brief .report .check_before-b > span {
+    white-space: nowrap;
+    color: inherit;
+}
+
 .daily-brief .shift-info > div:nth-child(2) > div:first-child > div > span {
     margin-bottom: 3px;
     line-height: 1;

@@ -242,6 +242,7 @@
     },
     "mentionedNotification": "INFO: Te mencionaron en un hallazgo del departamento {department} el {date}: \"{action}...\"",
     "add_finding_modal": "Agregar hallazgo relacionado con el reporte \"{name}\"",
+    "late_by": "{delay} de retraso",
     "past_deadline_by": "Plazo vencido ({delay} tarde).",
     "time_off_covers": "Sustituye a <privateName>{name}</privateName>",
     "finding_responsible": "Responsable",

@@ -267,10 +267,6 @@
     margin-bottom: 30px;
 }
 
-.reports .table-wrapper:not(:has( .table-reports > div + div)){
-    display: none;
-}
-
 .reports .confirm.assign{
     z-index: 100000000;
 }
