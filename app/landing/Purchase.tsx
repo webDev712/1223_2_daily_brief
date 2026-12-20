@@ -68,10 +68,10 @@ export function useGoogleStart() {
         </dialog>
     );
     function startGoogle(planId?: string) {
-        return openGoogle(planId ? `/landing?plan=${encodeURIComponent(planId)}` : "/", true);
+        return openGoogle(planId ? `/landing?plan=${encodeURIComponent(planId)}` : "/landing?view=setup", true);
     }
 
-    return { startGoogle, loginGoogle: () => openGoogle("/"), resumeGoogle: () => openGoogle("/reports"), progress };
+    return { startGoogle, loginGoogle: () => openGoogle("/landing?view=setup"), resumeGoogle: () => openGoogle("/reports"), progress };
 }
 
 function Details({ plan }: { plan: Offer }) {
@@ -192,6 +192,7 @@ export function Setup({ identity, plans, canceled, planId, available }: {
     return (
         <Frame>
             <div className={styles.notice}>
+                <button type="button" disabled={busy} onClick={() => window.location.replace("/landing")}>← Back to home</button>
                 <p>No Daily Brief account found for <strong className="rr-mask">{identity.email}</strong>.</p>
                 <button type="button" disabled={busy} onClick={() => startGoogle(plan?.id)}>Switch Google account</button>
             </div>

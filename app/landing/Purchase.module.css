@@ -198,7 +198,7 @@
   overflow-wrap: anywhere;
 }
 
-.notice p:first-child {
+.notice p:first-of-type {
   color: var(--db-text-primary);
 }
 

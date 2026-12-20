@@ -4,6 +4,8 @@ import './page.css';
 import { LoginButton } from '../src/components/LoginButton';
 import scrollToElement from '@/lib/html_document';
 import Link from 'next/link';
+import { useEffect, type ReactNode } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { getTutorials } from '@/lib/config';
 import { Swiper, SwiperSlide } from 'swiper/react';
 import { Navigation, Pagination, Scrollbar, A11y } from "swiper/modules";
@@ -13,6 +15,20 @@ import "swiper/css/pagination";
 import "swiper/css/scrollbar";
 
 import { PlanCards, useGoogleStart, type Offer } from "./Purchase";
+
+export function SetupHistory({ plans, children }: { plans: Offer[]; children: ReactNode }) {
+    const params = useSearchParams();
+
+    useEffect(() => {
+        const { history, location } = window;
+        if (history.state?.dailyBriefSetup || !location.search) return;
+        const url = location.href;
+        history.replaceState(history.state, "", "/landing");
+        history.pushState({ ...history.state, dailyBriefSetup: true }, "", url);
+    }, []);
+
+    return params.size ? children : <Landing plans={plans} />;
+}
 
 export default function Landing({ plans }: { plans: Offer[] }) {
     const { startGoogle, loginGoogle, progress } = useGoogleStart();

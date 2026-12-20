@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { auth, getSignupIdentity } from "@/auth";
 import { canStartCheckout, getStripeConfig } from "@/lib/platformStripe";
 import sql from "@/lib/db";
-import Landing from "./Landing";
+import Landing, { SetupHistory } from "./Landing";
 import { CheckoutReturn, Setup, type Offer } from "./Purchase";
 
 export default async function LandingPage({ searchParams }: {
@@ -13,8 +13,9 @@ export default async function LandingPage({ searchParams }: {
         return <CheckoutReturn sessionId={params.session_id} />;
     }
 
-    const identity = params.view === "home" ? null : await getSignupIdentity();
-    if (!identity && params.plan && await auth()) redirect("/");
+    const setup = params.view === "setup" || !!params.plan || params.checkout === "canceled";
+    const identity = setup ? await getSignupIdentity() : null;
+    if (setup && !identity && await auth()) redirect("/");
     const plans: Offer[] = await sql`
         SELECT id, name, price, max_users, billing_interval, COALESCE(trial_days, 0) AS trial_days
         FROM plan
@@ -24,5 +25,9 @@ export default async function LandingPage({ searchParams }: {
 
     if (!identity) return <Landing plans={plans} />;
     const available = canStartCheckout(await getStripeConfig());
-    return <Setup available={available} identity={identity} plans={plans} canceled={params.checkout === "canceled"} planId={params.plan} />;
+    return (
+        <SetupHistory plans={plans}>
+            <Setup available={available} identity={identity} plans={plans} canceled={params.checkout === "canceled"} planId={params.plan} />
+        </SetupHistory>
+    );
 }
