@@ -1,4 +1,6 @@
 "use client";
+/** OLD VERSION */
+import { interfaceFetch as fetch } from "@/lib/interfaceRequests";
 
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
@@ -104,6 +106,7 @@ export default function TeamsAndRoles() {
   const [showConfirmGiveAccess, setShowConfirmGiveAccess] = useState(false);
   const [highlightedUserId, setHighlightedUserId] = useState<string | null>(null);
 
+  const assignableRoles = roles.filter(r=>r.name.trim().toLowerCase() !== "owner");
   const isOwner = !!meUser && meUser.id === meUser.main_admin_id;
   const canEditUsers = isOwner || !!meUser?.permissions.add_users;
 
@@ -233,7 +236,7 @@ export default function TeamsAndRoles() {
     setUserForm({
       email: "",
       name: "",
-      user_role: roles[0]?.id ? String(roles[0].id) : "",
+      user_role: (assignableRoles.find(r=>r.name==="lead") ?? assignableRoles[0])?.id ?? "",
       lead_letter: randomEmployeeID(),
       phone: "",
       department_id: "",
@@ -656,12 +659,12 @@ export default function TeamsAndRoles() {
                         roles.find((el) => el.name === user.user_role)?.id ||
                         ""
                       }
-                      disabled={isSelfLocked}
+                      disabled={isSelfLocked || user.user_role === "Owner"}
                       onChange={(e) =>
                         updateUser({ ...user, role_id: e.target.value })
                       }
                     >
-                      {roles.map((role) => (
+                      {(user.user_role === "Owner" ? roles : assignableRoles).map((role) => (
                         <option
                           key={`update_role_${user.id}_${role.id}`}
                           value={role.id}
@@ -727,7 +730,7 @@ export default function TeamsAndRoles() {
                   </div>
 
                   <div className={styles.activityCell}>
-                    {user.user_role !== "manager" ? (
+                    {user.user_role !== "manager" && user.user_role !== "Owner" ? (
                       <>
                         <span className={styles.metricPill}>
                           <span className={styles.metricPillValue}>
@@ -764,7 +767,7 @@ export default function TeamsAndRoles() {
                       </Button>
                     )}
                     {meUser?.permissions.archive_give_access_users &&
-                      user.archived !== true && (
+                      user.id !== meUser?.main_admin_id && user.archived !== true && (
                         <Button
                           variant="danger"
                           size="sm"
@@ -827,7 +830,7 @@ export default function TeamsAndRoles() {
                         </Badge>
                       </div>
                     </div>
-                    <div className={styles.roleCardActions}>
+                    {role.name !== "Owner" && <div className={styles.roleCardActions}>
                       <Button
                         variant="secondary"
                         size="sm"
@@ -847,7 +850,7 @@ export default function TeamsAndRoles() {
                           {t("common.delete")}
                         </Button>
                       )}
-                    </div>
+                    </div>}
                   </div>
 
                   {enabledPermissions.length === 0 ? (
@@ -1059,13 +1062,13 @@ export default function TeamsAndRoles() {
             <Field label={t("addUser.role")}>
               <Select
                 required
-                disabled={!!userToEdit && userToEdit.id === meUser?.id && !isOwner}
+                disabled={userToEdit?.user_role === "Owner" || (!!userToEdit && userToEdit.id === meUser?.id && !isOwner)}
                 value={userForm.user_role}
                 onChange={(e) =>
                   setUserForm((prev) => ({ ...prev, user_role: e.target.value }))
                 }
               >
-                {roles.map((role) => (
+                {(userToEdit?.user_role === "Owner" ? roles : assignableRoles).map((role) => (
                   <option key={`new_user_role_${role.id}`} value={role.id}>
                     {capitalize(role.name)}
                   </option>

@@ -35,11 +35,8 @@
   border-color: var(--db-text-muted);
 }
 
-.triggerOpen,
-.trigger:focus-visible {
-  outline: none;
-  border-color: var(--db-brand);
-  box-shadow: var(--db-focus-brand);
+.triggerOpen {
+  border-color: var(--db-text-muted);
 }
 
 .triggerLabel {

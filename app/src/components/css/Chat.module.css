@@ -51,11 +51,6 @@
   color: var(--db-text-inverse);
 }
 
-.sidebarTrigger:focus-visible {
-  outline: none;
-  box-shadow: var(--db-focus-brand);
-}
-
 .triggerIcon {
   width: 18px;
   height: 18px;
@@ -89,8 +84,7 @@
   transition: opacity 0.15s ease;
 }
 
-.sidebarTrigger:hover .tooltip,
-.sidebarTrigger:focus-visible .tooltip {
+.sidebarTrigger:hover .tooltip {
   opacity: 1;
 }
 
@@ -286,12 +280,6 @@
   color: var(--db-text-primary);
 }
 
-.iconBtn:focus-visible {
-  outline: none;
-  border-color: var(--db-brand);
-  box-shadow: var(--db-focus-brand);
-}
-
 .searchWrap {
   padding: 10px 14px;
   border-bottom: 1px solid var(--db-border-subtle);
@@ -324,13 +312,6 @@
   font-size: 12.5px;
   line-height: 18px;
   box-sizing: border-box;
-}
-
-.searchInput:focus {
-  outline: none;
-  background-color: var(--db-bg-surface);
-  border-color: var(--db-brand);
-  box-shadow: var(--db-focus-brand);
 }
 
 .chatList {
@@ -609,13 +590,6 @@
   box-sizing: border-box;
 }
 
-.composerInput:focus {
-  outline: none;
-  background-color: var(--db-bg-surface);
-  border-color: var(--db-brand);
-  box-shadow: var(--db-focus-brand);
-}
-
 .loaderBox {
   flex: 1;
   display: flex;
@@ -719,12 +693,6 @@
   line-height: 19px;
   resize: vertical;
   box-sizing: border-box;
-}
-
-.groupTextarea:focus {
-  outline: none;
-  border-color: var(--db-brand);
-  box-shadow: var(--db-focus-brand);
 }
 
 @media (max-width: 500px) {

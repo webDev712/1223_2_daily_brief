@@ -1,15 +1,17 @@
+import { BriefIcon, ReportMark, RoundCheck } from "./BriefIcon";
+import icons from "./briefIcons.module.css";
 import ImageUploader from "@/app/src/components/ImageUploader";
 import UserCircle from "@/app/src/components/UserCircle";
-import { beforeCheckTime } from "@/lib/date";
 import isBlobLink, { getImageUrl } from "@/lib/img";
 import capitalize from "@/lib/text";
-import { Duty, Report, SavedBrief, User } from "@/lib/types";
-import { _Translator } from "next-intl";
-import { SetStateAction, useMemo } from "react";
+import { Report, SavedBrief, User } from "@/lib/types";
+import { useTranslations } from "next-intl";
+import { useRef, useMemo } from "react";
 import { toast } from "sonner";
 
 interface ReportsProps {
-    reports_sorted: Report[];
+    reports: Report[];
+    onCallout: (report: Report) => void;
     b: SavedBrief;
     leads: User[];
     manager: boolean;
@@ -20,43 +22,109 @@ interface ReportsProps {
     renderReportActions: (r: Report, b: SavedBrief) => React.ReactNode;
     renderReportStatus: (r: Report, b: SavedBrief) => React.ReactNode;
     getReportMetricLabel: (r: Report) => string;
-    reportPassesFilter: (r: Report, day_time?: string, duty?: { user_id: string; } | Duty | null, user_id?: string) => boolean;
-    translation: _Translator<Record<string, any>, "DailyBrief">;
-    setReportToCallout: (value: SetStateAction<Report | undefined>) => void;
-    setShowCallout: (value: SetStateAction<boolean>) => void;
     user: User;
     savingReports: number[];
-    timezone: string;
     noAccessReport: (b: SavedBrief, r: Report) => boolean;
-    now: Date;
     updateReports: (b: SavedBrief, r: Report, checked: boolean, send?: boolean) => Promise<void>;
     noAccessEdit: (b: SavedBrief) => boolean;
-    addReportFinding: (r: Report, b: SavedBrief) => void;
     openInvenassetStepModal: (b: SavedBrief, r: Report) => void;
-    briefTime: Intl.DateTimeFormat;
 }
 
 const privateName = (name: React.ReactNode) => <span className="rr-mask">{name}</span>;
 
-const Reports = ({ reports_sorted, b, leads, manager, readOnly, getReportDeadlineProps,
+const dayTimes = ['opening', 'midday', 'closing', 'ongoing'];
+
+function checkHour(time: string) {
+  const [hour, period] = time.split(' ');
+  if (period === 'AM' && hour === '12') return 0;
+  if (period === 'PM' && hour !== '12') return Number(hour) + 12;
+  return Number(hour);
+}
+
+export function groupReports(reports: Report[], visible: (report: Report) => boolean, overdue: (report: Report) => boolean) {
+  const groups: Record<'deadline' | 'pending' | 'unassigned' | 'done', Report[]> = {
+    deadline: [], pending: [], unassigned: [], done: [],
+  };
+  const sorted = [...reports].sort((a, b) => {
+    const order = dayTimes.indexOf(a.day_time) - dayTimes.indexOf(b.day_time);
+    if (order || !a.check_before || !b.check_before) return order;
+    return checkHour(a.check_before) - checkHour(b.check_before);
+  });
+  for (const report of sorted) {
+    if (!visible(report)) continue;
+    if (report.checked) groups.done.push(report);
+    else if (!report.holder_id) groups.unassigned.push(report);
+    else if (overdue(report)) groups.deadline.push(report);
+    else groups.pending.push(report);
+  }
+  return groups;
+}
+
+function NumericResult({ report, disabled, saving, onChange }: {
+  report: Report;
+  disabled: boolean;
+  saving: boolean;
+  onChange: (value: string, save: boolean) => void;
+}) {
+  const t = useTranslations('DailyBrief');
+  const input = useRef<HTMLInputElement>(null);
+  const { metric, metric_range_from: min, metric_range_to: max } = report;
+
+  function save(value: string) {
+    if (disabled) return;
+    if (metric === 'Metric' && value !== '') {
+      if (min != null && Number(value) < Number(min)) value = String(min);
+      if (max != null && Number(value) > Number(max)) value = String(max);
+    }
+    onChange(value, true);
+  }
+
+  return (
+    <div className={icons.numeric}>
+      <input
+        ref={input}
+        className={disabled ? 'input d' : 'input'}
+        value={report.text ?? ''}
+        disabled={disabled}
+        type="number"
+        step="any"
+        onKeyDown={event => {
+          if (event.key === 'Enter') {
+            event.preventDefault();
+            event.currentTarget.blur();
+          }
+        }}
+        onChange={event => onChange(event.currentTarget.value, false)}
+        onBlur={event => save(event.currentTarget.value)}
+        placeholder={metric === 'Metric' ? `From ${min} to ${max}` : 'Value'}
+      />
+      {!disabled && (
+        <button type="button" tabIndex={-1} aria-label={t("save_value")} title={t("save_value")}
+          disabled={saving} onMouseDown={event => event.preventDefault()} onClick={() => input.current?.blur()}>
+          <BriefIcon name="done" />
+        </button>
+      )}
+    </div>
+  );
+}
+
+const Reports = ({ reports, b, leads, manager, readOnly, getReportDeadlineProps,
     renderReportTitle, renderReportSource, renderReportActions, renderReportStatus,
-    getReportMetricLabel, reportPassesFilter, translation, setReportToCallout,
-    setShowCallout, user, savingReports, timezone, noAccessReport, now, updateReports, 
-    noAccessEdit, addReportFinding, openInvenassetStepModal, briefTime }: ReportsProps) => {
-    
-    const leadsById = useMemo(() => new Map(leads.map((lead) => [lead.id, lead])), [leads]);
-    const reportsToShow = reports_sorted.filter((r: Report) => reportPassesFilter(r));
+    getReportMetricLabel, onCallout, user, savingReports, noAccessReport, updateReports,
+    noAccessEdit, openInvenassetStepModal }: ReportsProps) => {
+    const translation = useTranslations('DailyBrief');
+    const leadsById = useMemo(() => new Map(leads.map(lead => [lead.id, lead])), [leads]);
     return (
         <div>
-            {reportsToShow.length > 0 ? 
-                reportsToShow.map(
+            {reports.length > 0 ?
+                reports.map(
                     (r: Report, i: number) => {
                     if (r.holder_id === user.id) {
                         const deadlineProps = getReportDeadlineProps(r, b.date, i === 0 ? 'report reports-you-took' : 'report');
                         return (
                             <div key={r.id + "1"} {...deadlineProps}>
                               <label key={r.id + "2"}>
-                                <input className={(savingReports.includes(r.id) || noAccessReport(b, r) ? 'd' : '') + (r.checked ? ' selected' : '')} disabled={savingReports.includes(r.id) || noAccessReport(b, r)} type='checkbox' checked={r.checked} onChange={() => {
+                                <RoundCheck aria-label={r.name} disabled={savingReports.includes(r.id) || noAccessReport(b, r)} checked={!!r.checked} onChange={() => {
                                 if (!r.checked && r.external_source === 'invenasset' && (r.external_payload?.steps?.length ?? 0) > 1) {
                                   openInvenassetStepModal(b, r);
                                   return;
@@ -108,61 +176,12 @@ const Reports = ({ reports_sorted, b, leads, manager, readOnly, getReportDeadlin
                                   )}
                                 </div>
                                 {(r.metric === 'Metric' || r.metric === 'Count') && (
-                                    <input
-                                        className={r.checked || noAccessReport(b, r) ? 'input d' : 'input'}
-                                        value={r.text ?? ''}
-                                        disabled={(r.checked ?? false) || noAccessReport(b, r)}
-                                        type="number"
-                                        step="any"
-
-                                        onChange={(e) => {
-                                            if (!r.checked && !noAccessReport(b, r)) {
-                                                updateReports(
-                                                    b,
-                                                    {
-                                                        ...r,
-                                                        text: e.target.value
-                                                    },
-                                                    r.checked,
-                                                    false
-                                                );
-                                            }
-                                        }}
-
-                                        onBlur={(e) => {
-                                            if (r.checked || noAccessReport(b, r)) return;
-
-                                            let value = e.target.value;
-                                            const start_value = e.target.value;
-
-                                            if (value !== ''){
-                                              if (
-                                                  r.metric_range_from != null &&
-                                                  Number(value) < Number(r.metric_range_from)
-                                              ) {
-                                                  value = String(r.metric_range_from);
-                                              }
-  
-                                              if (
-                                                  r.metric_range_to != null &&
-                                                  Number(value) > Number(r.metric_range_to)
-                                              ) {
-                                                  value = String(r.metric_range_to);
-                                              }
-                                            }
-
-                                            updateReports(
-                                                b,
-                                                {
-                                                    ...r,
-                                                    text: r.metric === 'Metric' ? value : start_value
-                                                },
-                                                r.checked
-                                            );
-                                        }}
-
-                                        placeholder={r.metric === 'Metric' ? `From ${r.metric_range_from} to ${r.metric_range_to}` : 'Value'}
-                                    />
+                                  <NumericResult
+                                    report={r}
+                                    disabled={!!r.checked || noAccessReport(b, r)}
+                                    saving={savingReports.includes(r.id)}
+                                    onChange={(text, save) => updateReports(b, { ...r, text }, r.checked, save)}
+                                  />
                                 )}
                                 {(r.metric === 'Free-text') && (
                                   <textarea 
@@ -188,50 +207,16 @@ const Reports = ({ reports_sorted, b, leads, manager, readOnly, getReportDeadlin
                                         ></textarea>
                                 )}
                                 {(r.metric === 'Yes/No') && (
-                                  <div className='flex' style={{ gap: 5, padding: '0 0 0 2px' }}>
-                                    <input
-                                          className={r.checked || noAccessReport(b, r) ? 'input d' : 'input'}
-                                          checked={r.text === "Yes"}
-                                          disabled={!!r.checked || noAccessReport(b, r)}
-                                          type="checkbox"
-  
-                                          onChange={(e) => {
-                                              if (!r.checked && !noAccessReport(b, r)) {
-                                                  updateReports(
-                                                      b,
-                                                      {
-                                                          ...r,
-                                                          text: e.target.checked ? 'Yes' : ''
-                                                      },
-                                                      r.checked,
-                                                      true,
-                                                  );
-                                              }
-                                          }} />
-                                    <div style={{padding: '0 3px'}}>/</div>
-                                    <input
-                                          className={r.checked || noAccessReport(b, r) ? 'input d' : 'input'}
-                                          checked={r.text === "No"}
-                                          disabled={!!r.checked || noAccessReport(b, r)}
-                                          type="checkbox"
-  
-                                          onChange={(e) => {
-                                              if (!r.checked && !noAccessReport(b, r)) {
-                                                  updateReports(
-                                                      b,
-                                                      {
-                                                          ...r,
-                                                          text: e.target.checked ? 'No' : ''
-                                                      },
-                                                      r.checked,
-                                                      true,
-                                                  );
-                                              }
-                                          }} />
+                                  <div className={icons.answers}>
+                                    {(["Yes", "No"] as const).map(answer => (
+                                      <button key={answer} type="button" aria-pressed={r.text === answer}
+                                        disabled={!!r.checked || noAccessReport(b, r) || savingReports.includes(r.id)}
+                                        onClick={() => updateReports(b, {...r, text: r.text === answer ? "" : answer}, r.checked, true)}>
+                                        {translation(answer === "Yes" ? "answer_yes" : "answer_no")}
+                                      </button>
+                                    ))}
                                   </div>
-                                
                                 )}
-                                
                                 {r.metric === 'Image' && r.text && isBlobLink(r.text) === true && 
                                   (<div style={{ position: 'relative' }}>
                                     {r.checked !== true && !noAccessReport(b, r) && (
@@ -285,8 +270,8 @@ const Reports = ({ reports_sorted, b, leads, manager, readOnly, getReportDeadlin
                             </div>)
                     }
                     return(
-                    <div key={`${r.id}-1`} {...getReportDeadlineProps(r, b.date, i === 0 ? 'report' : 'report')}>
-                        <div key={`${r.id}-10`}></div>
+                    <div key={`${r.id}-1`} {...getReportDeadlineProps(r, b.date, 'report')}>
+                        <div key={`${r.id}-10`}><ReportMark checked={!!r.checked} unassigned={!r.holder_id} /></div>
                         {renderReportTitle(r, b)}
                         <div>
                             <div>{capitalize(r.day_time)}</div>
@@ -336,7 +321,7 @@ const Reports = ({ reports_sorted, b, leads, manager, readOnly, getReportDeadlin
                             >{translation('take')}</div>
                         ) : manager && !readOnly(b) && !r.checked && !r.transfer_at ? (
                             <div className={readOnly(b) ? 'button-w d' : 'button-w'}
-                            onClick={() => {if (!readOnly(b)) {setReportToCallout({...r}); setShowCallout(true); }}}
+                            onClick={() => {if (!readOnly(b)) {onCallout({...r}); }}}
                             >{translation('call-out')}</div>
                         ) : (<div></div>) }
                         </div>

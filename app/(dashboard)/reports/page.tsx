@@ -1,16 +1,17 @@
 'use client';
+/** OLD VERSION */
+import { interfaceFetch as fetch } from "@/lib/interfaceRequests";
 
-import { Department, Report, ReportSchedule, SavedBrief, Shift, User } from "@/lib/types";
+import { Department, Report, Shift, User } from "@/lib/types";
 import getReportsTypes, { getWeekDays } from "@/lib/config";
 import scrollToElement from "@/lib/html_document";
 import Loader from "@/app/src/components/Loader";
 import { useUser } from "@/app/src/components/UserProvider";
 import { fetchCachedJson, invalidateClientCache } from "@/lib/clientCache";
 import { sortShifts } from "../settings/page";
-import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import formatTime12Hour from "@/lib/time";
-import { safeUUID } from "@/lib/uuid";
 import capitalize from "@/lib/text";
 import { format } from "date-fns";
 import { toast } from "sonner";
@@ -18,27 +19,34 @@ import './page.css'
 import UserCircle from "@/app/src/components/UserCircle";
 import StarterReportsWizard, { SparklesIcon } from "./StarterReportsWizard";
 import wizardStyles from "./StarterReportsWizard.module.css";
+import { Button, Field, Input, Modal } from "@/app/src/ui";
+import modalStyles from "./ReportModal.module.css";
+import ReportModal, { newSchedule } from "./ReportModal";
 
-// 12 AM, 1 AM, ... 11 PM (the values are in the database)
-const CHECK_BEFORE_HOURS = Array.from({ length: 24 }, (_, h) => `${h % 12 || 12} ${h < 12 ? 'AM' : 'PM'}`);
-
-const newSchedule = (): ReportSchedule => ({
-  slot_key: safeUUID(), position: 1, once_per: 'day', weekday_mask: null, month_day: null,
-  day_time: 'ongoing', shift_id: null, holder_id: null, check_before: null,
-});
+function createReport(departmentId?: string): Report {
+  return {
+    id: 0, name: "", description: "", text: "", checked: false, saved_brief_id: 0,
+    source: getReportsTypes()[0], metric: "No Metric", metric_range_from: 0, metric_range_to: 100,
+    archived: false, once_per: "day", timestamp: new Date().toString(), edit: true,
+    start_at_day: "1", day_time: "ongoing", schedules: [newSchedule()],
+    assigned_to: {
+      all: { assigned: false, list: [] },
+      person: { assigned: false, list: [] },
+      department: { assigned: true, list: departmentId ? [departmentId] : [] },
+    },
+  };
+}
 
 export default function Reports() {
   const t = useTranslations('Reports');
-  const tr = (key: string) => t(key as any);
 
   const [loading, setLoading] = useState(true)
   const [reports, setReports] = useState<Report[]>([]);
   const [shifts, setShifts] = useState<Shift[]>([]);
-  const [reportsObject, setReportsObject] = useState<Record<string, Report[]>>({});
-  const [briefs, setBriefs] = useState([]);
   const user = useUser();
   const [leads, setLeads] = useState<User[]>([])
   const [allUsers, setAllUsers] = useState<User[]>([])
+  const [expandedIds, setExpandedIds] = useState<string[]>([]);
   const [departments, setDeparments] = useState<Department[]>([]);
   const [showConfirmDelete, setShowConfirmDelete] = useState(false);
   const [showAssigned, setShowAssigned] = useState(false);
@@ -46,7 +54,8 @@ export default function Reports() {
   const [showAddReport, setShowAddReport] = useState(false);
   const [reportDepartmentId, setReportDepartmentId] = useState<string>();
   const [reportToDelete, setReportToDelete] = useState<Report | null>(null);
-  const [showAddShift, setShowAddShift] = useState(false);
+  const [shiftSlot, setShiftSlot] = useState<string | null>(null);
+  const [addingShift, setAddingShift] = useState(false);
   const [shiftFrom, setShiftFrom] = useState('08:00');
   const [shiftTo, setShiftTo] = useState('16:00');
   const [setupOpen, setSetupOpen] = useState(false);
@@ -54,7 +63,7 @@ export default function Reports() {
 
   type Holder = { id: string; name: string };
 
-  const ANY_HOLDER: Holder = { id: "", name: "Any holder" };
+  const ANY_HOLDER: Holder = { id: "", name: t("any_employee") };
 
   const holders = useMemo(() => {
     const ids = new Set<string>();
@@ -79,10 +88,6 @@ export default function Reports() {
     () => [...new Set(reports.map((r) => r.source))],
     [reports]);
 
-  const result_types = useMemo(
-    () => [...new Set(reports.map((r) => {if (r.metric) return r.metric}))],
-    [reports]);
-
   const canEditReports = Boolean(
     user && (user.id === user.main_admin_id || user.permissions.edit_reports)
   );
@@ -101,8 +106,8 @@ export default function Reports() {
 
 
   const weekDays = getWeekDays().map((d: { full: string; small: string }) => ({
-    full: t.has(`weekday_full_${d.full}` as any) ? tr(`weekday_full_${d.full}`) : d.full,
-    small: t.has(`weekday_small_${d.small}` as any) ? tr(`weekday_small_${d.small}`) : d.small,
+    full: t.has(`weekday_full_${d.full}`) ? t(`weekday_full_${d.full}`) : d.full,
+    small: t.has(`weekday_small_${d.small}`) ? t(`weekday_small_${d.small}`) : d.small,
   }))
   const metricLabels: Record<string, string> = {
     "No Metric": t("metric_none"),
@@ -115,29 +120,15 @@ export default function Reports() {
   const [reload, setReload] = useState(0);
   const [scrollToIdAfterReload, setScrollToIdAfterReload] = useState<string | null>()
   
-  const [reportToAdd, setReportToAdd] = useState<Report>({
-      id: 0,
-      name: '',
-      text: '',
-      checked: false,
-      saved_brief_id: 0,
-      source: getReportsTypes()[0],
-      metric: 'No Metric',
-      metric_range_from: 0,
-      metric_range_to: 100,
-      archived: false,
-      once_per: 'day',
-      timestamp: (new Date()).toString(),
-      edit: true,
-      start_at_day: '1',
-      assigned_to: { 
-        all: { assigned: true, list: [], },
-        person: { assigned: true, list: [], },
-        department: { assigned: true, list: [], },
-      },
-      day_time: 'ongoing',
-      schedules: [],
-    })
+  const [reportToAdd, setReportToAdd] = useState<Report>(() => createReport());
+
+  function openNewReport(departmentId?: string) {
+    const report = createReport(departmentId);
+    setReportToAdd(report);
+    setReportDepartmentId(departmentId);
+    setShowAssignedReport(report);
+    setShowAddReport(true);
+  }
 
   const changeReports = (new_report: Report) => {
     const id = new_report.id
@@ -150,83 +141,38 @@ export default function Reports() {
     );
   };
 
-  const getShiftsForDepartment = (departmentId?: string | null) => {
-    const active = sortShifts(shifts.filter(shift => !shift.archived));
-    if (!departmentId) return active;
-    return active.filter(shift => !shift.department_id || String(shift.department_id) === String(departmentId));
-  };
-
-  const renderScheduleFields = (r: Report, part: 'period' | 'time' | 'holder' | 'day_time' | 'shift' | 'deadline', departmentId: string | undefined, editing: boolean, slotKey?: string) => {
-    const schedules = r.schedules ?? [];
-    const availableShifts = getShiftsForDepartment(departmentId);
-    const change = (next: ReportSchedule[]) => {
-      const updated = {...r, schedules: next.map((s, i) => ({...s, position: i + 1}))};
-      setReportToAdd(updated);
-    };
-    return <div className={(editing ? 'edit' : 'show') + ' schedule-stack'}>
-      {schedules.filter(s => slotKey === undefined || s.slot_key === slotKey).map(s => {
-        const update = (values: Partial<ReportSchedule>) => change(schedules.map(slot => slot.slot_key === s.slot_key ? {...slot, ...values} : slot));
-        return <div className='schedule-entry' key={s.slot_key}>
-          {part === 'period' && (editing ? 
-          <div><div className="beauty-select">
-              <div className={s.once_per === 'day' ? 'selected' : ''} onClick={() => update({once_per: 'day', weekday_mask: null, month_day: null})}>{t('period_day')}</div>
-              <div className={s.once_per === 'week' ? 'selected' : ''} onClick={() => update({once_per: 'week', weekday_mask: 1, month_day: null})}>{t('period_week')}</div>
-              <div className={s.once_per === 'month' ? 'selected' : ''} onClick={() => update({once_per: 'month', weekday_mask: null, month_day: 1})}>{t('period_month')}</div>
-          </div>
-            {s.once_per === 'week' && <div>{weekDays.map((day, i) => <label className='week_day_select' key={i}>
-              <span>{day.small}</span>
-              <input type='checkbox' checked={!!((s.weekday_mask ?? 0) & (1 << i))} onChange={e => update({weekday_mask: e.target.checked ? (s.weekday_mask ?? 0) | (1 << i) : (s.weekday_mask ?? 0) & ~(1 << i)})} />
-            </label>)}</div>}
-            {s.once_per === 'month' && <select className='input' value={s.month_day ?? 1} onChange={e => update({month_day: Number(e.target.value)})}>
-              {Array.from({length: 31}, (_, i) => <option key={i} value={i + 1}>{i + 1}</option>)}
-            </select>}
-          </div> : <>
-            {s.once_per === 'day' ? t('schedule_day') : s.once_per === 'week'
-              ? t('schedule_week', {holder: '', days: weekDays.filter((_, i) => (s.weekday_mask ?? 0) & (1 << i)).map(day => day.small).join(' · ')})
-              : t('schedule_month', {holder: '', day: s.month_day ?? ''})}
-          </>)}
-          {(part === 'time' || part === 'day_time') && (editing ?
-            <div className="beauty-select">
-              <div className={s.day_time === 'opening' ? "selected" : ""} onClick={() => update({day_time: 'opening'})}>{t('day_time_opening')}</div>
-              <div className={s.day_time === 'midday' ? "selected" : ""} onClick={() => update({day_time: 'midday'})}>{t('day_time_midday')}</div>
-              <div className={s.day_time === 'closing' ? "selected" : ""} onClick={() => update({day_time: 'closing'})}>{t('day_time_closing')}</div>
-              <div className={s.day_time === 'ongoing' ? "selected" : ""} onClick={() => update({day_time: 'ongoing'})}>{t('day_time_ongoing')}</div>
-            </div> : <div>{tr('day_time_' + s.day_time)}</div>)}
-          {(part === 'time' || part === 'shift') && (editing ?
-            <select className='input' value={s.shift_id ?? ''} onChange={e => update({shift_id: e.target.value ? Number(e.target.value) : null})}>
-              <option value=''>{t('any_shift')}</option>
-              {availableShifts.map(shift => <option key={shift.id} value={shift.id}>{shift.name}</option>)}
-            </select> : s.shift_id !== null && <div>{shifts.find(shift => Number(shift.id) === s.shift_id)?.name}</div>)}
-          {(part === 'time' || part === 'deadline') && (editing ?
-            <label className='schedule-deadline'>
-              {slotKey === undefined && t('check_before')}
-              <select className='input' value={s.check_before ?? ''} onChange={e => update({check_before: e.target.value || null})}>
-                <option value=''>-</option>
-                {CHECK_BEFORE_HOURS.map(hour => <option key={hour} value={hour}>{hour}</option>)}
-              </select>
-            </label> : s.check_before && <div>{t('before_time', {time: s.check_before})}</div>)}
-          {part === 'holder' && (editing ? <select className='input' value={s.holder_id ?? ''} onChange={e => update({holder_id: e.target.value || null})}>
-            <option value=''>{t('any_employee')}</option>
-            {leads.filter(lead => lead.department_id === departmentId).map(lead => <option key={lead.id} value={lead.id}>{lead.name}</option>)}
-          </select> : (() => {
-            const user_name = allUsers.find(lead => lead.id === s.holder_id)?.name;
-            if (user_name)
-              return (
+  const renderScheduleFields = (report: Report, part: "period" | "time" | "holder") => (
+    <div className="show schedule-stack">
+      {report.schedules?.map(s => {
+        const holder = part === "holder" && allUsers.find(lead => lead.id === s.holder_id);
+        return (
+          <div className="schedule-entry" key={s.slot_key}>
+            {part === "period" && (s.once_per === "day" ? t("schedule_day") : s.once_per === "week"
+              ? t("schedule_week", { holder: "", days: weekDays.filter((_, i) => (s.weekday_mask ?? 0) & (1 << i)).map(day => day.small).join(" · ") })
+              : t("schedule_month", { holder: "", day: s.month_day ?? "" }))}
+            {part === "time" && <>
+              <div>{t("day_time_" + s.day_time)}</div>
+              {s.shift_id !== null && <div>{shifts.find(shift => Number(shift.id) === s.shift_id)?.name}</div>}
+              {s.check_before && <div>{t("before_time", { time: s.check_before })}</div>}
+            </>}
+            {holder && holder.name && (
               <div className="user">
-                <UserCircle user_name={user_name} size={24} round></UserCircle>
-                <span>{user_name}</span>
+                <UserCircle user_name={holder.name} size={24} round />
+                <span>{holder.name}</span>
               </div>
-            )})())}
-        </div>;
+            )}
+          </div>
+        );
       })}
-    </div>;
-  };
+    </div>
+  );
 
   const deleteReport = async (reportToDelete: Report | null) => {
     if (reportToDelete === null) return;
     if (await saveReport(reportToDelete)) {
       changeReports(reportToDelete);
       setShowConfirmDelete(false);
+      setShowAddReport(false);
       toast.success(t("toast_deleted"));
     }
   }
@@ -254,7 +200,7 @@ export default function Reports() {
       else{
         const data = await res.json();
         const key = 'errors.' + data.error;
-        toast.error(t.has(key) ? tr(key) : t("toast_save_error"));
+        toast.error(t.has(key) ? t(key) : t("toast_save_error"));
       }
     } catch {
       toast.error(t("toast_save_error"));
@@ -274,6 +220,10 @@ export default function Reports() {
       toast.success(t("toast_added"));
       const json = await res.json();
       const id = json.id;
+      const departmentId = new_report.assigned_to.department.list[0];
+      if (departmentId) {
+        setExpandedIds(ids => ids.includes(departmentId) ? ids : [...ids, departmentId]);
+      }
       setScrollToIdAfterReload(`report_${id}`);
       setReload(prev => prev + 1);
       setShowAddReport(false);
@@ -281,7 +231,7 @@ export default function Reports() {
     else {
       const data = await res.json();
       const key = 'errors.' + data.error;
-      toast.error(t.has(key) ? tr(key) : t("toast_add_error"));
+      toast.error(t.has(key) ? t(key) : t("toast_add_error"));
     }
   }
   useEffect(() => {
@@ -308,10 +258,9 @@ export default function Reports() {
           setLoading(false)
           return;
         }
-        const [departments_raw, reports_raw, data] = await Promise.all([
+        const [departments_raw, reports_raw] = await Promise.all([
           departments_res.json(),
           reports_res.json(),
-          res.json(),
         ]);
         if (!active) return;
 
@@ -328,22 +277,6 @@ export default function Reports() {
         const reports_data = reports_raw.filter((r: Report) => !r.archived)
         setReports(reports_data)
 
-      reports_data.forEach((report: Report) => {
-        if (report.assigned_to.department.assigned === true || report.assigned_to.all.assigned === true) {
-          departments_data.forEach((department: Department) => {
-            if (report.assigned_to.department.list.indexOf(department.id) !== -1 || report.assigned_to.all.assigned === true){
-              if (Object.keys(reportsObject).indexOf(department.name) === -1){
-                reportsObject[department.name] = [ report ];
-              }
-              else{
-                reportsObject[department.name].push(report);
-              }
-            }
-          })
-        }
-      })
-        reportsObject['Shared Reports'] = [ ...reports_data ]
-        setBriefs(data);
         setAllUsers(leads_raw);
         if (shifts_raw.length) setShifts(shifts_raw);
         setLeads(leads_raw.filter((a: User) => a.archived !== true));
@@ -381,84 +314,6 @@ export default function Reports() {
     setShowAssigned(false);
   }
   
-  const shouldShowReportToday = (report: Report) => {
-    const date = new Date()
-    switch (report.once_per) {
-      case "day":
-        return true;
-
-      case "week":
-        return date.getDay() + 1 === Number(report.start_at_day);
-
-      case "month":
-        return date.getDate() === Number(report.start_at_day);
-
-      default:
-        return false;
-    }
-  };
-
-  const reports_map = new Map<string, number>();
-
-  briefs.forEach((brief: SavedBrief) => {
-    brief.reports?.forEach(report => {
-      if (report.checked) {
-        reports_map.set(report.name, (reports_map.get(report.name) ?? 0) + 1);
-      }
-    });
-  });
-
-  const activeReports = reports
-  .filter(shouldShowReportToday)
-  .filter((report) => report.archived !== true);
-
-const getAssignedLeadIds = (report: Report): string[] => {
-  const assigned = report.assigned_to;
-
-  if (!assigned) return [];
-
-  // Report assigned to ALL leads
-  if (assigned.all?.assigned === true) { return leads.map((lead) => String(lead.id)); }
-  const assignedLeadIds = new Set<string>();
-
-  // Directly assigned leads
-  if (assigned.person?.assigned) { assigned.person.list.forEach((leadId) => { assignedLeadIds.add(String(leadId)); }) }
-  if (assigned.department?.assigned) {
-    leads.forEach((lead) => {
-      if (assigned.department.list.includes(String(lead.department))) {
-        assignedLeadIds.add(String(lead.id));
-      }
-    });
-  }
-
-  return Array.from(assignedLeadIds);
-};
-
-const getAssignedDepartmentIds = (report: Report): string[] => {
-  const assigned = report.assigned_to;
-
-  if (!assigned) {
-    return [];
-  }
-
-  // Report assigned to all departments
-  if (assigned.all?.assigned === true) {
-    return departments.map((department) => String(department.id));
-  }
-
-  // Report assigned to specific departments
-  if (assigned.department?.assigned === true) {
-    return assigned.department.list.map(String);
-  }
-
-  return [];
-};
-
-const total_reports = activeReports.reduce((total, report) => {
-  const assignedDepartmentIds = getAssignedDepartmentIds(report);
-
-  return total + assignedDepartmentIds.length;
-}, 0);
   const isAllAssigned = (report: Report | null) => {
   if (!report) return false;
 
@@ -487,9 +342,6 @@ const total_reports = activeReports.reduce((total, report) => {
   const [reportSearch, setReportSearch] = useState('');
   const deferredSearch = useDeferredValue(reportSearch);
   const modalDepartmentId = String(reportToAdd.assigned_to.department.list[0] ?? reportDepartmentId ?? '');
-  const reportToAddRef = useRef(reportToAdd);
-  reportToAddRef.current = reportToAdd;
-
   const toggleAll = (checked: boolean) => {
     setShowAssignedReport((prev: Report | null) => {
       if (!prev) return null;
@@ -535,8 +387,10 @@ const toggleLead = ( leadId: string, checked: boolean ) => {
 const reportMatchesSearch = (report: Report) => {
   if (filters.source && filters.source !== report.source) return false;
   if (filters.holder.id && !report.schedules?.some((s) => s.holder_id === filters.holder.id)) return false;
-  if (filters.result_type && filters.result_type !== report.metric) return false;
-  if (filters.schedule && filters.schedule !== report.once_per) return false;
+  if (filters.result_type && filters.result_type !== (report.metric ?? "No Metric")) return false;
+  if (filters.schedule && !(report.schedules?.length
+    ? report.schedules.some(slot => slot.once_per === filters.schedule)
+    : report.once_per === filters.schedule)) return false;
   return report.name.toLowerCase().includes(deferredSearch.toLowerCase()) ||
     report.source.toLowerCase().includes(deferredSearch.toLowerCase());
 };
@@ -565,97 +419,78 @@ const toggleDepartment = (
     };
   });
 };
-const addShift = async () => {
-  setLoading(true);
-    const shift_res = await fetch('/api/shift', {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      name: `${formatTime12Hour(shiftFrom)} - ${formatTime12Hour(shiftTo)}`,
-      department_id: modalDepartmentId || undefined,
-    })
-  })
-  if (!shift_res.ok) {
-    console.log("Error while sending shift data.");
-    setLoading(false)
-    return;
+
+  async function addShift() {
+    if (!shiftSlot || !canEditReports || addingShift || !shiftFrom || !shiftTo) return;
+    const name = `${formatTime12Hour(shiftFrom)} - ${formatTime12Hour(shiftTo)}`;
+    setAddingShift(true);
+    try {
+      const response = await fetch("/api/shift", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, department_id: modalDepartmentId || undefined }),
+      });
+      if (!response.ok) {
+        toast.error(t(response.status === 403 ? "no_permission" : "shift_error"));
+        return;
+      }
+      const { shift }: { shift: Shift } = await response.json();
+      invalidateClientCache("/api/shifts");
+      setShifts(prev => [...prev, shift]);
+      setReportToAdd(prev => ({
+        ...prev,
+        schedules: prev.schedules?.map(slot => slot.slot_key === shiftSlot
+          ? { ...slot, shift_id: Number(shift.id) }
+          : slot),
+      }));
+      setShiftSlot(null);
+      toast.success(t("shiftAdded", { name }));
+    } catch {
+      toast.error(t("shift_error"));
+    } finally {
+      setAddingShift(false);
+    }
   }
-  const shiftData = await shift_res.json().catch(() => null);
-  invalidateClientCache('/api/shifts');
-  if (shiftData?.shift) {
-    setShifts(prev => sortShifts([...prev, shiftData.shift]));
-  }
-  setShowAddShift(false);
-  setReload(prev => prev + 1);
-  
-  toast.success(t('shiftAdded', { name: `${formatTime12Hour(shiftFrom)} - ${formatTime12Hour(shiftTo)}` }))
-  
-  setLoading(false);
-}
+
+  const allExpanded = departments.length > 0 && departments.every(dep => expandedIds.includes(dep.id));
 
   const departmentsTable = useMemo(() => departments.map((dep: Department) => {
-    const reports_filtered = reports.filter((r: Report) => {
-      return reportMatchesSearch(r) &&
-        ( (r.assigned_to.department.assigned === true &&
-            r.assigned_to.department.list.indexOf(dep.id) !== -1) ||
-          r.assigned_to.all.assigned === true )
-    })
+    const expanded = expandedIds.includes(dep.id);
+    const assigned = reports.filter(r => r.assigned_to.all.assigned ||
+      (r.assigned_to.department.assigned && r.assigned_to.department.list.includes(dep.id)));
+    const reports_filtered = assigned.filter(reportMatchesSearch);
     const reports_without_holder = reports_filtered.filter((r) => r.schedules?.some((s) => !s.holder_id))
     return (
       <div key={`reports_department_${dep.id}`}>
-        {reports.filter((r: Report) => !r.archived && (r.assigned_to.department.assigned === true && r.assigned_to.department.list.indexOf(dep.id) !== -1 || r.assigned_to.all.assigned === true)).length > 0 && (<div className="table-wrapper">
+        <div className="table-wrapper">
           <div className="table-reports">
             <label className="table_reports_header">
-              <input type="checkbox" />
+              <input
+                type="checkbox"
+                checked={expanded}
+                onChange={() => setExpandedIds(ids => ids.includes(dep.id)
+                  ? ids.filter(id => id !== dep.id)
+                  : [...ids, dep.id])}
+              />
               <h2>{dep.name}</h2>
               {user?.department === dep.name && (<span>{t("your_department")}</span>)}
-              <p>{reports_filtered.length} reports · {reports_without_holder.length} shared</p>
-              {reports.filter((r: Report) => !r.archived && (r.assigned_to.department.assigned === true && r.assigned_to.department.list.indexOf(dep.id) !== -1 || r.assigned_to.all.assigned === true)).filter((report: Report) => {
-                return report.name
-                  .toLowerCase()
-                  .includes(reportSearch.toLowerCase()) || report.source
-                  .toLowerCase()
-                  .includes(reportSearch.toLowerCase());
-              }).length === 0 ? (
-            <div className="flex j-s-b">
-              <span>{t("no_reports")}</span>
-              <div className="button-d-bl add-report" onClick={() => {
-                if (!user?.permissions.edit_reports){
-                  toast.error(t("no_permission"))
-                  return;
-                }
-                setReportToAdd({...reportToAddRef.current, id: 0, name: '', source: getReportsTypes()[0], metric: 'No Metric', metric_range_from: 0, metric_range_to: 100, department_id: undefined, schedules: [newSchedule()], assigned_to: {all: {assigned: false, list: [],}, person: {assigned: false, list: [], }, department: { assigned: true, list: [dep.id], }, } })
-                setReportDepartmentId(dep.id);
-                setShowAssignedReport({...reportToAddRef.current, assigned_to: {all: {assigned: false, list: [],}, person: {assigned: false, list: [], }, department: { assigned: true, list: [dep.id], }, } });
-                setShowAddReport(true);
-              }}>{t("add_report")}</div>
-              </div>
-          ) : (
-            <div className="button-w add-report" onClick={(e) => {
+              <p>{assigned.length ? t("department_count", {count: reports_filtered.length, shared: reports_without_holder.length}) : t("no_reports")}</p>
+              {canEditReports && <button type="button" className="button-w add-report" onClick={(e) => {
               e.preventDefault();
-              if (!user?.permissions.edit_reports){
-                toast.error(t("no_permission"))
-                return;
-              }
-              setReportToAdd({...reportToAddRef.current, id: 0, name: '', source: getReportsTypes()[0], metric: 'No Metric', metric_range_from: 0, metric_range_to: 100, department_id: undefined, schedules: [newSchedule()], assigned_to: {all: {assigned: false, list: [],}, person: {assigned: false, list: [], }, department: { assigned: true, list: [dep.id], }, } })
-              setReportDepartmentId(dep.id);
-              setShowAssignedReport({...reportToAddRef.current, assigned_to: {all: {assigned: false, list: [],}, person: {assigned: false, list: [], }, department: { assigned: true, list: [dep.id], }, } });
-              setShowAddReport(true);
-            }}>+ {t("add_report")}</div>
-          )}
+              e.stopPropagation();
+              openNewReport(dep.id);
+            }}>+ {t("add_report")}</button>}
             </label>
-            <div>
+            {expanded && reports_filtered.length > 0 && <div>
               <div>{t("col_report")}</div>
               <div>{t("col_source")}</div>
               <div>RESULT</div>
               <div>REPEATS</div>
               <div style={{textAlign: 'left'}}>WHEN</div>
-              <div>{t("col_default_holder")}</div>
+              <div>{t("field_employee").toUpperCase()}</div>
               <div></div>
-            </div>
-            {reports_filtered.map((r: Report) => {
+            </div>}
+            {expanded && reports_filtered.map((r: Report) => {
                 return (
                   <div className="report" key={`report_${r.id}`} id={`report_${r.id}`} style={{gridTemplateRows: `repeat(${r.schedules?.length ?? 1}, auto)`}} >
                     <div>
@@ -678,24 +513,24 @@ const addShift = async () => {
                     <div className="schedule-column">
                       <div className="mobile">{t("col_period")}</div>
                       <div>
-                        {renderScheduleFields(r, 'period', dep.id, false)}
+                        {renderScheduleFields(r, 'period')}
                       </div>
                     </div>
                     <div className="schedule-column">
                       <div className="mobile">{t("col_day_time")}</div>
                       <div>
-                        {renderScheduleFields(r, 'time', dep.id, false)}
+                        {renderScheduleFields(r, 'time')}
                       </div>
                     </div>
                     <div className="schedule-column">
-                      <div className="mobile">{t("col_default_holder")}</div>
+                      <div className="mobile">{t("field_employee").toUpperCase()}</div>
                       <div>
-                        {renderScheduleFields(r, 'holder', dep.id, false)}
+                        {renderScheduleFields(r, 'holder')}
                       </div>
                     </div>
                     <div>
                       <span className='button-w edit-b' style={{margin: 'auto 0'}} onClick={() => {
-                        if (!user?.permissions.edit_reports){
+                        if (!canEditReports){
                           toast.error(t("no_permission"))
                           return;
                         }
@@ -705,7 +540,7 @@ const addShift = async () => {
                       }}>{t("edit")}</span>
                       
                       <div className="button-w delete" onClick={() => {
-                        if (!user?.permissions.edit_reports){
+                        if (!canEditReports){
                           toast.error(t("no_permission"))
                           return;
                         }
@@ -717,64 +552,37 @@ const addShift = async () => {
               }
             )}
           </div>
-        </div>)}
-        
+        </div>
       </div>)
-  }), [reports, departments, filters, deferredSearch, user, shifts, allUsers, leads, t]);
+  }), [reports, departments, expandedIds, filters, deferredSearch, user, shifts, allUsers, leads, t, canEditReports]);
 return (
     <div className="reports">
-      {showAddShift && (
-        <div className="confirm add-shift">
-          <div>
-            <h1>{t('addTitle')}</h1>
-
-            <div>
-              <div>
-                <span>{t('from')}</span>
-                <input
-                  type="time"
-                  className="input"
-                  value={shiftFrom}
-                  onChange={(e) => setShiftFrom(e.target.value)}
-                  required
-                />
-              </div>
-
-              <div>
-                <span>{t('to')}</span>
-                <input
-                  type="time"
-                  className="input"
-                  value={shiftTo}
-                  onChange={(e) => setShiftTo(e.target.value)}
-                  required
-                />
-              </div>
-            </div>
-            <div>
-              <div
-                className="button-w-bl"
-                onClick={() => setShowAddShift(false)}
-              >
-                {t('cancel')}
-              </div>
-
-              <div
-                className="button-d-bl"
-                onClick={() => {
-                  addShift();
-                }}
-              >
-                {t('confirm')}
-              </div>
-            </div>
+      {shiftSlot && (
+        <Modal
+          open
+          title={t("addTitle")}
+          onClose={() => { if (!addingShift) setShiftSlot(null); }}
+          footer={<>
+            <Button disabled={addingShift} onClick={() => setShiftSlot(null)}>{t("cancel")}</Button>
+            <Button variant="primary" disabled={addingShift || !shiftFrom || !shiftTo} onClick={addShift}>
+              {t("confirm")}
+            </Button>
+          </>}
+        >
+          <div className={modalStyles.pair}>
+            <Field label={t("from")}>
+              <Input type="time" value={shiftFrom} disabled={addingShift} onChange={e => setShiftFrom(e.target.value)} required />
+            </Field>
+            <Field label={t("to")}>
+              <Input type="time" value={shiftTo} disabled={addingShift} onChange={e => setShiftTo(e.target.value)} required />
+            </Field>
           </div>
-        </div>
+        </Modal>
       )}
       {showConfirmDelete && (
         <div className='confirm delete'>
           <div>
-            <h1>Delete "{reportToDelete?.name}"?</h1>
+            <h1>Delete &quot;{reportToDelete?.name}&quot;?</h1>
             {(() => {
               const dep_name = departments.find((dep) => dep.id === reportToAdd.assigned_to.department.list[0])?.name
               if (dep_name) return (<p>{`Changes show on the ${dep_name} board immediately`}</p>)
@@ -786,133 +594,36 @@ return (
           </div>
         </div>
       )}
-      {showAddReport && (
-        <div className='confirm add-report'>
-          <div>
-            <h1>{t(reportToAdd.id === 0 ? 'add_title' : 'edit_title')}</h1>
-            {(() => {
-              const dep_name = departments.find((dep) => dep.id === reportToAdd.assigned_to.department.list[0])?.name
-              return (<p>{dep_name ? `${dep_name} · changes show on the board immediately` : "Changes show on the board immediately"}</p>)
-            })()}
-            <div>
-              <label className="setting">
-                <div>Report name</div>
-                <div>
-                  <input type="text" id="new_report_name" placeholder={t("placeholder_report_name")} value={reportToAdd.name} onChange={e => setReportToAdd({...reportToAdd, name: e.target.value})}/>
-                </div>
-              </label>
-              <div className="settings-block">
-                <label className="setting">
-                  <div>Department</div>
-                  <div>
-                    <select id="new_report_source" className="input" value={reportToAdd.assigned_to.department.list[0]} onChange={e => {
-                      const nextDepId = e.target.value;
-                      const validIds = new Set(getShiftsForDepartment(nextDepId).map(sh => Number(sh.id)));
-                      setReportToAdd({
-                        ...reportToAdd,
-                        assigned_to: {
-                          all: { assigned: true, list: [], },
-                          person: { assigned: true, list: [], },
-                          department: { assigned: true, list: [nextDepId], },
-                        },
-                        schedules: (reportToAdd.schedules ?? []).map(slot => ({
-                          ...slot,
-                          shift_id: slot.shift_id && validIds.has(slot.shift_id) ? slot.shift_id : null,
-                        })),
-                      });
-                    }}>
-                        {departments.map((deparment) => (
-                          <option key={`report_department_${deparment.id}`} value={deparment.id}>{deparment.name}</option>
-                        ))}
-                      </select>
-                  </div>
-                </label>
-                <label className="setting">
-                  <div>{t("field_source")}</div>
-                  <div>
-                    <select id="new_report_source" className="input" value={reportToAdd.source} onChange={e => setReportToAdd({...reportToAdd, source: e.target.value})}>
-                        {getReportsTypes().map((report_type: string) => (
-                          <option key={`report_type_option_${report_type}`} value={report_type}>{report_type}</option>
-                        ))}
-                      </select>
-                  </div>
-                </label>
-              </div>
-              <label className="setting">
-                <div>{t('field_metric')}</div>
-                <div className='report-metric-fields'>
-                  <div className="beauty-select">
-                    <div onClick={() => {setReportToAdd({...reportToAdd, metric: 'No Metric'})}} className={reportToAdd.metric === "No Metric" ? "selected" : ""}>{t("metric_none")}</div>
-                    <div onClick={() => {setReportToAdd({...reportToAdd, metric: 'Count'})}} className={reportToAdd.metric === "Count" ? "selected" : ""}>{t("metric_count")}</div>
-                    <div onClick={() => {setReportToAdd({...reportToAdd, metric: 'Metric'})}} className={reportToAdd.metric === "Metric" ? "selected" : ""}>{t("metric_metric")}</div>
-                    <div onClick={() => {setReportToAdd({...reportToAdd, metric: 'Yes/No'})}} className={reportToAdd.metric === "Yes/No" ? "selected" : ""}>{t("metric_yes_no")}</div>
-                    <div onClick={() => {setReportToAdd({...reportToAdd, metric: 'Free-text'})}} className={reportToAdd.metric === "Free-text" ? "selected" : ""}>{t("metric_free_text")}</div>
-                    <div onClick={() => {setReportToAdd({...reportToAdd, metric: 'Image'})}} className={reportToAdd.metric === "Image" ? "selected" : ""}>{t("metric_image")}</div>
-                  </div>
-                  {reportToAdd.metric === 'Metric' && <div className='settings-block'>
-                    <label className="setting">
-                      <span>{t("from")}</span>
-                      <input className='input' type='number' value={reportToAdd.metric_range_from ?? 0} onChange={e => setReportToAdd({...reportToAdd, metric_range_from: Number(e.target.value)})}/>
-                    </label>
-                    <label className="setting">
-                      <span>{t("to")}</span>
-                      <input className='input' type='number' value={reportToAdd.metric_range_to ?? 100} onChange={e => setReportToAdd({...reportToAdd, metric_range_to: Number(e.target.value)})}/>
-                    </label>
-                  </div>}
-                </div>
-              </label>
-              <section className='schedule-add'>
-                {reportToAdd.schedules?.map((slot) => <section className='schedule-slot' key={slot.slot_key}>
-                  <div className='schedule-slot-fields'>
-                    <label className="setting">
-                      <div>Repeats</div>
-                      {renderScheduleFields(reportToAdd, 'period', modalDepartmentId, true, slot.slot_key)}
-                    </label>
-                    <label className="setting">
-                      <div>{t('field_day_time')}</div>
-                      {renderScheduleFields(reportToAdd, 'day_time', modalDepartmentId, true, slot.slot_key)}
-                    </label>
-                    <label className="setting">
-                      <div>{t('field_employee')}</div>
-                      {renderScheduleFields(reportToAdd, 'holder', modalDepartmentId, true, slot.slot_key)}
-                    </label>
-                    {(() => {
-                      const dep_name = departments.find((dep) => dep.id === reportToAdd.assigned_to.department.list[0])?.name
-                      if (dep_name) return (<p style={{marginBottom: 10}}>Leave empty to make it shared — anyone on the {dep_name} board can take it.</p>)
-                    })()}
-                    <div className="settings-block">
-                      <label className="setting">
-                        <span className="flex justify-content-between">
-                          <div>{t('field_shift')}</div>
-                          <div className="button-w my-auto" style={{fontSize: 9, padding: "1px 5px", borderRadius: 5}} onClick={() => {setShowAddShift(true)}}>{t('add_shift')}</div>
-                        </span>
-                        {renderScheduleFields(reportToAdd, 'shift', modalDepartmentId, true, slot.slot_key)}
-                      </label>
-                      <label className="setting">
-                        <div>{t('check_before')}</div>
-                        {renderScheduleFields(reportToAdd, 'deadline', modalDepartmentId, true, slot.slot_key)}
-                      </label>
-                    </div>
-
-                      {(reportToAdd.schedules?.length ?? 0) > 1 && (
-                    <label className='schedule-slot-action setting'>
-                        <button type='button' className='button-w-bl schedule-slot-remove' onClick={() => setReportToAdd({...reportToAdd, schedules: reportToAdd.schedules?.filter(s => s.slot_key !== slot.slot_key).map((s, index) => ({...s, position: index + 1}))})}>{t('remove_slot')}</button>
-                    </label>
-                      )}
-                  </div>
-                </section>)}
-                <button type='button' className='button-w' onClick={() => setReportToAdd({...reportToAdd, schedules: [...(reportToAdd.schedules ?? []), {...newSchedule(), position: (reportToAdd.schedules?.length ?? 0) + 1}]})}>{t('add_slot')}</button>
-              </section>
-            </div>
-            <div>
-              <div className='button-w' onClick={() => {setShowAddReport(false)}}>{t("cancel")}</div>
-              <div className='button-d-bl-sm' onClick={async () => {
-                if (reportToAdd.id === 0) await addReport(reportToAdd);
-                else if (await saveReport(reportToAdd)) setShowAddReport(false);
-              }}>Save changes</div>
-            </div>
-          </div>
-        </div>
+      {showAddReport && !showConfirmDelete && !shiftSlot && (
+        <ReportModal
+          report={reportToAdd}
+          departmentId={modalDepartmentId}
+          departments={departments}
+          shifts={sortShifts(shifts.filter(shift => !shift.archived))}
+          leads={leads}
+          weekDays={weekDays}
+          metricLabels={metricLabels}
+          onDelete={() => {
+            const original = reports.find(report => report.id === reportToAdd.id);
+            if (!original || !canEditReports) return;
+            setReportToDelete({ ...original, archived: true });
+            setShowConfirmDelete(true);
+          }}
+          onChange={setReportToAdd}
+          onAddShift={slotKey => {
+            setShiftFrom("08:00");
+            setShiftTo("16:00");
+            setShiftSlot(slotKey);
+          }}
+          onClose={() => setShowAddReport(false)}
+          onSave={async () => {
+            if (reportToAdd.id === 0) {
+              await addReport(reportToAdd).catch(() => toast.error(t("toast_add_error")));
+            } else if (await saveReport(reportToAdd)) {
+              setShowAddReport(false);
+            }
+          }}
+        />
       )}
       {showAssigned && (
         <div className='confirm assign'>
@@ -1025,14 +736,11 @@ return (
               </button>
             )}
             <div className="button-d-bl-sm add-report" onClick={() => {
-              if (!user?.permissions.edit_reports){
+              if (!canEditReports){
                 toast.error(t("no_permission"))
                 return;
               }
-              setReportToAdd({...reportToAddRef.current, id: 0, name: '', source: getReportsTypes()[0], metric: 'No Metric', metric_range_from: 0, metric_range_to: 100, department_id: undefined, schedules: [newSchedule()], assigned_to: {all: {assigned: false, list: [],}, person: {assigned: false, list: [], }, department: { assigned: true, list: departments[0]?.id ? [departments[0].id] : [], }, } })
-              setReportDepartmentId('');
-              setShowAssignedReport({...reportToAddRef.current, assigned_to: {all: {assigned: false, list: [],}, person: {assigned: false, list: [], }, department: { assigned: true, list: [], }, } });
-              setShowAddReport(true);
+              openNewReport(departments[0]?.id);
             }}>+ {t("add_report")}</div>
           </div>
           <div className="report-filter">
@@ -1045,12 +753,9 @@ return (
             </select>
             <select value={filters.result_type} onChange={(e) => setFilters(prev => ({...prev, result_type: e.target.value}))}>
               <option value="">Any result type</option>
-              <option value="no_metric">No metric</option>
-              <option value="count">Count</option>
-              <option value="metric">Metric</option>
-              <option value="yes_no">Yes/No</option>
-              <option value="freetext">Free-text</option>
-              <option value="image">Image</option>
+              {Object.entries(metricLabels).map(([value, label]) => (
+                <option key={value} value={value}>{label}</option>
+              ))}
             </select>
             <select value={filters.schedule} onChange={(e) => setFilters(prev => ({...prev, schedule: e.target.value}))}>
               <option value="">Any schedule</option>
@@ -1059,12 +764,19 @@ return (
               <option value="month">Month</option>
             </select>
             <select value={filters.holder?.id} onChange={(e) => setFilters(prev => ({...prev, holder: (holders.find((holder) => holder.id === e.target.value) ?? {id: "", name: ""}) }))}>
-              <option value="">Any holder</option>
+              <option value="">{t("any_employee")}</option>
               {holders.map((holder) => (
                 <option value={holder.id} key={`f_${holder?.id}`}>{holder.name}</option>
               ))}
             </select>
-            <div className="button-w b" onClick={() => setFilters(default_filters)}>Expand all</div>
+            <button
+              type="button"
+              className="button-w b"
+              disabled={!departments.length}
+              onClick={() => setExpandedIds(allExpanded ? [] : departments.map(dep => dep.id))}
+            >
+              {t(allExpanded ? "collapse_all" : "expand_all")}
+            </button>
           </div>
           {departments.length === 0 ? (
             <div className={wizardStyles.emptyDepartment}>

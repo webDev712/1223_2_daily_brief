@@ -10,6 +10,7 @@ export function Modal({
   subtitle,
   children,
   footer,
+  mobileSheet = false,
 }: {
   open: boolean;
   onClose: () => void;
@@ -17,6 +18,7 @@ export function Modal({
   subtitle?: string;
   children: ReactNode;
   footer?: ReactNode;
+  mobileSheet?: boolean;
 }) {
   useEffect(() => {
     if (!open) return;
@@ -32,6 +34,7 @@ export function Modal({
   return (
     <div
       className={styles.scrim}
+      data-sheet={mobileSheet || undefined}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}

@@ -201,7 +201,6 @@ export async function POST(request: Request) {
               AND w.archived = false
               AND (
                 c.main_admin_id = w.id
-                OR LOWER(r.name) = 'manager'
                 OR COALESCE((r.permissions->>'manage_configuration')::boolean, false)
                 OR COALESCE((r.permissions->>'edit_app_settings')::boolean, false)
                 OR COALESCE((r.permissions->>'reasign_reports')::boolean, false)
@@ -290,7 +289,6 @@ export async function PATCH(request: Request) {
               AND w.archived = false
               AND (
                 c.main_admin_id = w.id
-                OR LOWER(r.name) = 'manager'
                 OR COALESCE((r.permissions->>'manage_configuration')::boolean, false)
                 OR COALESCE((r.permissions->>'edit_app_settings')::boolean, false)
                 OR COALESCE((r.permissions->>'reasign_reports')::boolean, false)

@@ -1,4 +1,6 @@
 "use client";
+/** OLD VERSION */
+import { interfaceFetch as fetch } from "@/lib/interfaceRequests";
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
@@ -37,7 +39,7 @@ import {
   IdName,
   User,
 } from "@/lib/types";
-import { fetchCachedJson, getCachedJson } from "@/lib/clientCache";
+import { fetchCachedJson } from "@/lib/clientCache";
 import capitalize from "@/lib/text";
 import getColorsFromName from "@/lib/color";
 import { getActionLogCategories } from "@/lib/config";
@@ -53,9 +55,10 @@ import ImageUploader from "@/app/src/components/ImageUploader";
 import MentionsHelper from "@/app/src/components/MentionsHelper";
 import InvenassetSupplyPicker, {
   InvenassetSupplyDraftItem,
-  InvenassetSupplyProductOption,
-  InvenassetSupplyWarehouseOption,
 } from "@/app/src/components/InvenassetSupplyPicker";
+import {
+  useInvenassetOptions, equipmentUrl, supplyUrl, type EquipmentOptions, type SupplyOptions,
+} from "./useInvenassetOptions";
 import {
   Badge,
   Button,
@@ -64,28 +67,10 @@ import {
   SearchSelect,
   SearchSelectOption,
 } from "@/app/src/ui";
+import { CalendarIcon, CheckCircleIcon, AlertTriangleIcon } from "@/app/src/ui/StatusIcons";
 import styles from "./actionTracker.module.css";
 
 registerLocale("es", es);
-
-function CalendarIcon() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 18 18" fill="none" aria-hidden="true">
-      <rect
-        x="2.25"
-        y="3"
-        width="13.5"
-        height="12.75"
-        rx="2"
-        stroke="currentColor"
-        strokeWidth="1.6"
-      />
-      <path d="M2.25 7.5H15.75" stroke="currentColor" strokeWidth="1.6" />
-      <path d="M6 1.5V4.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-      <path d="M12 1.5V4.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-    </svg>
-  );
-}
 
 function CloseIcon() {
   return (
@@ -121,43 +106,6 @@ function ClockIcon() {
         strokeLinecap="round"
         strokeLinejoin="round"
       />
-    </svg>
-  );
-}
-
-function CheckCircleIcon() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 18 18" fill="none" aria-hidden="true">
-      <path
-        d="M16.5 8.31V9C16.4991 10.6173 15.9754 12.191 15.007 13.4864C14.0386 14.7817 12.6775 15.7294 11.1265 16.1879C9.57557 16.6465 7.91794 16.5914 6.40085 16.0309C4.88376 15.4704 3.58849 14.4346 2.70822 13.0778C1.82795 11.721 1.40984 10.116 1.51626 8.50223C1.62267 6.88842 2.24791 5.35224 3.29873 4.12281C4.34955 2.89338 5.76956 2.03654 7.34714 1.68011C8.92472 1.32368 10.5753 1.48675 12.0525 2.145"
-        stroke="currentColor"
-        strokeWidth="1.6"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <path
-        d="M16.5 3L9 10.5075L6.75 8.2575"
-        stroke="currentColor"
-        strokeWidth="1.6"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-
-function FlameIcon() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 18 18" fill="none" aria-hidden="true">
-      <path
-        d="M7.7175 2.89501L1.365 13.5C1.23402 13.7268 1.16472 13.984 1.16399 14.2459C1.16326 14.5078 1.23112 14.7654 1.36083 14.9929C1.49054 15.2205 1.67758 15.4099 1.90335 15.5425C2.12912 15.675 2.38575 15.7461 2.6475 15.7485H15.3525C15.6142 15.7461 15.8709 15.675 16.0966 15.5425C16.3224 15.4099 16.5095 15.2205 16.6392 14.9929C16.7689 14.7654 16.8367 14.5078 16.836 14.2459C16.8353 13.984 16.766 13.7268 16.635 13.5L10.2825 2.89501C10.1488 2.67458 9.96054 2.49235 9.73589 2.36587C9.51124 2.2394 9.25779 2.17294 9 2.17294C8.74221 2.17294 8.48876 2.2394 8.26411 2.36587C8.03946 2.49235 7.85119 2.67458 7.7175 2.89501Z"
-        stroke="currentColor"
-        strokeWidth="1.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <path d="M9 6.75V9.75" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-      <path d="M9 12.75H9.0075" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
     </svg>
   );
 }
@@ -311,32 +259,9 @@ export default function ActionTracker() {
   const [invenassetTarget, setInvenassetTarget] = useState<
     "" | "equipment" | "supply"
   >("");
-  const [invenassetOptions, setInvenassetOptions] = useState<{
-    equipments: {
-      id: number;
-      name: string;
-      custom_id: string;
-      warehouse: string;
-    }[];
-    issue_types: { id: number; name: string; name_es: string }[];
-    assignees: {
-      id: number;
-      name: string;
-      daily_brief_user_id?: string | null;
-      matched?: boolean;
-    }[];
-  } | null>(null);
-  const [invenassetLoading, setInvenassetLoading] = useState(false);
-  const [invenassetError, setInvenassetError] = useState("");
   const [invenassetEquipment, setInvenassetEquipment] = useState("");
   const [invenassetType, setInvenassetType] = useState("11");
   const [invenassetAssignee, setInvenassetAssignee] = useState("");
-  const [invenassetSupplyOptions, setInvenassetSupplyOptions] = useState<{
-    warehouses: InvenassetSupplyWarehouseOption[];
-    products: InvenassetSupplyProductOption[];
-  } | null>(null);
-  const [invenassetSupplyLoading, setInvenassetSupplyLoading] = useState(false);
-  const [invenassetSupplyError, setInvenassetSupplyError] = useState("");
   const [invenassetSupplyWarehouse, setInvenassetSupplyWarehouse] = useState("");
   const [invenassetSupplyItems, setInvenassetSupplyItems] = useState<
     InvenassetSupplyDraftItem[]
@@ -349,14 +274,34 @@ export default function ActionTracker() {
   const isInvenassetSupply =
     invenassetConnected && !auditLogRowToAdd.id && invenassetTarget === "supply";
 
+  const disconnect = () => {
+    setInvenassetConnected(false);
+    setInvenassetTarget("");
+  };
+  const {
+    options: invenassetOptions, loading: invenassetLoading,
+    error: invenassetError, clearError: clearEquipmentError,
+  } = useInvenassetOptions<EquipmentOptions>(equipmentUrl, showAdd && isInvenassetEquipment, disconnect);
+  const {
+    options: invenassetSupplyOptions, loading: invenassetSupplyLoading,
+    error: invenassetSupplyError, clearError: clearSupplyError,
+  } = useInvenassetOptions<SupplyOptions>(supplyUrl, showAdd && isInvenassetSupply, disconnect, (data) => {
+    if (!data.warehouses?.length) return;
+    setInvenassetSupplyWarehouse((prev) =>
+      prev && data.warehouses.some((w) => String(w.id) === prev)
+        ? prev
+        : String(data.warehouses[0].id)
+    );
+  });
+
   const resetInvenassetFields = () => {
     setInvenassetTarget("");
     setInvenassetEquipment("");
     setInvenassetType("11");
     setInvenassetAssignee("");
-    setInvenassetError("");
+    clearEquipmentError();
     setInvenassetSupplyItems([]);
-    setInvenassetSupplyError("");
+    clearSupplyError();
   };
 
   const [rowShowActions, setRowShowActions] = useState<DailyLogRow | null>(null);
@@ -378,29 +323,8 @@ export default function ActionTracker() {
     if (!newActionTrackerRow) {
       return false;
     }
-    const sendInvenasset = !newActionTrackerRow.id && isInvenassetEquipment;
-    const sendInvenassetSupply = !newActionTrackerRow.id && isInvenassetSupply;
-    const selectedInvenassetAssignee = sendInvenasset
-      ? invenassetOptions?.assignees.find(
-          (a) => String(a.id) === invenassetAssignee
-        )
-      : undefined;
-
-    setLoading(true);
     const preparedRow: DailyLogRow = {
       ...newActionTrackerRow,
-      ...(sendInvenasset
-        ? {
-            category: "Invenasset",
-            assigned_to_user_id:
-              selectedInvenassetAssignee?.daily_brief_user_id ?? null,
-          }
-        : sendInvenassetSupply
-        ? {
-            category: "Invenasset",
-            assigned_to_user_id: null,
-          }
-        : {}),
       date_resolved:
         newActionTrackerRow.status === "Resolved"
           ? newActionTrackerRow.date_resolved ?? new Date().toISOString()
@@ -411,40 +335,39 @@ export default function ActionTracker() {
           : newActionTrackerRow.date,
     };
 
+    let invenasset;
+    if (!preparedRow.id && isInvenassetEquipment) {
+      const assignee = invenassetOptions?.assignees.find((a) => String(a.id) === invenassetAssignee);
+      preparedRow.category = "Invenasset";
+      preparedRow.assigned_to_user_id = assignee?.daily_brief_user_id ?? null;
+      invenasset = {
+        equipment: Number(invenassetEquipment),
+        type: Number(invenassetType),
+        assignee: invenassetAssignee,
+      };
+    } else if (!preparedRow.id && isInvenassetSupply) {
+      const warehouse = invenassetSupplyOptions?.warehouses.find((w) => String(w.id) === invenassetSupplyWarehouse);
+      preparedRow.category = "Invenasset";
+      preparedRow.assigned_to_user_id = null;
+      invenasset = {
+        target: "supply",
+        warehouse_id: Number(invenassetSupplyWarehouse),
+        warehouse_name: warehouse?.name || "",
+        items: invenassetSupplyItems
+          .map((item) => ({ product_id: item.product_id, qty: Number(item.qty) }))
+          .filter((item) => item.product_id > 0 && item.qty > 0),
+      };
+    }
+
+    setLoading(true);
     const actionTrackerRes = await fetch("/api/daily_log", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(
-        sendInvenasset
-          ? {
-              ...preparedRow,
-              invenasset: {
-                equipment: Number(invenassetEquipment),
-                type: Number(invenassetType),
-                assignee: invenassetAssignee,
-              },
-            }
-          : sendInvenassetSupply
-          ? {
-              ...preparedRow,
-              invenasset: {
-                target: "supply",
-                warehouse_id: Number(invenassetSupplyWarehouse),
-                warehouse_name:
-                  invenassetSupplyOptions?.warehouses.find(
-                    (w) => String(w.id) === invenassetSupplyWarehouse
-                  )?.name || "",
-                items: invenassetSupplyItems
-                  .map((it) => ({ product_id: it.product_id, qty: Number(it.qty) }))
-                  .filter((it) => it.product_id > 0 && it.qty > 0),
-              },
-            }
-          : preparedRow
-      ),
-    });
+      body: JSON.stringify(invenasset ? { ...preparedRow, invenasset } : preparedRow),
+    }).catch(() => null);
 
-    if (!actionTrackerRes.ok) {
-      const errData = await actionTrackerRes.json().catch(() => null);
+    if (!actionTrackerRes?.ok) {
+      const errData = await actionTrackerRes?.json().catch(() => null);
       const key = errData?.error ? `errors.${errData.error}` : "";
       toast.error(
         key && tBrief.has(key)
@@ -511,8 +434,8 @@ export default function ActionTracker() {
       method: "DELETE",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id }),
-    });
-    if (!res.ok) {
+    }).catch(() => null);
+    if (!res?.ok) {
       toast.error("Failed to delete Action Tracker row");
       setLoading(false);
       return;
@@ -546,13 +469,13 @@ export default function ActionTracker() {
       const results = await Promise.all([
         fetch(`/api/daily_log?${query}&sync=false${rowsOnlyParam}`).then(
           async (res) => {
-            if (!res.ok) throw new Error("Failed to load action_log data");
+            if (!res?.ok) throw new Error("Failed to load action_log data");
             return res.json();
           }
         ),
         needReferences
           ? fetch("/api/departments").then(async (res) => {
-              if (!res.ok) throw new Error("Failed to load departments");
+              if (!res?.ok) throw new Error("Failed to load departments");
               return res.json();
             })
           : Promise.resolve(null),
@@ -650,124 +573,11 @@ export default function ActionTracker() {
   useEffect(() => {
     if (!invenassetConnected) return;
     const timer = setTimeout(() => {
-      void fetchCachedJson("/api/integrations/invenasset/options", {
-        freshMs: 30000,
-        ttlMs: 300000,
-      }).catch(() => {});
-      void fetchCachedJson("/api/integrations/invenasset/options?target=supply", {
-        freshMs: 30000,
-        ttlMs: 300000,
-      }).catch(() => {});
+      void fetchCachedJson(equipmentUrl).catch(() => {});
+      void fetchCachedJson(supplyUrl).catch(() => {});
     }, 800);
     return () => clearTimeout(timer);
   }, [invenassetConnected]);
-
-  useEffect(() => {
-    if (!showAdd || !!auditLogRowToAdd.id || !isInvenassetEquipment) return;
-    let active = true;
-    let settled = false;
-    const url = "/api/integrations/invenasset/options";
-    const cached = getCachedJson<typeof invenassetOptions>(url);
-    if (!cached) {
-      Promise.resolve().then(() => {
-        if (active && !settled) setInvenassetLoading(true);
-      });
-    }
-    fetchCachedJson<NonNullable<typeof invenassetOptions>>(url, {
-      freshMs: 30000,
-      ttlMs: 300000,
-      staleWhileRevalidate: true,
-      onUpdate: (data) => {
-        if (active) setInvenassetOptions(data);
-      },
-    })
-      .then((data) => {
-        settled = true;
-        if (active) {
-          setInvenassetError("");
-          setInvenassetOptions(data);
-        }
-      })
-      .catch((error) => {
-        settled = true;
-        if (active && !cached) {
-          setInvenassetOptions(null);
-          if (error.message === "invenasset_not_connected") {
-            setInvenassetConnected(false);
-            setInvenassetTarget("");
-          } else {
-            setInvenassetError("invenasset_unavailable");
-          }
-        }
-      })
-      .finally(() => {
-        if (active) setInvenassetLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [showAdd, auditLogRowToAdd.id, isInvenassetEquipment]);
-
-  useEffect(() => {
-    if (!showAdd || !!auditLogRowToAdd.id || !isInvenassetSupply) return;
-    let active = true;
-    let settled = false;
-    const url = "/api/integrations/invenasset/options?target=supply";
-    const applySupplyData = (
-      data: NonNullable<typeof invenassetSupplyOptions>
-    ) => {
-      setInvenassetSupplyOptions(data);
-      if (Array.isArray(data.warehouses) && data.warehouses.length > 0) {
-        setInvenassetSupplyWarehouse((prev) =>
-          prev &&
-          data.warehouses.some(
-            (w: InvenassetSupplyWarehouseOption) => String(w.id) === prev
-          )
-            ? prev
-            : String(data.warehouses[0].id)
-        );
-      }
-    };
-    const cached = getCachedJson<typeof invenassetSupplyOptions>(url);
-    if (!cached) {
-      Promise.resolve().then(() => {
-        if (active && !settled) setInvenassetSupplyLoading(true);
-      });
-    }
-    fetchCachedJson<NonNullable<typeof invenassetSupplyOptions>>(url, {
-      freshMs: 30000,
-      ttlMs: 300000,
-      staleWhileRevalidate: true,
-      onUpdate: (data) => {
-        if (active) applySupplyData(data);
-      },
-    })
-      .then((data) => {
-        settled = true;
-        if (active) {
-          setInvenassetSupplyError("");
-          applySupplyData(data);
-        }
-      })
-      .catch((error) => {
-        settled = true;
-        if (active && !cached) {
-          setInvenassetSupplyOptions(null);
-          if (error.message === "invenasset_not_connected") {
-            setInvenassetConnected(false);
-            setInvenassetTarget("");
-          } else {
-            setInvenassetSupplyError("invenasset_unavailable");
-          }
-        }
-      })
-      .finally(() => {
-        if (active) setInvenassetSupplyLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [showAdd, auditLogRowToAdd.id, isInvenassetSupply]);
 
   const employeeOptions = useMemo<SearchSelectOption[]>(
     () =>
@@ -940,7 +750,7 @@ export default function ActionTracker() {
             >
               <div className={styles.kpiCardHeader}>
                 <span className={`${styles.kpiIconTile} ${styles.tilePurple}`}>
-                  <FlameIcon />
+                  <AlertTriangleIcon />
                 </span>
                 <span className={styles.kpiHeaderLabel}>
                   {t("stats.issuesObservations")}

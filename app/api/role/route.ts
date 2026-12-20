@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import sql from "@/lib/db"
 import { SelectedPermission } from "@/lib/types";
-import { auth } from "@/auth";
+import { getCurrentUser } from "@/lib/auth";
 
 // export async function GET(request: Request) {
 //     try{
@@ -24,18 +24,17 @@ import { auth } from "@/auth";
 
 export async function POST(request: Request) {
     try {
-        const session = await auth();
+        const currentUser = await getCurrentUser();
 
-        if (!session?.user) {
+        if (!currentUser) {
             return NextResponse.json(
                 { error: "Unauthorized" },
                 { status: 401 }
             );
         }
 
-        const user_id = session.user.id;
-        const company_id = session.user.company_id;
-        const user_permissions = session.user.permissions;
+        const company_id = currentUser.company_id;
+        const user_permissions = currentUser.permissions;
         
         // await requireRole("manager");
 
@@ -45,6 +44,9 @@ export async function POST(request: Request) {
             name,
             permissions,
         } = body;
+        if (!user_permissions.add_roles || String(name).trim().toLowerCase() === "owner") {
+            return NextResponse.json({error:"Forbidden"}, {status:403});
+        }
         const permissionsObject = Object.fromEntries(
             permissions.map((permission: SelectedPermission) => [
                 permission.js_name,
@@ -84,18 +86,17 @@ export async function POST(request: Request) {
 
 export async function PATCH(request: Request) {
     try {
-        const session = await auth();
+        const currentUser = await getCurrentUser();
 
-        if (!session?.user) {
+        if (!currentUser) {
             return NextResponse.json(
                 { error: "Unauthorized" },
                 { status: 401 }
             );
         }
 
-        const user_id = session.user.id;
-        const company_id = session.user.company_id;
-        const user_permissions = session.user.permissions;
+        const company_id = currentUser.company_id;
+        const user_permissions = currentUser.permissions;
         // await requireRole("manager");
 
         const body = await request.json();
@@ -105,6 +106,9 @@ export async function PATCH(request: Request) {
             name,
             permissions,
         } = body;
+        if (!user_permissions.add_roles || String(name).trim().toLowerCase() === "owner") {
+            return NextResponse.json({error:"Forbidden"}, {status:403});
+        }
         const permissionsObject = Object.fromEntries(
             permissions.map((permission: SelectedPermission) => [
                 permission.js_name,
@@ -113,9 +117,11 @@ export async function PATCH(request: Request) {
         );
         const rows = await sql`
             UPDATE role 
-            SET name = ${name}, permissions = ${JSON.stringify(permissionsObject)}::jsonb
-            WHERE id = ${id} AND company_id = ${company_id};
+            SET name = ${name}, permissions = COALESCE(role.permissions, '{}'::jsonb) || ${JSON.stringify(permissionsObject)}::jsonb
+            WHERE id = ${id} AND company_id = ${company_id} AND lower(trim(role.name)) <> 'owner'
+            RETURNING id;
         `;
+        if (!rows.length) return NextResponse.json({error:"Forbidden"}, {status:403});
 
         return NextResponse.json({
             success: true,
@@ -135,7 +141,9 @@ export async function PATCH(request: Request) {
 
 export async function DELETE (request: Request) {
     try{
-        // await requireRole("lead");
+        const currentUser = await getCurrentUser();
+        if (!currentUser?.permissions.add_roles) return NextResponse.json({error:"Forbidden"}, {status:403});
+        const company_id = currentUser.company_id;
         const body = await request.json()
 
         const {
@@ -145,7 +153,7 @@ export async function DELETE (request: Request) {
         const users_rows = await sql`
             SELECT *
             FROM website_user
-            WHERE role_id = ${id};
+            WHERE role_id = ${id} AND company_id = ${company_id};
         `
 
         if (users_rows.length > 0) {
@@ -156,10 +164,11 @@ export async function DELETE (request: Request) {
             },
             { status: 409 });
         }
-        await sql`
+        const removed = await sql`
             DELETE FROM role
-            WHERE id = ${id};
-        `
+            WHERE id = ${id} AND company_id = ${company_id} AND lower(trim(name)) <> 'owner' RETURNING id;
+        `;
+        if (!removed.length) return NextResponse.json({error:"Forbidden"}, {status:403});
         return NextResponse.json({
             success: true,
             id: id

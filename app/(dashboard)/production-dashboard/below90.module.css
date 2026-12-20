@@ -26,12 +26,6 @@
   color: var(--db-text-primary);
 }
 
-.reportIconBtn:focus-visible {
-  outline: none;
-  border-color: var(--db-brand);
-  box-shadow: var(--db-focus-brand);
-}
-
 .modalDialog {
   font-family: var(--db-font-sans);
   width: min(920px, calc(100vw - 32px));
@@ -167,13 +161,6 @@
   padding: 9px 12px;
   resize: vertical;
   min-height: 76px;
-}
-
-.selectInput:focus,
-.textArea:focus {
-  outline: none;
-  border-color: var(--db-brand);
-  box-shadow: var(--db-focus-brand);
 }
 
 .infoBanner {

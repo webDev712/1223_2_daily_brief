@@ -1,0 +1,4 @@
+/** OLD VERSION */
+body.scope:not(:has([data-legacy-route])) :focus {
+  outline: none;
+}

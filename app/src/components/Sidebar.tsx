@@ -12,6 +12,9 @@ import { SidebarNavIcon, SidebarIconName } from "./SidebarNavIcons";
 import { SIDEBAR_LEGACY_UI } from "./sidebarConfig";
 import { fetchCachedJson } from "@/lib/clientCache";
 import styles from "./css/Sidebar.module.css";
+/** OLD VERSION */
+import InterfaceSwitcher from "./InterfaceSwitcher";
+import { canSeeSection } from "@/lib/permissions";
 
 interface NavItemConfig {
   href: SidebarIconName & string;
@@ -145,17 +148,10 @@ export default function Sidebar({ user }: { user: User }) {
     },
   ];
 
-  const canAccess = (permissionName: string) =>
-    permissionName === "" || user.permissions?.[permissionName] === true;
-
   const visiblePrimaryPages = primaryPages.filter(
-    (page) => !page.hiddenByMockup && canAccess(page.permission_name)
+    (page) => !page.hiddenByMockup && canSeeSection(user, page.href)
   );
-  const canSeeSettings =
-    canAccess("see_profile_settings") ||
-    canAccess("see_app_settings") ||
-    canAccess("edit_app_settings") ||
-    canAccess("manage_configuration");
+  const canSeeSettings = canSeeSection(user, "settings");
 
   const homeHref = visiblePrimaryPages[0] ? `/${visiblePrimaryPages[0].href}` : "/daily-brief";
   const brandLetter = (companyName.trim().charAt(0) || "D").toUpperCase();
@@ -219,6 +215,8 @@ export default function Sidebar({ user }: { user: User }) {
         )}
 
         <div className={styles.bottomGroup}>
+          {/* OLD VERSION */}
+          <InterfaceSwitcher className={styles.navItem} iconClassName={styles.navIcon} labelClassName={styles.navLabel} tooltipClassName={styles.tooltip} showLabel={expanded} />
           <button
             type="button"
             onClick={toggleExpanded}
@@ -304,6 +302,8 @@ export default function Sidebar({ user }: { user: User }) {
         <Link href={homeHref} className={styles.mobileBrandName}>
           {displayBrandName}
         </Link>
+        {/* OLD VERSION */}
+        <InterfaceSwitcher className={styles.mobileIconBtn} iconClassName={styles.navIcon} />
 
         {SIDEBAR_LEGACY_UI.showMobileNotificationsSlot && (
           <button type="button" className={styles.mobileIconBtn} aria-label="Notifications">

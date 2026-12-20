@@ -25,11 +25,6 @@
   color: var(--db-text-inverse);
 }
 
-.collapsedBtn:focus-visible {
-  outline: none;
-  box-shadow: var(--db-focus-brand);
-}
-
 .tooltip {
   position: absolute;
   left: calc(100% + 12px);
@@ -52,8 +47,7 @@
   transition: opacity 0.15s ease;
 }
 
-.collapsedBtn:hover .tooltip,
-.collapsedBtn:focus-visible .tooltip {
+.collapsedBtn:hover .tooltip {
   opacity: 1;
 }
 
@@ -139,11 +133,6 @@
 
 .segmentBtn:hover {
   color: var(--db-text-inverse);
-}
-
-.segmentBtn:focus-visible {
-  outline: none;
-  box-shadow: var(--db-focus-brand);
 }
 
 .segmentBtnActive {

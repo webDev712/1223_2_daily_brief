@@ -231,7 +231,8 @@
     margin: 0;
   }
 
-  .db-mf-active.db-mf-daily-brief .daily-brief .brief {
+  .db-mf-active.db-mf-daily-brief .daily-brief .brief,
+  .db-mf-active.db-mf-daily-brief .daily-brief .brief-loading-skeleton {
     flex-direction: column;
     width: 100%;
     padding: 0 16px;
@@ -608,21 +609,6 @@
     max-width: calc(100vw - 24px);
     max-height: calc(100dvh - 32px);
     overflow-y: auto;
-  }
-
-  .db-mf-active.db-mf-reports .reports .confirm.add-report > div > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > input,
-  .db-mf-active.db-mf-reports .reports .confirm.add-report > div > div:nth-child(2) > div:first-child > div:nth-child(2) > input {
-    width: 100%;
-  }
-
-  .db-mf-active.db-mf-reports .reports .settings-block {
-    flex-direction: column;
-    gap: 8px;
-  }
-
-  .db-mf-active.db-mf-reports .reports .beauty-select {
-    width: 100%;
-    flex-wrap: wrap;
   }
 
   .db-mf-active.db-mf-reports .reports .select {

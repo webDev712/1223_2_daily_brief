@@ -1,3 +1,4 @@
+import { canManageConfiguration as canManageShifts } from "@/lib/permissions";
 import { NextResponse } from "next/server";
 import sql, { pool } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
@@ -21,16 +22,6 @@ async function syncScheduleToday(companyId: string) {
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-function canManageShifts(user: User) {
-    return (
-        user.id === user.main_admin_id ||
-        user.role?.toLowerCase() === "manager" ||
-        user.permissions.manage_configuration === true ||
-        user.permissions.edit_app_settings === true ||
-        user.permissions.reasign_reports === true ||
-        (user.permissions.see_all_briefs === true && user.permissions.update_brief === true)
-    );
-}
 
 function resolveMask(body: any, fallback: number): number | null {
     if (Array.isArray(body?.working_days)) {

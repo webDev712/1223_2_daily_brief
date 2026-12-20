@@ -1,7 +1,10 @@
 "use client";
+/** OLD VERSION */
+import { interfaceFetch as fetch } from "@/lib/interfaceRequests";
 
+import { canViewProduction } from "@/lib/productionAccess";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { redirect, useRouter, useSearchParams } from "next/navigation";
 import {
   differenceInCalendarDays,
   endOfDay,
@@ -33,7 +36,9 @@ import { Badge, Button, Modal, PageHeader, SearchSelect, SearchSelectOption, Seg
 import { PRODUCTION_DASHBOARD_LEGACY_UI } from "./productionDashboardConfig";
 import EmployeePerformance from "./EmployeePerformance";
 import Below90Report from "./Below90Report";
+import { CalendarIcon, CheckCircleIcon, ClockAlertIcon, AlertTriangleIcon } from "@/app/src/ui/StatusIcons";
 import styles from "./productionDashboard.module.css";
+import { buildDepartmentRows } from "./departmentRows";
 
 type ActiveTab = "departments" | "employees";
 type PeriodDays = "7" | "14" | "30" | "90";
@@ -41,33 +46,6 @@ type EmpPeriodPreset = "yesterday" | "7" | "14" | "30" | "90" | "custom";
 type DeptSortMode = "lowest" | "highest" | "name";
 type EmpStatusFilter = "all" | "above" | "below" | "no_data";
 type DeptKpiFilter = "all" | "not_closed" | "flagged" | "attention";
-
-interface DayCellInfo {
-  dateKey: string;
-  dateObj: Date;
-  isToday: boolean;
-  state: "closed" | "not_closed" | "today" | "off";
-  pct: number | null;
-  doneReports: number;
-  totalReports: number;
-  unassigned: boolean;
-  cover: boolean;
-  uncovered: boolean;
-  departmentId: string;
-  departmentName: string;
-}
-
-interface DepartmentRowSummary {
-  department: Department;
-  cells: DayCellInfo[];
-  avgPct: number | null;
-  prevAvgPct: number | null;
-  deltaPts: number | null;
-  notClosedCount: number;
-  workingDaysCount: number;
-  daysBelow70: number;
-  flaggedDaysCount: number;
-}
 
 const AVATAR_PALETTE = [
   "#7C5CBF",
@@ -113,64 +91,6 @@ function ChevronRightIcon() {
   );
 }
 
-function CheckCircleIcon() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 18 18" fill="none" aria-hidden="true">
-      <path
-        d="M16.5 8.31V9C16.4991 10.6173 15.9754 12.191 15.007 13.4864C14.0386 14.7817 12.6775 15.7294 11.1265 16.1879C9.57557 16.6465 7.91794 16.5914 6.40085 16.0309C4.88376 15.4704 3.58849 14.4346 2.70822 13.0778C1.82795 11.721 1.40984 10.116 1.51626 8.50223C1.62267 6.88842 2.24791 5.35224 3.29873 4.12281C4.34955 2.89338 5.76956 2.03654 7.34714 1.68011C8.92472 1.32368 10.5753 1.48675 12.0525 2.145"
-        stroke="currentColor"
-        strokeWidth="1.6"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <path
-        d="M16.5 3L9 10.5075L6.75 8.2575"
-        stroke="currentColor"
-        strokeWidth="1.6"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-
-function ClockAlertIcon() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 18 18" fill="none" aria-hidden="true">
-      <path
-        d="M9 16.5C13.1421 16.5 16.5 13.1421 16.5 9C16.5 4.85786 13.1421 1.5 9 1.5C4.85786 1.5 1.5 4.85786 1.5 9C1.5 13.1421 4.85786 16.5 9 16.5Z"
-        stroke="currentColor"
-        strokeWidth="1.6"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <path
-        d="M9 4.5V9L12 10.5"
-        stroke="currentColor"
-        strokeWidth="1.6"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-
-function AlertTriangleIcon() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 18 18" fill="none" aria-hidden="true">
-      <path
-        d="M7.7175 2.89501L1.365 13.5C1.23402 13.7268 1.16472 13.984 1.16399 14.2459C1.16326 14.5078 1.23112 14.7654 1.36083 14.9929C1.49054 15.2205 1.67758 15.4099 1.90335 15.5425C2.12912 15.675 2.38575 15.7461 2.6475 15.7485H15.3525C15.6142 15.7461 15.8709 15.675 16.0966 15.5425C16.3224 15.4099 16.5095 15.2205 16.6392 14.9929C16.7689 14.7654 16.8367 14.5078 16.836 14.2459C16.8353 13.984 16.766 13.7268 16.635 13.5L10.2825 2.89501C10.1488 2.67458 9.96054 2.49235 9.73589 2.36587C9.51124 2.2394 9.25779 2.17294 9 2.17294C8.74221 2.17294 8.48876 2.2394 8.26411 2.36587C8.03946 2.49235 7.85119 2.67458 7.7175 2.89501Z"
-        stroke="currentColor"
-        strokeWidth="1.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <path d="M9 6.75V9.75" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-      <path d="M9 12.75H9.0075" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-    </svg>
-  );
-}
-
 function TrendIcon() {
   return (
     <svg width="16" height="16" viewBox="0 0 18 18" fill="none" aria-hidden="true">
@@ -212,25 +132,6 @@ function InfoCircleIcon() {
   );
 }
 
-function CalendarIcon() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 18 18" fill="none" aria-hidden="true">
-      <rect
-        x="2.25"
-        y="3"
-        width="13.5"
-        height="12.75"
-        rx="2"
-        stroke="currentColor"
-        strokeWidth="1.6"
-      />
-      <path d="M2.25 7.5H15.75" stroke="currentColor" strokeWidth="1.6" />
-      <path d="M6 1.5V4.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-      <path d="M12 1.5V4.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-    </svg>
-  );
-}
-
 function MessageIcon() {
   return (
     <svg width="12" height="12" viewBox="0 0 18 18" fill="none" aria-hidden="true">
@@ -246,6 +147,12 @@ function MessageIcon() {
 }
 
 export default function ProductionDashboard() {
+  const user = useUser();
+  if (!canViewProduction(user)) redirect("/");
+  return <ProductionContent />;
+}
+
+function ProductionContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const t = useTranslations("ProductionDashboard");
@@ -434,165 +341,12 @@ export default function ProductionDashboard() {
     return list;
   }, [periodInt, todayDate]);
 
-  const departmentRows = useMemo<DepartmentRowSummary[]>(() => {
-    const buildCell = (dep: Department, dateObj: Date): DayCellInfo => {
-      const dateKey = format(dateObj, "yyyy-MM-dd");
-      const isTodayCell = dateKey === todayString;
-      const dayBriefs = briefs.filter((b) => {
-        const deptId =
-          b.department_id ||
-          users.find((u) => u.id === b.lead_id)?.department_id;
-        return b.date === dateKey && (deptId === dep.id || b.department_name === dep.name);
-      });
-
-      if (dayBriefs.length === 0) {
-        return {
-          dateKey,
-          dateObj,
-          isToday: isTodayCell,
-          state: isTodayCell ? "today" : "off",
-          pct: null,
-          doneReports: 0,
-          totalReports: 0,
-          unassigned: false,
-          cover: false,
-          uncovered: false,
-          departmentId: dep.id,
-          departmentName: dep.name,
-        };
-      }
-
-      const b = dayBriefs.find((item) => item.is_department_journal) || dayBriefs[0];
-      const notStarted = !b.freezed && b.is_department_journal && b.duty_count === 0;
-      const reports = b.reports || [];
-      const activeReports = reports.filter((r) => !r.cancelled_at && !r.archived);
-      const doneReports = activeReports.filter((r) => r.checked).length;
-      const totalReports = activeReports.length;
-      const pct = totalReports > 0 ? Math.round((doneReports / totalReports) * 100) : 100;
-
-      const unassigned = activeReports.some((r) => !r.holder_id);
-      const cover =
-        Boolean(b.driving) ||
-        (b.duties || []).some((d) => d.driving) ||
-        (b.covered || []).length > 0;
-      const hasUncoveredMarkers =
-        (b.findings || []).some((f) => f.type === "high") ||
-        (b.handoffs || []).some((h) => !h.responded_at);
-
-      if (isTodayCell) {
-        return {
-          dateKey,
-          dateObj,
-          isToday: true,
-          state: "today",
-          pct: notStarted ? null : pct,
-          doneReports,
-          totalReports,
-          unassigned,
-          cover,
-          uncovered: hasUncoveredMarkers,
-          departmentId: dep.id,
-          departmentName: dep.name,
-        };
-      }
-
-      if (notStarted) {
-        return {
-          dateKey,
-          dateObj,
-          isToday: false,
-          state: "off",
-          pct: null,
-          doneReports: 0,
-          totalReports: 0,
-          unassigned: false,
-          cover: false,
-          uncovered: false,
-          departmentId: dep.id,
-          departmentName: dep.name,
-        };
-      }
-
-      if (!b.freezed) {
-        return {
-          dateKey,
-          dateObj,
-          isToday: false,
-          state: "not_closed",
-          pct,
-          doneReports,
-          totalReports,
-          unassigned,
-          cover,
-          uncovered: true,
-          departmentId: dep.id,
-          departmentName: dep.name,
-        };
-      }
-
-      return {
-        dateKey,
-        dateObj,
-        isToday: false,
-        state: "closed",
-        pct,
-        doneReports,
-        totalReports,
-        unassigned,
-        cover,
-        uncovered: hasUncoveredMarkers,
-        departmentId: dep.id,
-        departmentName: dep.name,
-      };
-    };
-
-    const filteredDepts = selectedDepartment
-      ? departments.filter((d) => d.name === selectedDepartment)
-      : departments;
-
-    return filteredDepts.map((dep) => {
-      const cells = currentWindowDates.map((d) => buildCell(dep, d));
-      const closedPeriodCells = cells.filter((c) => !c.isToday && c.state !== "off");
-      const closedCellsOnly = closedPeriodCells.filter((c) => c.state === "closed" && c.pct !== null);
-      const calcCells =
-        closedCellsOnly.length > 0
-          ? closedCellsOnly
-          : closedPeriodCells.filter((c) => c.pct !== null);
-
-      const avgPct =
-        calcCells.length > 0
-          ? Math.round(calcCells.reduce((acc, c) => acc + (c.pct || 0), 0) / calcCells.length)
-          : null;
-
-      const prevCells = prevWindowDates
-        .map((d) => buildCell(dep, d))
-        .filter((c) => c.state === "closed" && c.pct !== null);
-      const prevAvgPct =
-        prevCells.length > 0
-          ? Math.round(prevCells.reduce((acc, c) => acc + (c.pct || 0), 0) / prevCells.length)
-          : null;
-
-      const deltaPts = avgPct !== null && prevAvgPct !== null ? avgPct - prevAvgPct : null;
-      const notClosedCount = closedPeriodCells.filter((c) => c.state === "not_closed").length;
-      const workingDaysCount = closedPeriodCells.length;
-      const daysBelow70 = closedPeriodCells.filter((c) => c.pct !== null && c.pct < 70).length;
-      const flaggedDaysCount = cells.filter(
-        (c) => c.unassigned || c.cover || c.uncovered
-      ).length;
-
-      return {
-        department: dep,
-        cells,
-        avgPct,
-        prevAvgPct,
-        deltaPts,
-        notClosedCount,
-        workingDaysCount,
-        daysBelow70,
-        flaggedDaysCount,
-      };
-    });
-  }, [departments, briefs, users, currentWindowDates, prevWindowDates, selectedDepartment, todayString]);
+  const departmentRows = useMemo(
+    () => buildDepartmentRows({
+      departments, briefs, users, currentWindowDates, prevWindowDates, selectedDepartment, todayString,
+    }),
+    [departments, briefs, users, currentWindowDates, prevWindowDates, selectedDepartment, todayString]
+  );
 
   const deptKpiStats = useMemo(() => {
     const withAvg = departmentRows.filter((r) => r.avgPct !== null);
@@ -998,6 +752,40 @@ export default function ProductionDashboard() {
   const rowsWithNotes = useMemo(
     () => ppohRows.filter((r) => Boolean((r.notes || "").trim())),
     [ppohRows]
+  );
+
+  const employeeTableHeader = (
+    <div className={styles.empTableHead}>
+      <span className={styles.empOverline}>
+        {t("v2.employees.colEmployee")}
+      </span>
+      <span className={styles.empOverline}>{t("table.date")}</span>
+      <span className={`${styles.empOverline} ${styles.empOverlineRight}`}>
+        {t("table.pieces")}
+      </span>
+      <span className={`${styles.empOverline} ${styles.empOverlineRight}`}>
+        {t("table.value")}
+      </span>
+      <span className={`${styles.empOverline} ${styles.empOverlineRight}`}>
+        {t("table.hours")}
+      </span>
+      <span className={`${styles.empOverline} ${styles.empOverlineRight}`}>
+        {t("v2.employees.colActual")}
+      </span>
+      <span className={`${styles.empOverline} ${styles.empOverlineRight}`}>
+        {t("v2.employees.colTarget")}
+      </span>
+      <span className={`${styles.empOverline} ${styles.empOverlineRight}`}>
+        {t("table.deltaVsTarget")}
+      </span>
+      <span className={styles.empOverline} />
+      <span className={`${styles.empOverline} ${styles.empOverlineRight}`}>
+        {t("v2.employees.colPct")}
+      </span>
+      <span className={`${styles.empOverline} ${styles.empOverlineRight}`}>
+        {t("v2.employees.colNotes")}
+      </span>
+    </div>
   );
 
   return (
@@ -1947,37 +1735,7 @@ export default function ProductionDashboard() {
                 <>
                   <div className={styles.empTableScroll}>
                     <div className={styles.empTableInner}>
-                      <div className={styles.empTableHead}>
-                        <span className={styles.empOverline}>
-                          {t("v2.employees.colEmployee")}
-                        </span>
-                        <span className={styles.empOverline}>{t("table.date")}</span>
-                        <span className={`${styles.empOverline} ${styles.empOverlineRight}`}>
-                          {t("table.pieces")}
-                        </span>
-                        <span className={`${styles.empOverline} ${styles.empOverlineRight}`}>
-                          {t("table.value")}
-                        </span>
-                        <span className={`${styles.empOverline} ${styles.empOverlineRight}`}>
-                          {t("table.hours")}
-                        </span>
-                        <span className={`${styles.empOverline} ${styles.empOverlineRight}`}>
-                          {t("v2.employees.colActual")}
-                        </span>
-                        <span className={`${styles.empOverline} ${styles.empOverlineRight}`}>
-                          {t("v2.employees.colTarget")}
-                        </span>
-                        <span className={`${styles.empOverline} ${styles.empOverlineRight}`}>
-                          {t("table.deltaVsTarget")}
-                        </span>
-                        <span className={styles.empOverline} />
-                        <span className={`${styles.empOverline} ${styles.empOverlineRight}`}>
-                          {t("v2.employees.colPct")}
-                        </span>
-                        <span className={`${styles.empOverline} ${styles.empOverlineRight}`}>
-                          {t("v2.employees.colNotes")}
-                        </span>
-                      </div>
+                      {employeeTableHeader}
 
                       {visibleNoDataEmployees.map((emp) => (
                         <div key={emp.id} className={styles.empRow}>
@@ -2042,37 +1800,7 @@ export default function ProductionDashboard() {
               <>
                 <div className={styles.empTableScroll}>
                   <div className={styles.empTableInner}>
-                    <div className={styles.empTableHead}>
-                      <span className={styles.empOverline}>
-                        {t("v2.employees.colEmployee")}
-                      </span>
-                      <span className={styles.empOverline}>{t("table.date")}</span>
-                      <span className={`${styles.empOverline} ${styles.empOverlineRight}`}>
-                        {t("table.pieces")}
-                      </span>
-                      <span className={`${styles.empOverline} ${styles.empOverlineRight}`}>
-                        {t("table.value")}
-                      </span>
-                      <span className={`${styles.empOverline} ${styles.empOverlineRight}`}>
-                        {t("table.hours")}
-                      </span>
-                      <span className={`${styles.empOverline} ${styles.empOverlineRight}`}>
-                        {t("v2.employees.colActual")}
-                      </span>
-                      <span className={`${styles.empOverline} ${styles.empOverlineRight}`}>
-                        {t("v2.employees.colTarget")}
-                      </span>
-                      <span className={`${styles.empOverline} ${styles.empOverlineRight}`}>
-                        {t("table.deltaVsTarget")}
-                      </span>
-                      <span className={styles.empOverline} />
-                      <span className={`${styles.empOverline} ${styles.empOverlineRight}`}>
-                        {t("v2.employees.colPct")}
-                      </span>
-                      <span className={`${styles.empOverline} ${styles.empOverlineRight}`}>
-                        {t("v2.employees.colNotes")}
-                      </span>
-                    </div>
+                    {employeeTableHeader}
 
                     {visibleRows.map((row) => {
                       const hasTarget = Number(row.target_ppoh) > 0;

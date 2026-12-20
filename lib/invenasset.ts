@@ -1,3 +1,4 @@
+import { canManageConfiguration } from "./permissions";
 import http from "node:http";
 import https from "node:https";
 import { getCurrentUser } from "@/lib/auth";
@@ -28,12 +29,7 @@ export async function invenassetCompanyConnection(companyId: string) {
 export async function invenassetOwner() {
     const user = await getCurrentUser();
     if (!user) return null;
-    const isManager = user.id === user.main_admin_id
-        || user.role?.toLowerCase() === "manager"
-        || user.permissions?.edit_app_settings === true
-        || user.permissions?.reasign_reports === true
-        || (user.permissions?.see_all_briefs === true && user.permissions?.update_brief === true);
-    return isManager ? user : null;
+    return canManageConfiguration(user) ? user : null;
 }
 
 const httpKeepAliveAgent = new http.Agent({ keepAlive: true, maxSockets: 16 });

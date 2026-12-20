@@ -20,10 +20,6 @@
     cursor: pointer;
 }
 
-.demo-select:focus {
-    border-color: #4361EE;
-}
-
 .demo-submit {
     width: 100%;
     padding: 10px 16px;

@@ -17,11 +17,6 @@
   background-color: var(--db-brand);
 }
 
-.switch:focus-visible {
-  outline: none;
-  box-shadow: var(--db-focus-brand);
-}
-
 .switch:disabled {
   opacity: 0.5;
   cursor: not-allowed;

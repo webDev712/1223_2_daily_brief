@@ -1,3 +1,4 @@
+import { companyRoles } from '@/lib/companyRoles';
 import { pool } from '@/lib/db';
 import {
     ensureStripeIdempotencySchema,
@@ -213,28 +214,25 @@ export async function POST(request: NextRequest) {
                 );
                 const createdCompanyId = companyRes.rows[0].id;
 
-                const deptRes = await client.query(
-                    `INSERT INTO department (name, is_main, company_id)
-                     VALUES ($1, true, $2)
-                     RETURNING id;`,
-                    ['Operations', createdCompanyId]
+                await client.query(
+                    `INSERT INTO department (name, is_main, company_id) VALUES ('Operations', true, $1)`,
+                    [createdCompanyId]
                 );
 
-                const roleRes = await client.query(
+                const roleRes: { rows: { id: string; name: string }[] } = await client.query(
                     `INSERT INTO role (name, company_id, permissions)
-                     VALUES ('Manager', $1, $2::jsonb)
-                     RETURNING id;`,
-                    [
-                        createdCompanyId,
-                        '{"see_brief": true, "update_brief": true, "handoff_brief": true, "see_all_briefs": true, "see_dashboard": true, "see_briefs_history": true, "see_reports_page": true, "edit_reports": true, "see_team_roles": true, "archive_give_access_users": true, "add_users": true, "add_roles": true, "see_profile_settings": true, "edit_profile_settings": true, "see_app_settings": true, "edit_app_settings": true, "see_production_dashboard": true, "send_messages_to_all": true, "see_other_employees_messages": true, "see_action_tracker": true, "edit_action_tracker": true, "add_actions_to_io": true }',
-                    ]
+                     SELECT key, $1, value FROM jsonb_each($2::jsonb)
+                     RETURNING id, name`,
+                    [createdCompanyId, JSON.stringify(companyRoles)]
                 );
+                const ownerRole = roleRes.rows.find(role => role.name === 'Owner');
+                if (!ownerRole) throw new Error('Missing company owner role');
 
                 const adminRes = await client.query(
                     `INSERT INTO website_user (email, name, role_id, user_role, archived, department_id, company_id)
-                     VALUES ($1, $2, $3, 'Manager', FALSE, $4, $5)
+                     VALUES ($1, $2, $3, 'Owner', FALSE, NULL, $4)
                      RETURNING id;`,
-                    [adminEmail, adminName, roleRes.rows[0].id, deptRes.rows[0].id, createdCompanyId]
+                    [adminEmail, adminName, ownerRole.id, createdCompanyId]
                 );
 
                 await client.query(

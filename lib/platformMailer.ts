@@ -306,6 +306,9 @@ export async function sendPlatformEmail(params: {
     html: string;
     text?: string;
 }): Promise<{ ok: boolean; from: string; error?: string }> {
+    if (process.env.NODE_ENV !== "production" || process.env.DISABLE_OUTBOUND_EMAIL === "true") {
+        return { ok: false, from: "disabled", error: "Email delivery is disabled in this environment" };
+    }
     const cfg = await getResolvedMailerConfig();
     const recipients = (Array.isArray(params.to) ? params.to : [params.to]).map(stripHeaderCrLf).filter(Boolean);
     const cleanSubject = stripHeaderCrLf(params.subject);

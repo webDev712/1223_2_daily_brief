@@ -1,4 +1,6 @@
 "use client";
+/** OLD VERSION */
+import { interfaceFetch as fetch } from "@/lib/interfaceRequests";
 
 import { useRef, useState } from "react";
 import { toast } from "sonner";

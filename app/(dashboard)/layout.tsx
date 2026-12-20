@@ -1,9 +1,12 @@
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { getCompanySubscriptionState } from "@/lib/subscription";
 
 import DashboardClient from "../DashboardClient";
+/** OLD VERSION */
+import InterfaceProvider from "../src/components/InterfaceProvider";
+import { interfaceCookieName, LEGACY_INTERFACE_ENABLED, resolveInterface } from "@/lib/interface";
 
 export default async function DashboardLayout({
   children,
@@ -38,9 +41,18 @@ export default async function DashboardLayout({
     : await getCompanySubscriptionState(user.company_id);
 
   return (
-    <DashboardClient user={user} subscription={subscription}>
-      {children}
-    </DashboardClient>
+    /** OLD VERSION */
+    <InterfaceProvider
+      key={`${user.company_id}:${user.id}`}
+      userId={user.id}
+      companyId={user.company_id}
+      enabled={LEGACY_INTERFACE_ENABLED}
+      initialMode={resolveInterface((await cookies()).get(interfaceCookieName(user.id, user.company_id))?.value, LEGACY_INTERFACE_ENABLED)}
+    >
+      <DashboardClient user={user} subscription={subscription}>
+        {children}
+      </DashboardClient>
+    </InterfaceProvider>
   );
 }
 

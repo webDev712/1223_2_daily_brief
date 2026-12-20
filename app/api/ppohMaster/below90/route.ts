@@ -1,3 +1,5 @@
+import { canViewProduction } from "@/lib/productionAccess";
+import { format, parseISO, subMonths } from "date-fns";
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import sql from "@/lib/db";
@@ -5,25 +7,24 @@ import sql from "@/lib/db";
 export async function GET(request: Request) {
     const user = await getCurrentUser();
     if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    if (user.id !== user.main_admin_id && user.role.toLowerCase() !== "manager" && !user.permissions.see_production_dashboard) {
+    if (!canViewProduction(user)) {
         return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
     const params = new URL(request.url).searchParams;
-    const year = Number(params.get("year"));
-    const half = Number(params.get("half"));
+    const months = Number(params.get("months"));
     const employee = params.has("employee") ? Number(params.get("employee")) : null;
-    if (!Number.isInteger(year) || year < 1 || year > 9999 || ![1, 2].includes(half)
+    if (![3, 6, 12].includes(months)
         || (employee !== null && (!params.get("employee") || !Number.isInteger(employee) || employee < -2147483648 || employee > 2147483647))) {
         return NextResponse.json({ error: "Invalid period or employee" }, { status: 400 });
     }
-    const from = `${String(year).padStart(4, "0")}-${half === 1 ? "01-01" : "07-01"}`;
-    const through = `${String(year).padStart(4, "0")}-${half === 1 ? "06-30" : "12-31"}`;
     try {
+        const through = new Intl.DateTimeFormat("sv-SE", { timeZone: user.timezone }).format(new Date());
+        const after = format(subMonths(parseISO(through), months), "yyyy-MM-dd");
         if (employee !== null) {
             const rows = await sql`
                 SELECT p.id, p.date::text, p.department, p.ppoh, p.target_ppoh, p.efficiency, p.notes, p.below_excused
                 FROM ppoh_master p
-                WHERE p.company_id = ${user.company_id} AND p.date BETWEEN ${from}::date AND ${through}::date
+                WHERE p.company_id = ${user.company_id} AND p.date > ${after}::date AND p.date <= ${through}::date
                     AND p.target_ppoh > 0 AND p.efficiency < 90
                     AND p.external_id = ${employee}
                 ORDER BY p.date DESC, p.department, p.id
@@ -38,7 +39,7 @@ export async function GET(request: Request) {
                     COUNT(DISTINCT p.date) FILTER (WHERE p.below_excused IS FALSE)::integer AS unexcused
                 FROM ppoh_master p
                 LEFT JOIN smrt_employee e ON e.company_id = p.company_id AND e.external_id = p.external_id
-                WHERE p.company_id = ${user.company_id} AND p.date BETWEEN ${from}::date AND ${through}::date
+                WHERE p.company_id = ${user.company_id} AND p.date > ${after}::date AND p.date <= ${through}::date
                     AND p.target_ppoh > 0 AND p.efficiency < 90
                 GROUP BY p.external_id, e.name, p.department
             )
@@ -49,12 +50,8 @@ export async function GET(request: Request) {
             FROM operations GROUP BY external_id
             ORDER BY cases DESC, employee_name, external_id
         `;
-        const years = await sql`
-            SELECT DISTINCT EXTRACT(YEAR FROM date)::integer AS year FROM ppoh_master
-            WHERE company_id = ${user.company_id} AND date IS NOT NULL ORDER BY year DESC
-        `;
         return NextResponse.json(
-            { rows, years: years.map((row: { year: number }) => row.year) },
+            { rows },
             { headers: { "Cache-Control": "private, no-store" } }
         );
     } catch (error) {
@@ -66,7 +63,7 @@ export async function GET(request: Request) {
 export async function PATCH(request: Request) {
     const user = await getCurrentUser();
     if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    if (user.id !== user.main_admin_id && user.role.toLowerCase() !== "manager" && !user.permissions.see_production_dashboard) {
+    if (!canViewProduction(user)) {
         return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
     const body = await request.json();

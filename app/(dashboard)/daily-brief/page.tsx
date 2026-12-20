@@ -1,26 +1,30 @@
 'use client';
+/** OLD VERSION */
+import { interfaceFetch as fetch } from "@/lib/interfaceRequests";
 
 import { useDate } from '../../src/components/DateContext';
 import { useUser } from '../../src/components/UserProvider';
 import Loader from '../../src/components/Loader';
 import { fetchCachedJson, getCachedJson, invalidateClientCache } from '@/lib/clientCache';
 import { useEffect, useMemo, useState, useRef } from 'react';
-import getColorsFromName from '@/lib/color';
 import { addDays, format, isToday, isYesterday, parse } from "date-fns";
 import { toast } from 'sonner';
-import { Company, CompanyDayOff, Covered, Report, SavedBrief, Shift, User, IdName, DailyLogRow, Department, Finding, Duty, Task } from '@/lib/types';
+import { Covered, Report, SavedBrief, Shift, User, IdName, Finding, Duty, Task } from '@/lib/types';
 import { isDepartmentWorkingOn } from '@/lib/date';
 import './page.css'
+import Link from "next/link";
+import { BriefIcon, ReportGroupHeader, ReportMark, RoundCheck } from "./BriefIcon";
+import icons from "./briefIcons.module.css";
+import ShiftCards from "./ShiftCards";
+import shiftStyles from "./shiftCards.module.css";
+import setupStyles from "./reportSetup.module.css";
 import modalStyles from './dailyBriefModals.module.css';
 import { Button, Field, Input, Modal, Select, Switch, Textarea } from '@/app/src/ui';
 import TimeOffCover from '@/app/src/components/TimeOffCover';
 import { downloadPDF, generateEmailHTML } from '@/lib/documents';
 import SmallLoader from '@/app/src/components/SmallLoader';
-import { useSearchParams } from 'next/navigation';
 import capitalize from '@/lib/text';
-import UserCircle, { clearOfTheTo } from '@/app/src/components/UserCircle';
 import ImageUploader from '@/app/src/components/ImageUploader';
-import isBlobLink from '@/lib/img';
 import scrollToElement from '@/lib/html_document';
 import { useLocale, useTranslations } from 'next-intl';
 import { getActionLogCategories } from '@/lib/config';
@@ -37,7 +41,10 @@ import formatTime12Hour from '@/lib/time';
 import { sortShifts } from '../settings/page';
 import Gallery from '@/app/src/components/Gallery';
 import DatePicker from 'react-datepicker';
-import Reports from './Reports';
+import Reports, { groupReports } from './Reports';
+import { useBriefData } from './useBriefData';
+import ShiftDialogs from './ShiftDialogs';
+import { canCreateShift } from '@/lib/permissions';
 
 
 export default function DailyBrief() {
@@ -71,10 +78,12 @@ export default function DailyBrief() {
       || b.handoffs.some(h => h.from_user_id === user.id) || !user.permissions.handoff_brief));
   const noAccessReport = (b: SavedBrief, r: Report) => noAccessEditShort(b) || !user || !!r.transfer_at
     || (!manager && !(user.permissions.update_brief && (user.department_id === b.department_id || r.holder_id === user.id)));
-  const [submitErrors, setSubmitErrors] = useState<{pending: Report[]; overdue: Report[]}>({pending: [], overdue: []});
-  const requestQueue = useRef(Promise.resolve(true));
-  const [savingReports, setSavingReports] = useState<number[]>([]);
-  const [showSubmit, setShowSubmit] = useState<{briefId: number; reportId: number; action: 'undo' | 'remove_transfer'} | null>(null)
+  const {
+    allBriefs, briefs, leads, company, shifts, setShifts, daysOff, departments, departmentsLoading,
+    selectedDepartment, setSelectedDepartment, activeBriefId, setActiveBriefId, param_finding_id,
+    dateString, loading, setLoading, updating, reloadBriefs, changeBrief, updateReports, savingRef,
+    savingReports, showSubmit, setShowSubmit, submitErrors, invenassetConnected, setInvenassetConnected,
+  } = useBriefData();
   const [reportTransfer, setReportTransfer] = useState<{briefId: number; report: Report} | null>(null);
   const [handoffConfirm, setHandoffConfirm] = useState<{
     briefId: string | number;
@@ -87,10 +96,9 @@ export default function DailyBrief() {
     isDirect: boolean;
     reportsOnly: boolean;
   } | null>(null);
-  const savingRef = useRef(false);
   const [savingCover, setSavingCover] = useState(false)
   const [savingFinding, setSavingFinding] = useState(false)
-  const [coverModal, setCoverModal] = useState<{ brief: SavedBrief; driverId: string; driverName: string } | null>(null)
+  const [coverModal, setCoverModal] = useState<{ brief: SavedBrief; driverId: string; driverName: string; enableDriving: boolean } | null>(null)
   const [coveringFor, setCoveringFor] = useState('')
   const [showCallout, setShowCallout] = useState(false)
   const [showVideoGuide, setShowVideoGuide] = useState(false)
@@ -107,60 +115,9 @@ export default function DailyBrief() {
   const [findingFocused, setFindingFocused] = useState(false)
   const [mentionedUsers, setMentionedUsers] = useState<string[]>([])
 
-  const changeBrief = (b: SavedBrief, action: string, values: Record<string, unknown> = {}) => {
-    const reportId = ['complete', 'undo', 'transfer', 'remove_transfer', 'take', 'withdraw'].includes(action) ? Number(values.report_id) : null;
-    if (reportId !== null) {
-      if (savingReports.includes(reportId)) return Promise.resolve(false);
-      setSavingReports(previous => [...previous, reportId]);
-    }
-    const request = requestQueue.current.then(async () => {
-      savingRef.current = true;
-      try {
-        const res = await fetch("/api/update_todays_brief", {
-          method: "POST",
-          headers: {"Content-Type": "application/json"},
-          body: JSON.stringify({id: b.id, action, ...values}),
-        });
-        const data = await res.json();
-        if (!res.ok) {
-          if (data.error === 'day_incomplete') {
-            setSubmitErrors({pending: data.pending, overdue: data.overdue});
-          } else {
-            const key = 'errors.' + data.error;
-            toast.error(translation.has(key) ? translation(key) : translation('save_failed'));
-          }
-          setReload(previous => previous + 1);
-          return false;
-        }
-        setBriefs((previous: SavedBrief[]) => data.brief
-          ? previous.map(brief => brief.id === b.id ? data.brief : brief)
-          : previous.filter(brief => brief.id !== b.id));
-        setAllBriefs((previous: SavedBrief[]) => data.brief
-          ? previous.map(brief => brief.id === b.id ? data.brief : brief)
-          : previous.filter(brief => brief.id !== b.id));
-        if (!data.brief) setReload(previous => previous + 1);
-        if ((action === 'complete' || (action === 'transfer' && data.brief?.started_at)) && data.brief?.reports.length
-          && data.brief.reports.every((r: Report) => r.checked || r.transfer_at)) {
-          setSubmitErrors({pending: [], overdue: []});
-          setShowSubmit({briefId: b.id, reportId: Number(values.report_id), action: action === 'transfer' ? 'remove_transfer' : 'undo'});
-        }
-        return true;
-      } catch (error) {
-        console.error('changeBrief error:', action, error);
-        toast.error(translation('save_failed'));
-        return false;
-      } finally {
-        savingRef.current = false;
-        if (reportId !== null) setSavingReports(previous => previous.filter(id => id !== reportId));
-      }
-    });
-    requestQueue.current = request;
-    return request;
-  };
-
-  const addCover = async (b: SavedBrief, covered: Covered[]) => {
+  const addCover = async (b: SavedBrief, cover: Covered, enableDriving: boolean) => {
     setSavingCover(true);
-    if (await changeBrief(b, 'add_cover', {cover: covered[covered.length - 1]})) {
+    if (await changeBrief(b, 'add_cover', {cover, enable_driving: enableDriving})) {
       setCoverModal(null);
       setCoveringFor('');
     }
@@ -187,7 +144,7 @@ export default function DailyBrief() {
       }
       setShowSelectShift(false);
       setSelectedShift("");
-      setReload(previous => previous + 1);
+      reloadBriefs();
     } catch {
       toast.error(translation('start_failed'));
     } finally {
@@ -199,7 +156,7 @@ export default function DailyBrief() {
     if (await changeBrief(b, 'submit', showSubmit?.action === 'remove_transfer' ? {report_id: showSubmit.reportId} : {})) setShowSubmit(null);
   };
 
-  const addFinding = async (b: SavedBrief, finding: any) => {
+  const addFinding = async (b: SavedBrief, finding: Finding) => {
     if (savingFinding) return;
     setSavingFinding(true);
     findingDraftId.current ??= safeUUID();
@@ -229,22 +186,11 @@ export default function DailyBrief() {
       findingDraftId.current = null;
       setShowAddFinding(false);
       setShowAddReportFinding(false);
-      setSendFindingToTracker(false);
-      setInvenassetTarget('');
-      setFindingCategory(visibleFindingCategories[0]?.name ?? '');
-      setInvenassetEquipment('');
-      setInvenassetType('11');
-      setInvenassetAssignee('');
-      setInvenassetSupplyItems([]);
-      setInvenassetSupplyError('');
-      setFindingText('');
-      setFindingCursor(0);
-      setMentionedUsers([]);
-      setFindingFocused(false);
+      resetFindingForm();
     }
   };
 
-  const changeTask = async (b: SavedBrief, task: any) => {
+  const changeTask = async (b: SavedBrief, task: Task) => {
     const previous = b.tasks.find(item => item.id === task.id);
     const changes: Record<string, unknown> = {id: task.id, text: task.text ?? previous?.text};
     if (task.checked !== previous?.checked) changes.checked = task.checked;
@@ -253,7 +199,7 @@ export default function DailyBrief() {
     return await changeBrief(b, 'task', {task: changes});
   };
 
-  const addTask = async (b: SavedBrief, task: any) => {
+  const addTask = async (b: SavedBrief, task: Pick<Task, 'id' | 'text' | 'task_type'> & {custom_id: string}) => {
     if (await changeBrief(b, 'add_task', {task})) {
       setShowAddTask(null);
       setEditingTask(null);
@@ -272,24 +218,6 @@ export default function DailyBrief() {
 
   const changeDrivingStatus = async (b: SavedBrief, driving_status: boolean, user_id?: string) => {
     await changeBrief(b, 'driving', {driving: driving_status, user_id});
-  };
-
-  const updateReports = async (b: SavedBrief, r: Report, checked: boolean, send = true) => {
-    const previous = b.reports.find(report => report.id === r.id);
-    if (!previous) return;
-    const action = checked !== previous.checked ? (checked ? 'complete' : 'undo')
-      : r.holder_id !== previous.holder_id ? (!r.holder_id ? 'withdraw'
-        : !previous.holder_id && r.holder_id === user?.id ? 'take' : 'reassign')
-      : 'value';
-    if (!send || action === 'value') {
-      const updateText = (list: SavedBrief[]) => list.map(brief => brief.id === b.id
-        ? {...brief, reports: brief.reports.map(report => report.id === r.id ? {...report, text: r.text} : report)}
-        : brief);
-      setBriefs(updateText);
-      setAllBriefs(updateText);
-      if (!send) return;
-    }
-    await changeBrief(b, action, {report_id: r.id, text: r.text ?? '', holder_id: r.holder_id});
   };
 
   const handoffBrief = async (
@@ -335,12 +263,12 @@ export default function DailyBrief() {
         setPendingHandoff(null);
         setDecliningHandoff(null);
         setDeclineReason("");
-        setReload(previous => previous + 1);
+        reloadBriefs();
       } else {
         const data = await res.json();
         const key = 'errors.' + data.error;
         toast.error(translation.has(key) ? translation(key) : (translation.has(data.error) ? translation(data.error) : translation('handoff_failed')));
-        setReload(previous => previous + 1);
+        reloadBriefs();
       }
     } catch {
       toast.error(translation('handoff_failed'));
@@ -348,21 +276,6 @@ export default function DailyBrief() {
       savingRef.current = false;
     }
   };
-  const searchParams = useSearchParams();
-
-  
-  const param_date = searchParams.get('date');
-  const param_lead_id = searchParams.get('lead_id');
-
-  useEffect(() => {
-    if (param_date) setDate(parse(param_date, 'dd-MM-yyyy', new Date()));
-  }, [param_date, setDate]);
-
-  const [reload, setReload] = useState(0);
-  const [leads, setLeads] = useState<User[]>([])
-  const [briefs, setBriefs] = useState<SavedBrief[]>([])
-  const [allBriefs, setAllBriefs] = useState<SavedBrief[]>([])
-  const dateString = format(date, "yyyy-MM-dd");
   const duties = briefs.flatMap((b: SavedBrief) => b.duties ?? []);
 
   const [showAddFinding, setShowAddFinding] = useState(false)
@@ -372,7 +285,6 @@ export default function DailyBrief() {
   const visibleFindingCategories = actionLogCategories.filter(c => c.name !== 'Invenasset');
   const findingDraftId = useRef<string | null>(null);
   const [findingCategory, setFindingCategory] = useState(visibleFindingCategories[0]?.name ?? '');
-  const [invenassetConnected, setInvenassetConnected] = useState(false);
   const [invenassetOptions, setInvenassetOptions] = useState<{
     equipments: {id: number; name: string; custom_id: string; warehouse: string}[];
     issue_types: {id: number; name: string; name_es: string}[];
@@ -444,7 +356,7 @@ export default function DailyBrief() {
     return () => {
       active = false;
     };
-  }, [findingFormOpen, isInvenassetEquipment]);
+  }, [findingFormOpen, isInvenassetEquipment, setInvenassetConnected]);
   useEffect(() => {
     if (!findingFormOpen || !isInvenassetSupply) return;
     let active = true;
@@ -495,40 +407,17 @@ export default function DailyBrief() {
     return () => {
       active = false;
     };
-  }, [findingFormOpen, isInvenassetSupply]);
+  }, [findingFormOpen, isInvenassetSupply, setInvenassetConnected]);
   const [showAddTask, setShowAddTask] = useState<number | null>(null)
   const [editingTask, setEditingTask] = useState<{id: string; text: string; taskType: string; confirmingDelete?: boolean} | null>(null)
   const [calloutHolderId, setCalloutHolderId] = useState<string>('NULL')
   const privateName = (name: React.ReactNode) => <span className="rr-mask">{name}</span>;
-  const [shifts, setShifts] = useState<Shift[]>([])
-  const [daysOff, setDaysOff] = useState<CompanyDayOff[]>([])
-  const [selectedDepartment, setSelectedDepartment] = useState<string | null>(() => searchParams.get('department_id') || (!param_lead_id ? user.department_id ?? null : null))
-  const [departments, setDepartments] = useState<Department[]>([])
-  const [departmentsLoading, setDepartmentsLoading] = useState(true)
-  const [company, setCompany] = useState<Company>();
-  const leadsRef = useRef<User[]>([]);
-  const companyRef = useRef<Company | undefined>(undefined);
-  const companyPromiseRef = useRef<Promise<Company | undefined> | null>(null);
   const translation = useTranslations('DailyBrief');
-  const isReportPastDeadline = (r: Report, briefDate: string) => {
-    if (r.transfer_at) return false;
-    const delayMinutes = getDeadlineDelayMinutes(
-      r.check_before,
-      timezone,
-      r.timestamp ? new Date(r.timestamp) : now,
-      briefDate
-    );
-    if (delayMinutes <= 0) { return false; }
-    return true;
-  }
+  const reportDelay = (r: Report, date: string) => r.transfer_at ? 0 :
+    getDeadlineDelayMinutes(r.check_before, timezone, r.timestamp ? new Date(r.timestamp) : now, date);
+
   const getReportDeadlineProps = (r: Report, briefDate: string, baseClass: string) => {
-    if (r.transfer_at) return { className: baseClass };
-    const delayMinutes = getDeadlineDelayMinutes(
-      r.check_before,
-      timezone,
-      r.timestamp ? new Date(r.timestamp) : now,
-      briefDate
-    );
+    const delayMinutes = reportDelay(r, briefDate);
     if (delayMinutes <= 0) return { className: baseClass };
     const statusClass = delayMinutes < 60 ? 'orange-background' : 'red-background';
     return {
@@ -536,14 +425,7 @@ export default function DailyBrief() {
       'data-deadline-label': translation('past_deadline_by', { delay: formatDeadlineDelay(delayMinutes) }),
     };
   };
-  const renderReportSource = (r: Report) => (
-    r.external_source === 'invenasset' ? (
-      <span className="invenasset-source-badge">
-        <img src="/invenasset-logo.svg" alt="InvenAsset" width={14} height={14} />
-        <span>InvenAsset</span>
-      </span>
-    ) : r.source
-  );
+  const renderReportSource = (r: Report) => r.external_source === 'invenasset' ? 'InvenAsset' : r.source;
   const getInvenassetDueInfo = (r: Report, briefDate: string) => {
     if (r.external_source !== 'invenasset') return null;
     const schedTs = Number(r.external_payload?.schedule_date ?? 0);
@@ -572,11 +454,13 @@ export default function DailyBrief() {
             onToggle={event => {
               if (event.currentTarget.open) document.querySelectorAll('.report-description[open]').forEach(node => { if (node !== event.currentTarget) node.removeAttribute('open'); });
             }}>
-            <summary aria-label={translation('report_description')} aria-describedby={`report-description-${b.id}-${r.id}`} />
+            <summary aria-label={translation('report_description')} aria-describedby={`report-description-${b.id}-${r.id}`}>
+              <BriefIcon name="info" size={18} />
+            </summary>
             <span role="tooltip" id={`report-description-${b.id}-${r.id}`}>{r.description}</span>
           </details>}
         </div>
-        {r.transferred_from && <small className="text-muted d-block">{translation('report_transferred_from', {date: transferDate.format(new Date(r.transferred_from))})}</small>}
+        {r.transferred_from && <small className="text-muted d-block"><BriefIcon name="calendar" size={14} /> {translation('report_transferred_from', {date: transferDate.format(new Date(r.transferred_from))})}</small>}
         {dueInfo && <div className="invenasset-task-meta">
           <span className="invenasset-due-date">{translation('invenasset_due_date', { date: dueInfo.formattedDate })}</span>
           {dueInfo.overdueDays > 0 && (
@@ -592,17 +476,17 @@ export default function DailyBrief() {
 
   const renderReportActions = (r: Report, b: SavedBrief) => (
     <div className="report-actions">
-      <button type="button" className="button-w report-finding" title={translation('report_finding_tooltip')} aria-label={translation('report_finding_tooltip')} disabled={noAccessEdit(b)} onClick={() => addReportFinding(r, b)} />
+      <button type="button" className={icons.action + " " + icons.warning} title={translation('report_finding_tooltip')} aria-label={translation('report_finding_tooltip')} disabled={noAccessEdit(b)} onClick={() => addReportFinding(r, b)}><BriefIcon name="finding" size={17} /></button>
       {!r.transfer_at && canRescheduleReport(r, b) && (
-        <button type="button" className="button-w report-reschedule" title={translation('transfer_report')} aria-label={translation('transfer_report')} disabled={savingReports.includes(r.id)}
-          onClick={() => setReportTransfer({briefId: b.id, report: r})} />
+        <button type="button" className={icons.action} title={translation('transfer_report')} aria-label={translation('transfer_report')} disabled={savingReports.includes(r.id)}
+          onClick={() => setReportTransfer({briefId: b.id, report: r})}><BriefIcon name="calendar" /></button>
       )}
     </div>
   );
 
   const renderReportStatus = (r: Report, b: SavedBrief) => r.transfer_at ? (
     <div className="report-rescheduled">
-      <span>{translation('report_transferred_to', {date: transferDate.format(new Date(r.transfer_at))})}</span>
+      <span><BriefIcon name="calendar" size={14} /> {translation('report_transferred_to', {date: transferDate.format(new Date(r.transfer_at))})}</span>
       {canRescheduleReport(r, b) && (
         <button type="button" aria-label={translation('remove_report_transfer')} title={translation('remove_report_transfer')}
           disabled={savingReports.includes(r.id)} onClick={() => void changeBrief(b, 'remove_transfer', {report_id: r.id})}>×</button>
@@ -644,242 +528,52 @@ export default function DailyBrief() {
   const [handoffTo, setHandoffTo] = useState<Record<string, string>>({});
   const [handoffShift, setHandoffShift] = useState<Record<string, string>>({});
 
-  const param_department_id = searchParams.get('department_id');
-  const param_brief_id = searchParams.get('brief_id');
-  const param_finding_id = searchParams.get('finding_id');
-  const [activeBriefId, setActiveBriefId] = useState<string | null>(param_brief_id);
-  const [showAddShift, setShowAddShift] = useState(false);
-  const [shiftFrom, setShiftFrom] = useState('08:00');
-  const [shiftTo, setShiftTo] = useState('16:00');
   const [findingReport, setFindingReport] = useState<Report>();
   const [findingBrief, setFindingBrief] = useState<SavedBrief>();
-  const reportPassesFilter = (r: Report, day_time?: string, duty?: {user_id: string} | Duty | null, user_id?: string) => {
-    if (day_time === undefined) day_time = filters.day_time
-    if (duty === undefined) duty = filters.duty
-    if (user_id === undefined) user_id = filters.user_id
+  const reportPassesFilter = (r: Report, day_time = filters.day_time, duty: {user_id: string} | null = filters.duty, user_id = filters.user_id) => {
     return (!day_time || day_time.toLowerCase() === r.day_time.toLowerCase()) && (!duty || duty.user_id === r.holder_id) && (!user_id || user_id === r.holder_id)
   }
 
-  const activeDeptId = briefs.find(b => b.is_department_journal)?.department_id ?? selectedDepartment;
-  const departmentShifts = useMemo(
-    () => shifts.filter((s) => !s.archived && (!s.department_id || !activeDeptId || String(s.department_id) === String(activeDeptId))),
-    [shifts, activeDeptId]
-  );
-  const canAddShift = manager || user?.permissions.edit_reports === true || (user?.permissions.update_brief === true && company?.leads_can_edit_schedule !== false);
+  const departmentBrief = briefs.find(b => b.is_department_journal);
+  const activeDeptId = departmentBrief?.department_id ?? selectedDepartment;
+  const departmentShifts = shifts.filter(s => !s.archived &&
+    (!s.department_id || !activeDeptId || String(s.department_id) === String(activeDeptId)));
+  const canAddShift = canCreateShift(user, company?.leads_can_edit_schedule !== false);
 
-  const addShift = async () => {
-    if (!canAddShift) return;
+  const addShift = async (from: string, to: string) => {
+    if (!canAddShift) return false;
+    const name = `${formatTime12Hour(from)} - ${formatTime12Hour(to)}`;
     setLoading(true);
-      const shift_res = await fetch('/api/shift', {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        name: `${formatTime12Hour(shiftFrom)} - ${formatTime12Hour(shiftTo)}`,
-        department_id: activeDeptId || undefined,
-      })
-    })
-    if (!shift_res.ok) {
+    try {
+      const response = await fetch('/api/shift', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, department_id: activeDeptId || undefined }),
+      });
+      if (!response.ok) throw new Error('shift');
+      const { shift }: { shift: Shift } = await response.json();
+      invalidateClientCache('/api/shifts');
+      setShifts(prev => sortShifts([...prev, shift]));
+      reloadBriefs();
+      toast.success(translation('shiftAdded', { name }));
+      return true;
+    } catch {
       toast.error(translation('load_failed'));
-      setLoading(false)
-      return;
+      return false;
+    } finally {
+      setLoading(false);
     }
-    const data: {shift: Shift} = await shift_res.json();
-    invalidateClientCache('/api/shifts');
-    setShifts(prev => sortShifts([...prev, data.shift]));
-    setShowAddShift(false);
-    setReload(prev => prev + 1);
-    
-    toast.success(translation('shiftAdded', { name: `${formatTime12Hour(shiftFrom)} - ${formatTime12Hour(shiftTo)}` }))
-    
-    setLoading(false);
-  }
+  };
   const [filters, setFilters] = useState<{user_id: string, day_time: string, duty: Duty | null}>({
     user_id: '',
     day_time: '',
     duty: null,
   })
   useEffect(() => {
-    setActiveBriefId(param_brief_id);
-  }, [param_brief_id]);
-  
-  const [loading, setLoading] = useState(true)
-  const [updating, setUpdating] = useState(false)
-  useEffect(() => {
     if (!loading && param_finding_id && briefs.length > 0) {
       setTimeout(() => scrollToElement(`finding_div_${param_finding_id}`), 150);
     }
   }, [loading, param_finding_id, briefs.length]);
-  useEffect(() => {
-    let active = true;
-    fetchCachedJson<User[]>("/api/users", {
-      onUpdate: (fresh) => {
-        if (!active) return;
-        leadsRef.current = fresh;
-        setLeads(fresh);
-      },
-    })
-      .then((leads_data) => {
-        if (!active) return;
-        leadsRef.current = leads_data;
-        setLeads(leads_data);
-        if (!param_department_id && param_lead_id) {
-          const leadDepartmentId = leads_data.find((lead: User) => lead.id === param_lead_id)?.department_id || user.department_id || null;
-          setSelectedDepartment((current) => current ?? leadDepartmentId);
-        }
-      })
-      .catch(() => {
-        if (active) toast.error(translation('load_failed'));
-      });
-
-    companyPromiseRef.current = fetchCachedJson<Company[]>("/api/company", {
-      onUpdate: (fresh) => {
-        if (!active) return;
-        companyRef.current = fresh[0];
-        setCompany(fresh[0]);
-        setInvenassetConnected(fresh[0]?.invenasset_connected === true);
-      },
-    })
-      .then((company_data) => {
-        if (!active) return company_data[0];
-        companyRef.current = company_data[0];
-        setCompany(company_data[0]);
-        setInvenassetConnected(company_data[0]?.invenasset_connected === true);
-        return company_data[0];
-      })
-      .catch(() => {
-        if (active) toast.error(translation('load_failed'));
-        return undefined;
-      });
-
-    fetchCachedJson<Shift[]>("/api/shifts", {
-      onUpdate: (fresh) => {
-        if (active) setShifts(sortShifts(fresh));
-      },
-    })
-      .then((shifts_data) => {
-        if (active) setShifts(sortShifts(shifts_data));
-      })
-      .catch(() => {
-        console.log("Failed while fetching shifts");
-      });
-
-    fetchCachedJson<CompanyDayOff[]>("/api/days-off", {
-      onUpdate: (fresh) => {
-        if (active && Array.isArray(fresh)) setDaysOff(fresh);
-      },
-    })
-      .then((days_off_data) => {
-        if (active && Array.isArray(days_off_data)) setDaysOff(days_off_data);
-      })
-      .catch(() => {});
-
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  useEffect(() => {
-    if (activeBriefId) {
-      setBriefs(allBriefs);
-      return;
-    }
-    if (!selectedDepartment) {
-      setBriefs([]);
-      return;
-    }
-    const departmentBriefs = allBriefs.filter(b => b.department_id === selectedDepartment);
-    const journals = departmentBriefs.filter(b => b.is_department_journal);
-    setBriefs(journals.length ? journals : departmentBriefs);
-  }, [allBriefs, selectedDepartment, activeBriefId]);
-
-  useEffect(() => {
-    if (activeBriefId && allBriefs.some(b => b.id === Number(activeBriefId) && b.date !== dateString)) {
-      setActiveBriefId(null);
-      return;
-    }
-    let active = true;
-    let fetching = false;
-    let loadedDepartments = false;
-    async function loadDepartments() {
-      try {
-        const deptRes = await fetch(`/api/departments?date=${dateString}&sync=false`);
-        if (deptRes.ok) {
-          const deptData = (await deptRes.json()).filter((d: Department) => d.is_main);
-          if (active) {
-            loadedDepartments = true;
-            setDepartments(deptData);
-            const preferredId = param_department_id
-              || (param_lead_id ? leadsRef.current.find((lead: User) => lead.id === param_lead_id)?.department_id : null)
-              || user.department_id;
-            if (!activeBriefId) {
-              setSelectedDepartment(current => {
-                if (current && deptData.some((d: Department) => d.id === current)) return current;
-                if (preferredId && deptData.some((d: Department) => d.id === preferredId)) return preferredId;
-                return deptData[0]?.id ?? null;
-              });
-            }
-          }
-        }
-      } finally {
-        if (active) setDepartmentsLoading(false);
-      }
-    }
-    async function load(background = false, sync = true) {
-      if (fetching) return;
-      fetching = true;
-      const request = requestQueue.current;
-      if (!background) setLoading(true);
-      const syncQuery = sync ? '' : '&sync=false';
-      try {
-        const url = activeBriefId ? `/api/brief?id=${activeBriefId}${syncQuery}`
-          : `/api/brief_history?date_from=${dateString}&date_to=${dateString}${syncQuery}`;
-        const res = await fetch(url);
-        if (!res.ok) throw new Error('load_failed');
-        const data: SavedBrief[] = await res.json();
-        if (!active) return;
-        if (background && (savingRef.current || request !== requestQueue.current
-          || document.activeElement?.matches('input, textarea, select, [contenteditable="true"]'))) return;
-        setAllBriefs(data);
-        if (activeBriefId) {
-          if (data[0]?.department_id) setSelectedDepartment(current => current === data[0].department_id ? current : data[0].department_id);
-          if (data[0]?.date && !param_date && data[0].date !== dateString) setDate(parse(data[0].date, "yyyy-MM-dd", new Date()));
-        }
-        return true;
-      } catch {
-        if (active && !background) toast.error(translation('load_failed'));
-      } finally {
-        fetching = false;
-        if (active && !background) setLoading(false);
-        if (active && background) setUpdating(false);
-      }
-    }
-    loadDepartments();
-    load(false, false).then(async loaded => {
-      if (!active || !loaded || dateString !== todayString) return;
-      const loadedCompany = companyRef.current ?? (companyPromiseRef.current ? await companyPromiseRef.current : undefined);
-      if (active && loadedCompany?.invenasset_connected) {
-        setUpdating(true);
-        load(true, true);
-      }
-    });
-    const refresh = () => {
-      if (dateString !== todayString || document.visibilityState !== 'visible' || savingRef.current
-        || document.activeElement?.matches('input, textarea, select, [contenteditable="true"]')) return;
-      if (!loadedDepartments) void loadDepartments();
-      load(true, true);
-    };
-    const interval = dateString === todayString ? setInterval(refresh, 15000) : null;
-    window.addEventListener('focus', refresh);
-    document.addEventListener('visibilitychange', refresh);
-    return () => {
-      active = false;
-      if (interval !== null) clearInterval(interval);
-      window.removeEventListener('focus', refresh);
-      document.removeEventListener('visibilitychange', refresh);
-    };
-  }, [date, reload, activeBriefId, todayString]);
 
   useEffect(() => {
     if (!invenassetConnected || (!manager && !user.permissions.update_brief)) return;
@@ -897,7 +591,6 @@ export default function DailyBrief() {
   }
   const departments_to_display = departments.filter(d => manager || user?.permissions.see_all_briefs
     || d.id === user?.department_id || allBriefs.some(b => b.department_id === d.id));
-  const departmentBrief = briefs.find(b => b.is_department_journal);
   const selectedDepObj = departments.find((d) => String(d.id) === String(selectedDepartment));
   const depWorkingToday = !selectedDepObj || isDepartmentWorkingOn(dateString, selectedDepObj, daysOff, departmentShifts);
   const canStart = dateString === todayString && !!selectedDepartment && (!activeBriefId || !!departmentBrief)
@@ -905,21 +598,6 @@ export default function DailyBrief() {
     && (!departmentBrief || !readOnly(departmentBrief)) && (manager
       || (user?.permissions.update_brief && (user.department_id === (departmentBrief?.department_id ?? selectedDepartment)
         || departmentBrief?.reports.some(r => r.holder_id === user.id))));
-  const at_row_date = new Date()
-  at_row_date.setHours(0, 0, 0, 0);
-  const defaultNewAuditLogRow = {
-    date: at_row_date.toISOString(),
-    user_id: user?.id,
-    department_id: user?.department_id ?? '',
-    shift: '',
-    category: 'Finding',
-    severity: '',
-    date_resolved: null,
-    text: '',
-    status: 'Unset',
-    actions: null,
-  }
-
   useEffect(() => {
     if (!showVideoGuide) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -990,7 +668,6 @@ export default function DailyBrief() {
     };
     if (findingPhotos.length > 0) {
       findingPayload.photo = findingPhotos;
-      setFindingPhotos([]);
     }
     addFinding(targetBrief, findingPayload);
   };
@@ -1161,6 +838,10 @@ export default function DailyBrief() {
     );
   };
   
+  const canSetUpReports = user.id === user.main_admin_id || (user.permissions.edit_reports && user.permissions.see_reports_page);
+  const needsReports = dateString === todayString && !activeBriefId && !loading && company?.has_reports === false
+    && !allBriefs.some(b => b.date === todayString && b.reports?.length);
+
   return (
     <div className="daily-brief">
       <div className='db-header flex _1'>
@@ -1180,18 +861,32 @@ export default function DailyBrief() {
             </svg>
             <span className='video-guide-label'>{translation('video_guide')}</span>
           </div>
-          {user && <TimeOffCover userId={user.id} onSaved={() => setReload(previous => previous + 1)} />}
-          <div className='button-w email' onClick={() => {generateEmailHTML(briefs.find((b) => b.department_id === selectedDepartment))}} >{translation('copy_for_email')}</div>
+          {user && <TimeOffCover userId={user.id} onSaved={reloadBriefs} />}
+          <div className='button-w email' onClick={() => {generateEmailHTML(briefs.find((b) => b.department_id === selectedDepartment))}} ><BriefIcon name="mail" /> {translation('copy_for_email')}</div>
           <div className={'button-w pdf' + (exportingPDF !== null ? ' d' : '')} aria-busy={exportingPDF === departmentBrief?.id} onClick={async () => {
             const targetBrief = briefs.find((b) => b.department_id === selectedDepartment);
             if (!targetBrief || exportingPDF !== null) return;
             setExportingPDF(targetBrief.id);
             try { await downloadPDF(targetBrief); } finally { setExportingPDF(null); }
-          }}>{exportingPDF === departmentBrief?.id ? <span className='spinner-border brief-updating' role='status' aria-label={translation('updating')} /> : null}{translation('save_as_pdf')}</div>
+          }}>{exportingPDF === departmentBrief?.id ? <span className='spinner-border brief-updating' role='status' aria-label={translation('updating')} /> : <BriefIcon name="file" />} {translation('save_as_pdf')}</div>
           {canStart && user && !((departmentBrief?.duties ?? duties).some((d) => d.user_id === user.id && !d.ended_at)) && (<div className='button-w join-shift' onClick={() => {setPendingHandoff(null); setSelectedShift(""); setShowSelectShift(true)}}>{translation('start_duty')}</div>)}
         </div>
       </div>
       <div>
+      {needsReports && <section className={setupStyles.setup} aria-labelledby="brief-setup-title">
+        <div className={setupStyles.icon}>
+          <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <rect x="5" y="4" width="14" height="18" rx="3"/>
+            <rect x="9" y="2" width="6" height="4" rx="1" fill="var(--db-brand-tint)"/>
+            <path d="m8.5 13 2.5 2.5 4.5-5"/>
+          </svg>
+        </div>
+        <div className={setupStyles.copy}>
+          <h2 id="brief-setup-title">{translation(canSetUpReports ? "setup_title" : "setup_waiting")}</h2>
+          <p>{translation(canSetUpReports ? "setup_explain" : "setup_readonly")}</p>
+        </div>
+        {canSetUpReports && <Link className={setupStyles.link} href="/reports">{translation("setup_reports")} <span aria-hidden="true">→</span></Link>}
+      </section>}
         {departmentsLoading ? (
           <div className="leads" style={{display: "flex", gap: "10px", alignItems: "center"}}>
             <div className='choose'>
@@ -1247,79 +942,18 @@ export default function DailyBrief() {
                     />
                   </div>
                 </Modal>
-                <Modal
+                <ShiftDialogs
                   open={showSelectShift}
-                  onClose={() => {setShowSelectShift(false); setPendingHandoff(null)}}
-                  title={translation('join_shift_title')}
-                  subtitle={translation('selecting_shift_is')}
-                  footer={
-                    <div className={modalStyles.footerBetween}>
-                      {canAddShift ? (
-                        <Button variant="ghost" size="sm" onClick={() => {setShowAddShift(true)}}>+ {translation('add_shift')}</Button>
-                      ) : <span />}
-                      <div className={modalStyles.inlineActions}>
-                        <Button variant="secondary" size="md" onClick={() => {setShowSelectShift(false); setPendingHandoff(null)}}>{translation('cancel')}</Button>
-                        <Button
-                          variant="primary"
-                          size="md"
-                          disabled={selectedShift === ""}
-                          onClick={() => {
-                            if (selectedShift !== "") {
-                              if (pendingHandoff) handoffBrief(pendingHandoff.brief, 'accept', pendingHandoff.handoff, Number(selectedShift));
-                              else startMyBrief();
-                            }
-                          }}
-                        >
-                          {translation('confirm')}
-                        </Button>
-                      </div>
-                    </div>
-                  }
-                >
-                  <div className={modalStyles.stack}>
-                    <div className={modalStyles.shiftList}>
-                      {departmentShifts.map((s: Shift) => {
-                        const selected = String(s.id) === String(selectedShift);
-                        return (
-                          <button
-                            type="button"
-                            key={s.id}
-                            onClick={() => setSelectedShift(String(s.id))}
-                            className={`${modalStyles.shiftOption} ${selected ? modalStyles.shiftOptionSelected : ''}`}
-                          >
-                            <span className={modalStyles.shiftRadio} />
-                            <span className={modalStyles.shiftMeta}>
-                              <span className={modalStyles.shiftName}>{s.name}</span>
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                    <div className={modalStyles.infoBanner}>
-                      <span>{translation('join_shift_note')}</span>
-                    </div>
-                  </div>
-                </Modal>
-                <Modal
-                  open={showAddShift}
-                  onClose={() => setShowAddShift(false)}
-                  title={translation('addTitle')}
-                  footer={
-                    <div className={modalStyles.footerEnd}>
-                      <Button variant="secondary" size="md" onClick={() => setShowAddShift(false)}>{translation('cancel')}</Button>
-                      <Button variant="primary" size="md" disabled={!shiftFrom || !shiftTo} onClick={() => addShift()}>{translation('confirm')}</Button>
-                    </div>
-                  }
-                >
-                  <div className={modalStyles.rowTwo}>
-                    <Field label={translation('from')}>
-                      <Input type="time" value={shiftFrom} onChange={(e) => setShiftFrom(e.target.value)} required />
-                    </Field>
-                    <Field label={translation('to')}>
-                      <Input type="time" value={shiftTo} onChange={(e) => setShiftTo(e.target.value)} required />
-                    </Field>
-                  </div>
-                </Modal>
+                  shifts={departmentShifts}
+                  selectedShift={selectedShift}
+                  setSelectedShift={setSelectedShift}
+                  onClose={() => { setShowSelectShift(false); setPendingHandoff(null); }}
+                  onAdd={canAddShift ? addShift : undefined}
+                  onConfirm={() => {
+                    if (pendingHandoff) handoffBrief(pendingHandoff.brief, 'accept', pendingHandoff.handoff, Number(selectedShift));
+                    else startMyBrief();
+                  }}
+                />
                 <Modal
                   open={Boolean(coverModal)}
                   onClose={() => {
@@ -1348,7 +982,7 @@ export default function DailyBrief() {
                         disabled={!coveringFor || savingCover}
                         onClick={() => {
                           if (!coverModal || !coveringFor) return;
-                          addCover(coverModal.brief, [{
+                          addCover(coverModal.brief, {
                             id: safeUUID(),
                             driver_id: coverModal.driverId,
                             covering_for: coveringFor,
@@ -1356,7 +990,7 @@ export default function DailyBrief() {
                             van: '',
                             stops: 0,
                             windows: '',
-                          }]);
+                          }, coverModal.enableDriving);
                         }}
                       >
                         {translation('confirm')}
@@ -1364,6 +998,9 @@ export default function DailyBrief() {
                     </div>
                   }
                 >
+                  {coverModal?.enableDriving && (
+                    <div className={modalStyles.infoBanner}>{translation("cover_driving_notice")}</div>
+                  )}
                   {coverModal && (
                     <Field label={translation('covering_for')}>
                       <Select
@@ -1461,55 +1098,40 @@ export default function DailyBrief() {
 
             {briefs.length == 0 || !user
               ? (<div></div>) 
-              : briefs.map((b: SavedBrief, b_i) => {
+              : briefs.map((b: SavedBrief) => {
                 if (user){
                 const duties = b.is_department_journal ? b.duties
                   : [{user_id: b.lead_id, name: b.lead_name, shift_id: b.shift_id, shift: b.shift, driving: b.driving, ended_at: null, handed_to: null}];
-                const hasCoverage = Boolean(duties.some(d => !d.ended_at && d.driving) || (b.covered && b.covered.length > 0));
-                const reports_sorted = [...b.reports].sort((a: Report, b: Report) => {
-                  const dayTimeOrder = ['opening', 'midday', 'closing', 'ongoing'];
-
-                  const dayTimeDiff = dayTimeOrder.indexOf(a.day_time) - dayTimeOrder.indexOf(b.day_time);
-
-                  if (dayTimeDiff !== 0) return dayTimeDiff;
-
-                  const toMinutes = (time: string) => {
-                      const [hour, modifier] = time.split(' ');
-                      let h = Number(hour);
-
-                      if (modifier === 'PM' && h !== 12) h += 12;
-                      if (modifier === 'AM' && h === 12) h = 0;
-
-                      return h * 60;
-                  };
-                  if (a.check_before && b.check_before)
-                    return toMinutes(a.check_before) - toMinutes(b.check_before);
-                  else return 0
-              });
-                const pastDeadlineReports: Report[] = [];
-                const pendingReports: Report[] = [];
-                const unassignedReports: Report[] = [];
-                const doneReports: Report[] = [];
-                let pastDeadlineCount = 0;
-                let pendingCount = 0;
-                let unassignedCount = 0;
-                let doneCount = 0;
-                for (const r of reports_sorted) {
-                  const passes = reportPassesFilter(r);
-                  if (r.checked) {
-                    doneReports.push(r);
-                    if (passes) doneCount++;
-                  } else if (!r.holder_id) {
-                    unassignedReports.push(r);
-                    if (passes) unassignedCount++;
-                  } else if (isReportPastDeadline(r, b.date)) {
-                    pastDeadlineReports.push(r);
-                    if (passes) pastDeadlineCount++;
-                  } else {
-                    pendingReports.push(r);
-                    if (passes) pendingCount++;
-                  }
-                }
+                const groups = groupReports(b.reports, reportPassesFilter, r => reportDelay(r, b.date) > 0);
+                const renderGroup = (group: keyof typeof groups) => (
+                  <div className={`reports-type-container ${group}`}>
+                    <ReportGroupHeader group={group} count={groups[group].length} label={translation(`group_${group}`)} />
+                    <Reports
+                      reports={groups[group]}
+                      b={b}
+                      leads={leads}
+                      manager={manager}
+                      user={user}
+                      readOnly={readOnly}
+                      noAccessReport={noAccessReport}
+                      noAccessEdit={noAccessEdit}
+                      getReportDeadlineProps={getReportDeadlineProps}
+                      renderReportTitle={renderReportTitle}
+                      renderReportSource={renderReportSource}
+                      renderReportActions={renderReportActions}
+                      renderReportStatus={renderReportStatus}
+                      getReportMetricLabel={getReportMetricLabel}
+                      savingReports={savingReports}
+                      updateReports={updateReports}
+                      openInvenassetStepModal={openInvenassetStepModal}
+                      onCallout={report => {
+                        setReportToCallout(report);
+                        setCalloutHolderId('NULL');
+                        setShowCallout(true);
+                      }}
+                    />
+                  </div>
+                );
                 return (
                   <div className='brief' id={`b-${b.id}`} key={`b-${b.id}`}>
                     <Modal
@@ -1713,7 +1335,7 @@ export default function DailyBrief() {
                               return (
                                 <div className={modalStyles.stepItem} key={`${sid}-${idx}`}>
                                   <label className={modalStyles.stepRow}>
-                                    <input type='checkbox' checked readOnly />
+                                    <ReportMark checked />
                                     <span>{idx + 1}. {step.text || step.meter_name}</span>
                                   </label>
                                   {hasMeter && (
@@ -1787,331 +1409,84 @@ export default function DailyBrief() {
                           <div>ASSIGNEE</div>
                           <div>RESULT</div>
                         </div>
-                        <div className='reports-type-container deadline'>
-                          <label>
-                            <input type="checkbox" />
-                            <span>PAST DEADLINE</span>
-                            <div>{pastDeadlineCount}</div>
-                          </label>
-                          <Reports 
-                            reports_sorted={pastDeadlineReports}
-                            b={b}
-                            leads={leads}
-                            manager={manager}
-                            readOnly={readOnly}
-                            getReportDeadlineProps={getReportDeadlineProps}
-                            renderReportTitle={renderReportTitle}
-                            renderReportSource={renderReportSource}
-                            renderReportActions={renderReportActions}
-                            renderReportStatus={renderReportStatus}
-                            getReportMetricLabel={getReportMetricLabel}
-                            reportPassesFilter={reportPassesFilter}
-                            translation={translation}
-                            setReportToCallout={setReportToCallout}
-                            user={user}
-                            savingReports={savingReports}
-                            timezone={timezone}
-                            noAccessReport={noAccessReport}
-                            now={now}
-                            updateReports={updateReports}
-                            noAccessEdit={noAccessEdit}
-                            addReportFinding={addReportFinding}
-                            openInvenassetStepModal={openInvenassetStepModal}
-                            briefTime={briefTime}
-                            setShowCallout={(open) => { setCalloutHolderId('NULL'); setShowCallout(open); }} />
-                          </div>
-                        </div>
-                        <div className='reports-type-container pending'>
-                          <label>
-                            <input type="checkbox" />
-                            <span>PENDING</span>
-                            <div>{pendingCount}</div>
-                          </label>
-                          <Reports
-                            reports_sorted={pendingReports}
-                            b={b}
-                            leads={leads}
-                            manager={manager}
-                            readOnly={readOnly}
-                            getReportDeadlineProps={getReportDeadlineProps}
-                            renderReportTitle={renderReportTitle}
-                            renderReportSource={renderReportSource}
-                            renderReportActions={renderReportActions}
-                            renderReportStatus={renderReportStatus}
-                            getReportMetricLabel={getReportMetricLabel}
-                            reportPassesFilter={reportPassesFilter}
-                            translation={translation}
-                            user={user}
-                            savingReports={savingReports}
-                            timezone={timezone}
-                            noAccessReport={noAccessReport}
-                            now={now}
-                            updateReports={updateReports}
-                            noAccessEdit={noAccessEdit}
-                            addReportFinding={addReportFinding}
-                            openInvenassetStepModal={openInvenassetStepModal}
-                            briefTime={briefTime}
-                            setReportToCallout={setReportToCallout}
-                            setShowCallout={(open) => { setCalloutHolderId('NULL'); setShowCallout(open); }} />
-                        </div>
-                        <div className='reports-type-container unassigned'>
-                          <label>
-                            <input type="checkbox" />
-                            <span>UNASSIGNED · TO DO</span>
-                            <div>{unassignedCount} Free to take for your position</div>
-                          </label>
-                          <Reports
-                            reports_sorted={unassignedReports}
-                            b={b}
-                            leads={leads}
-                            manager={manager}
-                            readOnly={readOnly}
-                            getReportDeadlineProps={getReportDeadlineProps}
-                            renderReportTitle={renderReportTitle}
-                            renderReportSource={renderReportSource}
-                            renderReportActions={renderReportActions}
-                            renderReportStatus={renderReportStatus}
-                            getReportMetricLabel={getReportMetricLabel}
-                            reportPassesFilter={reportPassesFilter}
-                            savingReports={savingReports}
-                            timezone={timezone}
-                            noAccessReport={noAccessReport}
-                            now={now}
-                            updateReports={updateReports}
-                            noAccessEdit={noAccessEdit}
-                            addReportFinding={addReportFinding}
-                            openInvenassetStepModal={openInvenassetStepModal}
-                            briefTime={briefTime}
-                            translation={translation}
-                            setReportToCallout={setReportToCallout}
-                            user={user}
-                            setShowCallout={(open) => { setCalloutHolderId('NULL'); setShowCallout(open); }} />
+                        {renderGroup('deadline')}
                       </div>
-                      <div className='reports-type-container done'>
-                        <label>
-                          <input type="checkbox" />
-                          <span>DONE</span>
-                          <div>{doneCount}</div>
-                        </label>
-                        <Reports
-                          reports_sorted={doneReports}
-                          b={b}
-                          leads={leads}
-                          manager={manager}
-                          readOnly={readOnly}
-                          getReportDeadlineProps={getReportDeadlineProps}
-                          renderReportTitle={renderReportTitle}
-                          renderReportSource={renderReportSource}
-                          renderReportActions={renderReportActions}
-                          renderReportStatus={renderReportStatus}
-                          savingReports={savingReports}
-                          timezone={timezone}
-                          noAccessReport={noAccessReport}
-                          now={now}
-                          updateReports={updateReports}
-                          noAccessEdit={noAccessEdit}
-                          addReportFinding={addReportFinding}
-                          openInvenassetStepModal={openInvenassetStepModal}
-                          briefTime={briefTime}
-                          getReportMetricLabel={getReportMetricLabel}
-                          reportPassesFilter={reportPassesFilter}
-                          translation={translation}
-                          setReportToCallout={setReportToCallout}
-                          user={user}
-                          setShowCallout={(open) => { setCalloutHolderId('NULL'); setShowCallout(open); }} />
-                      </div>
+                      {renderGroup('pending')}
+                      {renderGroup('unassigned')}
+                      {renderGroup('done')}
                     </div>
                     <div style={{ display: 'flex', gap: 10 }} className='findings-etc'>
-                      {(duties.length > 0 || duties.find((d) => d.user_id === user.id) || hasCoverage || (!readOnly(b) && (b.handoffs.some(h => h.to_user_id === user.id) || !!b.closed_handoff))) && (<div className='shift-info'>
-                      <div>
-                        <h1>{translation('shift_info')}</h1>
-                      </div>
-                      <div>
-                        <div className={modalStyles.dutyList}>
-                          {duties.map((d) => {
-                            const reports = b.reports.filter(r => r.holder_id === d.user_id);
-                            const done = reports.filter(r => r.checked || r.transfer_at).length;
-                            const pending = b.handoffs.find(h => h.from_user_id === d.user_id);
-                            const canEditDutyShift = !readOnly(b) && !d.ended_at && (manager || (company?.leads_can_edit_schedule !== false && !noAccessEditShort(b) && d.user_id === user.id));
-                            const canEditDriving = !readOnly(b) && !d.ended_at && (manager || (!noAccessEdit(b) && d.user_id === user.id));
-                            const statusText = d.ended_at
-                              ? translation('duty_transferred', {name: d.handed_to ?? ''})
-                              : pending
-                                ? translation('duty_awaiting', {name: pending.to_name})
-                                : !reports.length
-                                  ? translation('duty_pending')
-                                  : reports.every(r => r.checked || r.transfer_at)
-                                    ? translation('duty_completed')
-                                    : translation('duty_in_progress');
-                            const isCompleted = !d.ended_at && !pending && reports.length > 0 && reports.every(r => r.checked || r.transfer_at);
-                            const statusVariantClass = d.ended_at || pending
-                              ? modalStyles.dutyStatusWarning
-                              : isCompleted
-                                ? modalStyles.dutyStatusSuccess
-                                : modalStyles.dutyStatusNeutral;
-
+                      <ShiftCards
+                        key={b.id}
+                        brief={b}
+                        duties={duties}
+                        shifts={shifts}
+                        userId={user.id}
+                        timezone={timezone}
+                        today={todayString}
+                        manager={manager}
+                        readOnly={readOnly(b)}
+                        editOwnShift={company?.leads_can_edit_schedule !== false && !noAccessEditShort(b)}
+                        editOwnDriving={!noAccessEdit(b)}
+                        savingCover={savingCover}
+                        changeShift={(shiftId, userId) => changeShift(b, shiftId, userId)}
+                        changeDriving={(driving, userId) => changeDrivingStatus(b, driving, userId)}
+                        addCover={(driverId, driverName, enableDriving) => {
+                          setCoveringFor('');
+                          setCoverModal({brief: b, driverId, driverName, enableDriving});
+                        }}
+                        removeCover={id => removeCover(b, id)}
+                      >
+                        {(() => {
+                          const myHandoffs = !readOnly(b) ? b.handoffs.filter(h => h.to_user_id === user.id) : [];
+                          const closedHandoffBanner = !readOnly(b) && b.closed_handoff && !duties.some(d => d.user_id === user.id && !d.ended_at) ? (
+                            <div className={shiftStyles.closed}>
+                              {b.closed_handoff.transferred_by
+                                ? translation('shift_closed_by_manager', {by: b.closed_handoff.transferred_by, to: b.closed_handoff.to_name})
+                                : translation('shift_closed_handoff', {to: b.closed_handoff.to_name})}
+                            </div>
+                          ) : null;
+                          if (myHandoffs.length > 0) {
                             return (
-                              <div key={d.user_id} className={modalStyles.dutyCard}>
-                                <div className={modalStyles.dutyHeader}>
-                                  <div className={modalStyles.dutyPerson}>
-                                    <UserCircle round user_name={d.name} size={26} />
-                                    <span className={modalStyles.dutyName}>
-                                      {privateName(d.name)}
-                                      {d.user_id === user.id ? ' (You)' : ''}
-                                    </span>
-                                  </div>
-                                  <span className={`${modalStyles.dutyStatusBadge} ${statusVariantClass}`}>
-                                    {statusText}
-                                  </span>
+                              <>
+                                {closedHandoffBanner}
+                                <div className={shiftStyles.requests}>
+                                  {myHandoffs.map(h => {
+                                    const senderReports = b.reports.filter(r => r.holder_id === h.from_user_id && !r.transfer_at);
+                                    const senderDone = senderReports.filter(r => r.checked).length;
+                                    const defaultShift = String(h.from_shift_id ?? duties.find(d => d.user_id === h.from_user_id)?.shift_id ?? "");
+                                    return (
+                                      <div key={h.id} className={shiftStyles.request}>
+                                        <div className={shiftStyles.requestTitle}>
+                                          <BriefIcon name="handoff" /> {translation('handoff_review', {name: h.from_name, done: senderDone, taken: senderReports.length})}
+                                        </div>
+                                        {h.reason && <div className={shiftStyles.reason}><strong>{translation('reason')}: </strong>{h.reason}</div>}
+                                        {h.notes && <div className={shiftStyles.notes}><strong>{translation('notes')}: </strong>{h.notes}</div>}
+                                        <div className={shiftStyles.actions}>
+                                          <Button variant="primary" size="sm" onClick={() => {
+                                            setPendingHandoff({brief: b, handoff: h});
+                                            setSelectedShift(defaultShift);
+                                            setShowSelectShift(true);
+                                          }}>{translation('accept_handoff')}</Button>
+                                          <Button size="sm" onClick={() => {
+                                            setDecliningHandoff({brief: b, handoff: h});
+                                            setDeclineReason("");
+                                          }}>{translation('decline_handoff')}</Button>
+                                        </div>
+                                      </div>
+                                    );
+                                  })}
                                 </div>
-                                <div className={modalStyles.dutyControls}>
-                                  <Select
-                                    className={`${modalStyles.dutyShiftSelect} ${!d.shift ? 'pulse-shift' : ''}`}
-                                    disabled={!canEditDutyShift}
-                                    value={d.shift_id ?? ''}
-                                    aria-label={translation('shift')}
-                                    onChange={(e) => {changeShift(b, e.target.value, d.user_id)}}
-                                  >
-                                    {shifts
-                                      .filter((s: Shift) => (!s.archived && (!s.department_id || String(s.department_id) === String(b.department_id))) || Number(s.id) === d.shift_id)
-                                      .map((s: Shift) => (
-                                        <option key={s.id} value={s.id}>{s.name}</option>
-                                      ))}
-                                  </Select>
-                                  <div className={modalStyles.dutyAssignment}>
-                                    <Switch
-                                      checked={d.driving}
-                                      disabled={!canEditDriving}
-                                      ariaLabel={translation('work_assignment')}
-                                      onChange={(checked) => {
-                                        void changeDrivingStatus(b, checked, d.user_id);
-                                        if (checked) {
-                                          setCoveringFor('');
-                                          setCoverModal({ brief: b, driverId: d.user_id, driverName: d.name });
-                                        }
-                                      }}
-                                    />
-                                    <span className={modalStyles.dutyAssignmentLabel}>
-                                      {d.driving ? translation('driving') : translation('floor')}
-                                    </span>
-                                  </div>
-                                </div>
-                                {(() => {
-                                  const personCovers = (b.covered ?? []).filter(
-                                    (route: Covered) => (route.driver_id ?? (!b.is_department_journal ? b.lead_id : '')) === d.user_id
-                                  );
-                                  const canEditCover = !readOnly(b) && !d.ended_at && (manager || (!noAccessEdit(b) && d.user_id === user.id));
-                                  if (!personCovers.length && !(d.driving && canEditCover)) return null;
-                                  return (
-                                    <div className={modalStyles.dutyCoverRow}>
-                                      {personCovers.map((route: Covered, route_i: number) => (
-                                        <span key={route.id || `${d.user_id}_cover_${route_i}`} className={modalStyles.dutyCoverChip}>
-                                          <span>{translation('covering_for')}: {privateName(route.covering_for)}</span>
-                                          {canEditCover && (
-                                            <button
-                                              type="button"
-                                              className={modalStyles.dutyCoverRemove}
-                                              disabled={savingCover}
-                                              aria-label={translation('cancel')}
-                                              onClick={() => removeCover(b, route.id)}
-                                            >
-                                              ×
-                                            </button>
-                                          )}
-                                        </span>
-                                      ))}
-                                      {d.driving && canEditCover && (
-                                        <button
-                                          type="button"
-                                          className={modalStyles.dutyCoverBtn}
-                                          disabled={savingCover}
-                                          onClick={() => {
-                                            setCoveringFor('');
-                                            setCoverModal({ brief: b, driverId: d.user_id, driverName: d.name });
-                                          }}
-                                        >
-                                          + {translation('add_coverage')}
-                                        </button>
-                                      )}
-                                    </div>
-                                  );
-                                })()}
-                                <div className={modalStyles.dutyProgress}>
-                                  <div className={modalStyles.dutyProgressText}>
-                                    {translation('personal_report_counts', {taken: reports.length, done})}
-                                  </div>
-                                  <div className='progress-bar' style={{width: '100%', margin: 0}}>
-                                    <span style={{width: reports.length ? done / reports.length * 100 + '%' : '0%', backgroundColor: reports.length > 0 && done === reports.length ? '#059669' : undefined}}></span>
-                                  </div>
-                                </div>
-                              </div>
+                              </>
                             );
-                          })}
-                        </div>
-                        {duties.length === 0 && (
-                          <div className='no-duty-block'>
-                            {translation('no_active_shifts')}
-                          </div>
-                        )}
-                      </div>
-                      {(() => {
-                        const myHandoffs = !readOnly(b) ? b.handoffs.filter(h => h.to_user_id === user.id) : [];
-                        const closedHandoffBanner = !readOnly(b) && b.closed_handoff && !duties.some(d => d.user_id === user.id && !d.ended_at) ? (
-                          <div style={{margin: '0 20px 16px', padding: '12px 16px', borderRadius: 8, backgroundColor: '#FEF3C7', border: '1px solid #F59E0B', color: '#92400E', fontSize: 14, fontWeight: 500}}>
-                            {b.closed_handoff.transferred_by
-                              ? translation('shift_closed_by_manager', {by: b.closed_handoff.transferred_by, to: b.closed_handoff.to_name})
-                              : translation('shift_closed_handoff', {to: b.closed_handoff.to_name})}
-                          </div>
-                        ) : null;
-                        if (myHandoffs.length > 0) {
-                          return (
-                            <>
-                              {closedHandoffBanner}
-                              <div style={{padding: '0 20px 20px', display: 'flex', flexDirection: 'column', gap: 10}}>
-                                {myHandoffs.map(h => {
-                                  const senderReports = b.reports.filter(r => r.holder_id === h.from_user_id && !r.transfer_at);
-                                  const senderDone = senderReports.filter(r => r.checked).length;
-                                  const defaultShift = String(h.from_shift_id ?? duties.find(d => d.user_id === h.from_user_id)?.shift_id ?? "");
-                                  return (
-                                    <div key={h.id} style={{display: 'flex', flexDirection: 'column', gap: 10}}>
-                                      <div style={{fontSize: 14, fontWeight: 500, color: '#101828'}}>
-                                        {translation('handoff_review', {name: h.from_name, done: senderDone, taken: senderReports.length})}
-                                      </div>
-                                      {h.reason && <div style={{fontSize: 13, color: '#667085'}}><strong>{translation('reason')}: </strong>{h.reason}</div>}
-                                      {h.notes && <div style={{fontSize: 13, color: '#667085', whiteSpace: 'pre-wrap'}}><strong>{translation('notes')}: </strong>{h.notes}</div>}
-                                      <div style={{display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10}}>
-                                        <div className='button-d-bl' onClick={() => {
-                                          setPendingHandoff({brief: b, handoff: h});
-                                          setSelectedShift(defaultShift);
-                                          setShowSelectShift(true);
-                                        }}>{translation('accept_handoff')}</div>
-                                        <div className='button-w-bl' onClick={() => {
-                                          setDecliningHandoff({brief: b, handoff: h});
-                                          setDeclineReason("");
-                                        }}>{translation('decline_handoff')}</div>
-                                      </div>
-                                    </div>
-                                  );
-                                })}
-                              </div>
-                            </>
-                          );
-                        }
-                        if (canStart && !duties.some(d => d.user_id === user.id && !d.ended_at)) {
-                          return (
-                            <>
-                              {closedHandoffBanner}
-                              
-                            </>
-                          );
-                        }
-                        return closedHandoffBanner;
-                      })()}
-                    </div>)}
+                          }
+                          return closedHandoffBanner;
+                        })()}
+                      </ShiftCards>
                       <div className="findings">
                         <div>
                           <h1>{translation('findings')}</h1>
-                          <div className={(!manager && noAccessEdit(b)) || readOnly(b) ? 'd button-w' : 'button-w'} onClick={() => {if ((manager || !noAccessEdit(b)) && !readOnly(b)) setShowAddFinding(true)}}>{translation('add_finding')}</div>
+                          <div className={(!manager && noAccessEdit(b)) || readOnly(b) ? 'd button-w' : 'button-w'} onClick={() => {if ((manager || !noAccessEdit(b)) && !readOnly(b)) setShowAddFinding(true)}}><BriefIcon name="plus" size={14} /> {translation('add_finding')}</div>
                         </div>
                         <div>{b.findings && b.findings?.length > 0 ? b.findings.map(f => {
                           const authorName = (f.user_id && leads.find((u: User) => u.id === f.user_id)?.name)
@@ -2131,7 +1506,9 @@ export default function DailyBrief() {
                           return (
                             <div key={`finding_div_${f.id}`} id={`finding_div_${f.id}`} className={`finding ${f.type}-container`}>
                               <div style={{ flex: 1, minWidth: 0, paddingRight: 12 }}>
-                                <div className={f.type}></div>
+                                <div className={f.type} role="img" aria-label={translation(f.type === "high" ? "high" : f.type === "moderate" ? "moderate" : "info")}>
+                                  <BriefIcon name={f.type === "info" ? "info" : "finding"} size={18} />
+                                </div>
                                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                                   {showFindingText && <div>{f.description}</div>}
                                   {showFindingText && f.photo && f.photo.length > 0 && <div>
@@ -2198,7 +1575,7 @@ export default function DailyBrief() {
                       <div className='tasks'>
                         <div>
                           <h1>{translation('tasks')}</h1>
-                          <div className={(!manager && noAccessEdit(b)) || readOnly(b) ? 'd button-w' : 'button-w'} onClick={() => {if((manager || !noAccessEdit(b)) && !readOnly(b)) { setEditingTask(null); setShowAddTask(b.id); }}}>+ {translation('add_task')}</div>
+                          <div className={(!manager && noAccessEdit(b)) || readOnly(b) ? 'd button-w' : 'button-w'} onClick={() => {if((manager || !noAccessEdit(b)) && !readOnly(b)) { setEditingTask(null); setShowAddTask(b.id); }}}><BriefIcon name="plus" size={14} /> {translation('add_task')}</div>
                         </div>
                         <div>
                           {b.tasks && b.tasks?.length > 0 ? b.tasks.map(t => (
@@ -2284,7 +1661,7 @@ export default function DailyBrief() {
                               </div>
                             ) : (
                             <label key={`task_label_${t.id || safeUUID()}`} id={`task_label_${t.id || safeUUID()}`} className={(!manager && noAccessEdit(b)) || readOnly(b) ? 'task d' : 'task'}>
-                              <input key={`${t.id}-task-input`} type='checkbox' checked={t.checked ?? false} disabled={(!manager && noAccessEdit(b)) || readOnly(b)} onChange={() => { if ((manager || !noAccessEdit(b)) && !readOnly(b)) changeTask(b, {
+                              <RoundCheck aria-label={t.text} checked={t.checked ?? false} disabled={(!manager && noAccessEdit(b)) || readOnly(b)} onChange={() => { if ((manager || !noAccessEdit(b)) && !readOnly(b)) changeTask(b, {
                                     ...t,
                                     checked: !(t.checked ?? false),
                                   });
@@ -2296,7 +1673,7 @@ export default function DailyBrief() {
                                   ...t,
                                   roll_to_next_brief: !t.roll_to_next_brief
                                 });
-                              }}></div>
+                              }}><BriefIcon name="repeat" size={18} /></div>
                               <div key={`${t.id}-task-text`}>{t.text}</div>
                               <div key={`${t.id}-task-type`} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
                                 <span>
@@ -2386,7 +1763,7 @@ export default function DailyBrief() {
                           )}
                         </div>
                       </div>
-                                          {(manager || (user.permissions.update_brief && user.permissions.handoff_brief)) && (() => {
+                    {(manager || (user.permissions.update_brief && user.permissions.handoff_brief)) && (() => {
                       const dutyUserIds = b.duties.filter(d => !d.ended_at).map(d => d.user_id);
                       const reportUserIds = b.reports.filter(r => r.holder_id && !r.checked && !r.transfer_at).map(r => r.holder_id as string);
                       const userOnDuty = b.duties.some(d => d.user_id === user.id && !d.ended_at);
@@ -2401,9 +1778,20 @@ export default function DailyBrief() {
                       const isSenderOnDuty = b.duties.some(d => d.user_id === currentFromId && !d.ended_at);
                       const isDirect = manager && (currentFromId !== user.id || !isSenderOnDuty);
 
+                      const eligibleRecipients = leads.filter(u => !u.archived && u.id !== currentFromId && (
+                        u.id === company?.main_admin_id || u.permissions.reasign_reports ||
+                        (u.permissions.update_brief && (u.permissions.handoff_brief || u.permissions.see_all_briefs))
+                      )).sort((a, b) => a.name.localeCompare(b.name));
+                      const defaultRecipient = eligibleRecipients.find(u => u.department_id === b.department_id) ?? eligibleRecipients[0];
+                      const currentToId = handoffTo[b.id] || defaultRecipient?.id || '';
+                      const isRecipientOnDuty = b.duties.some(d => d.user_id === currentToId && !d.ended_at);
+                      const needsShift = isDirect && !isRecipientOnDuty && !handoffShift[b.id];
+                      const reportsOnly = needsShift && !isSenderOnDuty;
+                      const isHandoffDisabled = noAccessHandoff(b) || (needsShift && isSenderOnDuty);
+
                       return (
                         <div className="handoff">
-                          <h1>{translation('handoff')}</h1>
+                          <h1><BriefIcon name="handoff" /> {translation('handoff')}</h1>
                           <div>
                             <div>
                               {manager && (
@@ -2429,106 +1817,76 @@ export default function DailyBrief() {
                                   </select>
                                 </div>
                               )}
-                              {(() => {
-                                const eligibleRecipients = leads.filter(u => !u.archived && u.id !== currentFromId && (u.id === company?.main_admin_id
-                                  || u.permissions.reasign_reports || (u.permissions.update_brief
-                                    && (u.permissions.handoff_brief || u.permissions.see_all_briefs))));
-                                const defaultRecipient = eligibleRecipients.filter(u => u.department_id === b.department_id).sort((a, b) => a.name.localeCompare(b.name))[0]
-                                  || eligibleRecipients.sort((a, b) => a.name.localeCompare(b.name))[0];
-                                const currentToId = handoffTo[b.id] || defaultRecipient?.id || '';
-                                const isRecipientOnDuty = b.duties.some(d => d.user_id === currentToId && !d.ended_at);
-                                const isHandoffDisabled = noAccessHandoff(b) || (isDirect && !isRecipientOnDuty && !handoffShift[b.id]);
-
-                                return (
-                                  <>
-                                    <div>
-                                      <span>{translation('recipient')}</span>
-                                      <select
-                                        id={`handoff_to_${b.id}`}
-                                        className={noAccessHandoff(b) ? 'd' : ''}
-                                        disabled={noAccessHandoff(b)}
-                                        value={currentToId}
-                                        onChange={(e) => setHandoffTo(prev => ({...prev, [b.id]: e.target.value}))}
-                                      >
-                                        {[true, false].map(local => {
-                                          const group = eligibleRecipients
-                                            .filter(u => (u.department_id === b.department_id) === local)
-                                            .sort((a, b) => a.name.localeCompare(b.name));
-                                          if (!group.length) return null;
-                                          return (
-                                            <optgroup key={String(local)} label={translation(local ? 'department_employees' : 'other_employees')}>
-                                              {group.map(u => <option value={u.id} key={u.id}>{u.name}</option>)}
-                                            </optgroup>
-                                          );
-                                        })}
-                                      </select>
-                                    </div>
-                                    {isDirect && (
-                                      <div>
-                                        <span>{translation('shift')}</span>
-                                        <select
-                                          id={`handoff_shift_${b.id}`}
-                                          className={noAccessHandoff(b) ? 'd' : ''}
-                                          disabled={noAccessHandoff(b)}
-                                          value={handoffShift[b.id] ?? ''}
-                                          onChange={(e) => setHandoffShift(prev => ({...prev, [b.id]: e.target.value}))}
-                                        >
-                                          <option value="">{translation(!isSenderOnDuty && !isRecipientOnDuty ? 'do_not_start_duty' : isRecipientOnDuty ? 'select_shift_optional' : 'select_shift')}</option>
-                                          {shifts.filter(s => !s.archived && (!s.department_id || String(s.department_id) === String(b.department_id))).map(s => (
-                                            <option key={s.id} value={s.id}>{s.name}</option>
-                                          ))}
-                                        </select>
-                                      </div>
-                                    )}
-                                    <div>
-                                      <span>{translation('reason')}</span>
-                                      <input className={noAccessHandoff(b) ? 'd' : ''} id={`handoff_reason_${b.id}`} disabled={noAccessHandoff(b)} type='text' placeholder={translation('reason')}></input>
-                                    </div>
-                                  </>
-                                );
-                              })()}
+                              <div>
+                                <span>{translation('recipient')}</span>
+                                <select
+                                  id={`handoff_to_${b.id}`}
+                                  className={noAccessHandoff(b) ? 'd' : ''}
+                                  disabled={noAccessHandoff(b)}
+                                  value={currentToId}
+                                  onChange={(e) => setHandoffTo(prev => ({...prev, [b.id]: e.target.value}))}
+                                >
+                                  {[true, false].map(local => {
+                                    const group = eligibleRecipients
+                                      .filter(u => (u.department_id === b.department_id) === local);
+                                    if (!group.length) return null;
+                                    return (
+                                      <optgroup key={String(local)} label={translation(local ? 'department_employees' : 'other_employees')}>
+                                        {group.map(u => <option value={u.id} key={u.id}>{u.name}</option>)}
+                                      </optgroup>
+                                    );
+                                  })}
+                                </select>
+                              </div>
+                              {isDirect && (
+                                <div>
+                                  <span>{translation('shift')}</span>
+                                  <select
+                                    id={`handoff_shift_${b.id}`}
+                                    className={noAccessHandoff(b) ? 'd' : ''}
+                                    disabled={noAccessHandoff(b)}
+                                    value={handoffShift[b.id] ?? ''}
+                                    onChange={(e) => setHandoffShift(prev => ({...prev, [b.id]: e.target.value}))}
+                                  >
+                                    <option value="">{translation(!isSenderOnDuty && !isRecipientOnDuty ? 'do_not_start_duty' : isRecipientOnDuty ? 'select_shift_optional' : 'select_shift')}</option>
+                                    {shifts.filter(s => !s.archived && (!s.department_id || String(s.department_id) === String(b.department_id))).map(s => (
+                                      <option key={s.id} value={s.id}>{s.name}</option>
+                                    ))}
+                                  </select>
+                                </div>
+                              )}
+                              <div>
+                                <span>{translation('reason')}</span>
+                                <input className={noAccessHandoff(b) ? 'd' : ''} id={`handoff_reason_${b.id}`} disabled={noAccessHandoff(b)} type='text' placeholder={translation('reason')}></input>
+                              </div>
                             </div>
                             <div>
                               <span>{translation('notes')}</span>
                               <textarea className={noAccessHandoff(b) ? 'd' : ''} disabled={noAccessHandoff(b)} id={`handoff_notes_${b.id}`} placeholder={translation('anything_the_next_lead_needs_to_know')}></textarea>
                             </div>
-                            {(() => {
-                              const eligibleRecipients = leads.filter(u => !u.archived && u.id !== currentFromId && (u.id === company?.main_admin_id
-                                || u.permissions.reasign_reports || (u.permissions.update_brief
-                                  && (u.permissions.handoff_brief || u.permissions.see_all_briefs))));
-                              const defaultRecipient = eligibleRecipients.filter(u => u.department_id === b.department_id).sort((a, b) => a.name.localeCompare(b.name))[0]
-                                || eligibleRecipients.sort((a, b) => a.name.localeCompare(b.name))[0];
-                              const currentToId = handoffTo[b.id] || defaultRecipient?.id || '';
-                              const isRecipientOnDuty = b.duties.some(d => d.user_id === currentToId && !d.ended_at);
-                              const reportsOnly = isDirect && !isSenderOnDuty && !isRecipientOnDuty && !handoffShift[b.id];
-                              const isHandoffDisabled = noAccessHandoff(b) || (isDirect && !reportsOnly && !isRecipientOnDuty && !handoffShift[b.id]);
-
-                              return (
-                                <input
-                                  className={isHandoffDisabled ? 'button-d-bl-sm tg d' : 'button-d-bl-sm tg'}
-                                  type="button"
-                                  disabled={isHandoffDisabled}
-                                  value={translation(reportsOnly ? 'transfer_reports' : isDirect ? 'transfer_shift' : 'complete_handoff')}
-                                  onClick={() => {
-                                    if (isHandoffDisabled) return;
-                                    const reasonInput = document.getElementById(`handoff_reason_${b.id}`) as HTMLInputElement;
-                                    const notesInput = document.getElementById(`handoff_notes_${b.id}`) as HTMLTextAreaElement;
-                                    const shiftVal = handoffShift[b.id];
-                                    setHandoffConfirm({
-                                      briefId: b.id,
-                                      departmentId: b.department_id,
-                                      fromUserId: currentFromId,
-                                      newLeadId: currentToId,
-                                      shiftId: shiftVal ? Number(shiftVal) : undefined,
-                                      reason: reasonInput?.value || '',
-                                      notes: notesInput?.value || '',
-                                      isDirect,
-                                      reportsOnly
-                                    });
-                                  }}
-                                />
-                              );
-                            })()}
+                            <input
+                              className={isHandoffDisabled ? 'button-d-bl-sm tg d' : 'button-d-bl-sm tg'}
+                              type="button"
+                              disabled={isHandoffDisabled}
+                              value={translation(reportsOnly ? 'transfer_reports' : isDirect ? 'transfer_shift' : 'complete_handoff')}
+                              onClick={() => {
+                                if (isHandoffDisabled) return;
+                                const reasonInput = document.getElementById(`handoff_reason_${b.id}`) as HTMLInputElement;
+                                const notesInput = document.getElementById(`handoff_notes_${b.id}`) as HTMLTextAreaElement;
+                                const shiftVal = handoffShift[b.id];
+                                setHandoffConfirm({
+                                  briefId: b.id,
+                                  departmentId: b.department_id,
+                                  fromUserId: currentFromId,
+                                  newLeadId: currentToId,
+                                  shiftId: shiftVal ? Number(shiftVal) : undefined,
+                                  reason: reasonInput?.value || '',
+                                  notes: notesInput?.value || '',
+                                  isDirect,
+                                  reportsOnly
+                                });
+                              }}
+                            />
                           </div>
                         </div>
                       );

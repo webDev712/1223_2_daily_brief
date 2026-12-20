@@ -479,6 +479,9 @@ export async function POST(request: Request) {
                     && !b.covered.some((c: any) => c.id === coverId && c.driver_id === user.id)))) {
                     throw Object.assign(new Error("Forbidden"), { status: 403 });
                 }
+                if (action === "add_cover" && body.enable_driving === true) {
+                    await client.query("UPDATE brief_duty SET driving = TRUE WHERE saved_brief_id = $1 AND user_id = $2 AND ended_at IS NULL", [id, driver_id]);
+                }
                 const drivers = await client.query("SELECT name FROM brief_duty WHERE saved_brief_id = $1 AND user_id = $2 AND driving AND ended_at IS NULL", [id, driver_id]);
                 if (!drivers.rows.length) throw Object.assign(new Error("invalid_driver"), { status: 409 });
                 if (action === "add_cover") {

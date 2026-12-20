@@ -1,0 +1,142 @@
+.icon {
+  display: inline-block;
+  vertical-align: middle;
+  flex: none;
+}
+
+.open, .complete, .control {
+  display: inline-flex;
+  flex: none;
+  vertical-align: middle;
+  border-radius: 50%;
+}
+
+.open { color: var(--db-border-strong); }
+.complete { color: var(--db-success); }
+.control { position: relative; }
+
+.control input[type="checkbox"] {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.control input:disabled { cursor: default; }
+.control input:enabled:hover + .open { color: var(--db-brand); }
+
+.toggle {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 12px 14px;
+  background: transparent;
+  border: 0;
+  color: var(--db-text-muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.toggle:disabled { cursor: default; }
+.toggle[aria-expanded="false"] > .icon { transform: rotate(-90deg); }
+.toggle[aria-expanded="false"] + div { display: none; }
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 9px;
+  border-radius: 6px;
+  color: var(--db-text-inverse);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 15px;
+  text-transform: uppercase;
+}
+
+.deadline { background: var(--db-danger); }
+.pending { background: var(--db-text-muted); }
+.unassigned { background: var(--db-warning); }
+.done { background: var(--db-success); }
+
+:global(.daily-brief .report-actions) > button.action,
+.answers button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 30px;
+  border: 1px solid var(--db-border-subtle);
+  border-radius: 8px;
+  background: var(--db-bg-surface);
+  color: var(--db-text-primary);
+  cursor: pointer;
+  padding: 0;
+}
+
+:global(.daily-brief .report-actions) > button.action {
+  box-sizing: border-box;
+  width: 30px;
+  height: 30px;
+  flex: 0 0 30px;
+}
+
+.answers {
+  display: flex;
+  gap: 5px;
+  max-width: 120px;
+}
+
+.answers button {
+  flex: 1;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.answers button[aria-pressed="true"],
+.answers button:enabled:hover,
+:global(.daily-brief .report-actions) > button.action:enabled:hover {
+  background: var(--db-brand-tint);
+  color: var(--db-brand);
+  border-color: currentColor;
+}
+
+:global(.daily-brief .report-actions) > button.warning:enabled:hover {
+  color: var(--db-danger);
+  background: var(--db-danger-tint);
+  border-color: currentColor;
+}
+
+:global(.daily-brief .report-actions) > button.action:disabled,
+.answers button:disabled,
+.numeric button:disabled {
+  cursor: default;
+}
+
+.numeric {
+  display: flex;
+  align-items: center;
+  max-width: 150px;
+  min-width: 0;
+  gap: 4px;
+}
+
+.numeric button {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  background: var(--db-brand);
+  color: var(--db-text-inverse);
+  border-radius: 7px;
+  border: 0;
+  cursor: pointer;
+}
+

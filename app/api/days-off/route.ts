@@ -1,3 +1,4 @@
+import { canManageConfiguration as canManageDaysOff } from "@/lib/permissions";
 import { NextResponse } from "next/server";
 import sql, { pool } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
@@ -22,16 +23,6 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const VALID_REPEATS = new Set(["none", "yearly", "monthly"]);
 const VALID_SCOPES = new Set(["company", "departments", "shifts"]);
 
-function canManageDaysOff(user: User) {
-    return (
-        user.id === user.main_admin_id ||
-        user.role?.toLowerCase() === "manager" ||
-        user.permissions.manage_configuration === true ||
-        user.permissions.edit_app_settings === true ||
-        user.permissions.reasign_reports === true ||
-        (user.permissions.see_all_briefs === true && user.permissions.update_brief === true)
-    );
-}
 
 function isValidDate(value: unknown): value is string {
     return (

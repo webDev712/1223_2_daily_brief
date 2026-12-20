@@ -174,12 +174,6 @@
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
-.filterSelect:focus {
-  outline: none;
-  border-color: var(--db-brand);
-  box-shadow: var(--db-focus-brand);
-}
-
 .dateTriggerWrap {
   position: relative;
 }
@@ -210,12 +204,6 @@
 
 .dateTriggerBtn:hover {
   border-color: var(--db-text-muted);
-}
-
-.dateTriggerBtn:focus-visible {
-  outline: none;
-  border-color: var(--db-brand);
-  box-shadow: var(--db-focus-brand);
 }
 
 .dateRangeBackdrop {
@@ -569,7 +557,6 @@
   color: var(--db-text-secondary);
 }
 
-.formInput,
 .formSelect,
 .formTextarea {
   font-family: var(--db-font-sans);
@@ -584,7 +571,6 @@
   box-shadow: var(--db-shadow-xs);
 }
 
-.formInput,
 .formSelect {
   height: 36px;
   padding: 0 12px;
@@ -603,14 +589,6 @@
   min-height: 120px;
   padding: 10px 12px;
   resize: vertical;
-}
-
-.formInput:focus,
-.formSelect:focus,
-.formTextarea:focus {
-  outline: none;
-  border-color: var(--db-brand);
-  box-shadow: var(--db-focus-brand);
 }
 
 .pickerWrap :global(.react-datepicker-wrapper) {

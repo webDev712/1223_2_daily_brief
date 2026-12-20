@@ -1,3 +1,4 @@
+import { canViewProduction } from "@/lib/productionAccess";
 import { NextResponse } from "next/server";
 import { format } from "date-fns";
 import { getCurrentUser } from "@/lib/auth";
@@ -13,7 +14,7 @@ export async function GET(request: Request) {
     const params = new URL(request.url).searchParams;
     const id = params.get("id") || "";
     const wholeDay = params.get("view") === "day";
-    if (wholeDay && user.id !== user.main_admin_id && user.role.toLowerCase() !== "manager" && !user.permissions.see_production_dashboard) {
+    if (!canViewProduction(user)) {
         return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
     if (!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id)) {
@@ -90,7 +91,7 @@ export async function GET(request: Request) {
 export async function PATCH(request: Request) {
     const user = await getCurrentUser();
     if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    if (user.id !== user.main_admin_id && !user.permissions.edit_app_settings) {
+    if (!canViewProduction(user) || (user.id !== user.main_admin_id && !user.permissions.edit_app_settings)) {
         return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
     const body = await request.json();

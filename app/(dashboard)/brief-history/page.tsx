@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { format, parse } from "date-fns";
 import { es, enUS } from "date-fns/locale";
@@ -12,6 +12,7 @@ import { useDate } from "@/app/src/components/DateContext";
 import { Department, Finding, SavedBrief, Task, User } from "@/lib/types";
 import { Button, Field, Modal, PageHeader, Badge, Select } from "@/app/src/ui";
 import { BRIEF_HISTORY_LEGACY_UI } from "./briefHistoryConfig";
+import { ClockAlertIcon, CheckCircleIcon } from "@/app/src/ui/StatusIcons";
 import styles from "./briefHistory.module.css";
 
 function getInitials(name?: string | null): string {
@@ -87,36 +88,6 @@ function DocumentIcon() {
         strokeLinejoin="round"
       />
       <path d="M10.5 1.5V6H15" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
-
-function CheckCircleIcon() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 18 18" fill="none" aria-hidden="true">
-      <path
-        d="M16.5 8.31V9C16.4991 10.6173 15.9754 12.191 15.007 13.4864C14.0386 14.7817 12.6775 15.7294 11.1265 16.1879C9.57557 16.6465 7.91794 16.5914 6.40085 16.0309C4.88376 15.4704 3.58849 14.4346 2.70822 13.0778C1.82795 11.721 1.40984 10.116 1.51626 8.50223C1.62267 6.88842 2.24791 5.35224 3.29873 4.12281C4.34955 2.89338 5.76956 2.03654 7.34714 1.68011C8.92472 1.32368 10.5753 1.48675 12.0525 2.145"
-        stroke="currentColor"
-        strokeWidth="1.6"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <path d="M16.5 3L9 10.5075L6.75 8.2575" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
-
-function ClockIcon() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 18 18" fill="none" aria-hidden="true">
-      <path
-        d="M9 16.5C13.1421 16.5 16.5 13.1421 16.5 9C16.5 4.85786 13.1421 1.5 9 1.5C4.85786 1.5 1.5 4.85786 1.5 9C1.5 13.1421 4.85786 16.5 9 16.5Z"
-        stroke="currentColor"
-        strokeWidth="1.6"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <path d="M9 4.5V9L12 10.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }
@@ -218,36 +189,35 @@ export default function BriefHistory() {
     let active = true;
     async function load() {
       setLoading(true);
-      const [briefsRes, usersRes, departmentsRes] = await Promise.all([
-        fetch(
-          days === "all"
-            ? "/api/brief_history?sync=false"
-            : `/api/brief_history?date_from=${dateBounds.from}&date_to=${dateBounds.to}&sync=false`
-        ),
-        fetch("/api/users"),
-        fetch("/api/departments"),
-      ]);
-
-      if (!active) return;
-
-      if (!briefsRes.ok || !usersRes.ok) {
-        setLoading(false);
-        return;
+      try {
+        const [briefsRes, usersRes, departmentsRes] = await Promise.all([
+          fetch(
+            days === "all"
+              ? "/api/brief_history?sync=false"
+              : `/api/brief_history?date_from=${dateBounds.from}&date_to=${dateBounds.to}&sync=false`
+          ),
+          fetch("/api/users"),
+          fetch("/api/departments"),
+        ]);
+        if (!active || !briefsRes.ok || !usersRes.ok) return;
+        const [briefsData, leadsData, departmentsData] = await Promise.all([
+          briefsRes.json(),
+          usersRes.json(),
+          departmentsRes.ok ? departmentsRes.json() : null,
+        ]);
+        if (!active) return;
+        setLeads(leadsData);
+        if (departmentsData) {
+          setDepartments(departmentsData
+            .filter((d: Department) => d.is_main)
+            .sort((a: Department, b: Department) => a.name.localeCompare(b.name)));
+        }
+        setRawBriefs(Array.isArray(briefsData) ? briefsData : []);
+      } catch (error) {
+        if (active) console.error(error);
+      } finally {
+        if (active) setLoading(false);
       }
-
-      const leadsData = await usersRes.json();
-      setLeads(leadsData);
-
-      if (departmentsRes.ok) {
-        const departmentsData = (await departmentsRes.json())
-          .filter((d: Department) => d.is_main)
-          .sort((a: Department, b: Department) => a.name.localeCompare(b.name));
-        setDepartments(departmentsData);
-      }
-
-      const briefsData = await briefsRes.json();
-      setRawBriefs(Array.isArray(briefsData) ? briefsData : []);
-      setLoading(false);
     }
     load();
     return () => {
@@ -255,13 +225,14 @@ export default function BriefHistory() {
     };
   }, [dateBounds.from, dateBounds.to, days]);
 
-  const getDepartmentName = (b: SavedBrief) =>
-    b.department_name ||
-    leads.find((el) => el.id === b.original_lead_id)?.department ||
-    leads.find((el) => el.id === b.lead_id)?.department ||
-    "-";
+  const getDepartmentName = useCallback((b: SavedBrief) => {
+    return b.department_name ||
+      leads.find((el) => el.id === b.original_lead_id)?.department ||
+      leads.find((el) => el.id === b.lead_id)?.department ||
+      "-";
+  }, [leads]);
 
-  const getPeopleList = (
+  const getPeopleList = useCallback((
     b: SavedBrief
   ): { id: string; name: string; covering: boolean; shift?: string | null }[] => {
     if (b.is_department_journal && b.duties?.length) {
@@ -287,9 +258,9 @@ export default function BriefHistory() {
       shift: b.shift,
     });
     return list;
-  };
+  }, [leads]);
 
-  const getBriefStatus = (
+  const getBriefStatus = useCallback((
     b: SavedBrief
   ): "submitted" | "progress" | "incomplete" | "not_started" => {
     const notStarted = !b.freezed && b.is_department_journal && b.duty_count === 0;
@@ -297,7 +268,7 @@ export default function BriefHistory() {
     if (notStarted) return "not_started";
     if (b.date === todayString) return "progress";
     return "incomplete";
-  };
+  }, [todayString]);
 
   const allBriefs = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
@@ -344,53 +315,37 @@ export default function BriefHistory() {
       }
       return true;
     });
-  }, [rawBriefs, selectedDepartment, selectedLead, days, dateBounds, searchQuery, leads]);
+  }, [rawBriefs, selectedDepartment, selectedLead, days, dateBounds, searchQuery, leads, getDepartmentName, getPeopleList]);
 
   const briefs = useMemo(() => {
     if (!status) return allBriefs;
     return allBriefs.filter((b) => getBriefStatus(b) === status);
-  }, [allBriefs, status, todayString]);
+  }, [allBriefs, status, getBriefStatus]);
 
-  const leadsCount = useMemo(() => {
-    const unique: string[] = [];
-    allBriefs.forEach((brief) => {
-      const ids =
-        brief.is_department_journal && brief.duties?.length
-          ? brief.duties.map((d) => d.user_id)
-          : [brief.lead_id];
-      ids.forEach((id) => {
-        if (id && !unique.includes(id)) unique.push(id);
-      });
-    });
-    return unique.length;
-  }, [allBriefs]);
+  const { leadsCount, submittedCount, inProgressCount, incompleteCount, completionRate } = useMemo(() => {
+    const ids = new Set<string>();
+    const counts = { submitted: 0, progress: 0, incomplete: 0, not_started: 0 };
+    let started = 0;
+    for (const brief of allBriefs) {
+      if (brief.is_department_journal && brief.duties?.length) {
+        for (const duty of brief.duties) {
+          if (duty.user_id) ids.add(duty.user_id);
+        }
+      } else if (brief.lead_id) {
+        ids.add(brief.lead_id);
+      }
+      counts[getBriefStatus(brief)]++;
+      if (brief.freezed || !brief.is_department_journal || brief.duty_count > 0) started++;
+    }
+    return {
+      leadsCount: ids.size,
+      submittedCount: counts.submitted,
+      inProgressCount: counts.progress,
+      incompleteCount: counts.incomplete,
+      completionRate: started ? ((counts.submitted / started) * 100).toFixed(0) : "0",
+    };
+  }, [allBriefs, getBriefStatus]);
 
-  const submittedCount = useMemo(
-    () => allBriefs.filter((b) => getBriefStatus(b) === "submitted").length,
-    [allBriefs, todayString]
-  );
-  const inProgressCount = useMemo(
-    () => allBriefs.filter((b) => getBriefStatus(b) === "progress").length,
-    [allBriefs, todayString]
-  );
-  const incompleteCount = useMemo(
-    () => allBriefs.filter((b) => getBriefStatus(b) === "incomplete").length,
-    [allBriefs, todayString]
-  );
-
-  const startedBriefs = useMemo(
-    () =>
-      allBriefs.filter(
-        (b) => b.freezed || !b.is_department_journal || b.duty_count > 0
-      ),
-    [allBriefs]
-  );
-  const completionRate = startedBriefs.length
-    ? (
-        (startedBriefs.filter((b) => b.freezed).length / startedBriefs.length) *
-        100
-      ).toFixed(0)
-    : "0";
   const incompleteRate = allBriefs.length
     ? ((incompleteCount / allBriefs.length) * 100).toFixed(0)
     : "0";
@@ -406,8 +361,67 @@ export default function BriefHistory() {
       current.push(b);
       groups.set(key, current);
     });
-    return Array.from(groups.entries());
-  }, [briefs]);
+    return Array.from(groups, ([dateKey, dayBriefs]) => {
+      const parsedDay =
+        dateKey !== "unknown"
+          ? parse(dateKey, "yyyy-MM-dd", new Date())
+          : null;
+      const isTodayDay = dateKey === todayString;
+      const dayLabel = parsedDay
+        ? isTodayDay
+          ? `${t("today")} · ${format(parsedDay, "EEE, MMM d", {
+              locale: dfLocale,
+            })}`
+          : format(parsedDay, "EEE, MMM d", { locale: dfLocale })
+        : t("unknown_date");
+      const rows = dayBriefs.map((b) => {
+        const st = getBriefStatus(b);
+        const timeValue = st === "not_started"
+          ? null
+          : b.started_at || b.created_at;
+        const people = getPeopleList(b);
+        const doneReports = b.reports.filter((r) => r.checked).length;
+        const totalReports = b.reports.length;
+        const pct =
+          totalReports === 0
+            ? 100
+            : Math.round((doneReports / totalReports) * 100);
+        const allDone = totalReports === 0 || doneReports === totalReports;
+        const findingsCount = b.findings?.length || 0;
+        const tasksCount = b.tasks?.length || 0;
+        const carriedCount = (b.tasks || []).filter(
+          (task) => task.roll_to_next_brief && !task.checked
+        ).length;
+        const missedReportsCount = Math.max(
+          0,
+          totalReports - doneReports
+        );
+        const briefUrl = `/daily-brief?brief_id=${b.id}${
+          parsedDay
+            ? `&date=${format(parsedDay, "dd-MM-yyyy")}`
+            : ""
+        }${b.department_id ? `&department_id=${b.department_id}` : ""}`;
+
+        const shiftSummary =
+          b.is_department_journal && b.duties?.length
+            ? Array.from(
+                new Set(
+                  b.duties
+                    .map((d) => d.shift)
+                    .filter((s): s is string => Boolean(s))
+                )
+              ).join(", ") || "-"
+            : b.shift || "-";
+        return {
+          b, st, timeValue, people, doneReports, totalReports, pct, allDone,
+          findingsCount, tasksCount, carriedCount, missedReportsCount, briefUrl, shiftSummary,
+        };
+      });
+      const dayInProgress = rows.filter((row) => row.st === "progress").length;
+      const daySubmitted = rows.filter((row) => row.st === "submitted").length;
+      return { dateKey, dayLabel, dayInProgress, daySubmitted, rows };
+    });
+  }, [briefs, todayString, dfLocale, t, getBriefStatus, getPeopleList]);
 
   const toggleExpand = (id: number) => {
     const key = String(id);
@@ -701,7 +715,7 @@ export default function BriefHistory() {
           }`}
         >
           <span className={`${styles.kpiIconTile} ${styles.tileWarning}`}>
-            <ClockIcon />
+            <ClockAlertIcon />
           </span>
           <span className={styles.kpiText}>
             <span className={styles.kpiTop}>
@@ -777,26 +791,7 @@ export default function BriefHistory() {
               <span className={styles.overline} />
             </div>
 
-            {groupedByDate.map(([dateKey, dayBriefs]) => {
-              const parsedDay =
-                dateKey !== "unknown"
-                  ? parse(dateKey, "yyyy-MM-dd", new Date())
-                  : null;
-              const isTodayDay = dateKey === todayString;
-              const dayLabel = parsedDay
-                ? isTodayDay
-                  ? `${t("today")} · ${format(parsedDay, "EEE, MMM d", {
-                      locale: dfLocale,
-                    })}`
-                  : format(parsedDay, "EEE, MMM d", { locale: dfLocale })
-                : t("unknown_date");
-              const dayInProgress = dayBriefs.filter(
-                (item) => getBriefStatus(item) === "progress"
-              ).length;
-              const daySubmitted = dayBriefs.filter(
-                (item) => getBriefStatus(item) === "submitted"
-              ).length;
-
+            {groupedByDate.map(({ dateKey, dayLabel, dayInProgress, daySubmitted, rows }) => {
               return (
                 <div key={`day-group-${dateKey}`}>
                   <div className={styles.dayDivider}>
@@ -809,46 +804,11 @@ export default function BriefHistory() {
                     </span>
                   </div>
 
-                  {dayBriefs.map((b) => {
+                  {rows.map(({
+                    b, st, timeValue, people, doneReports, totalReports, pct, allDone,
+                    findingsCount, tasksCount, carriedCount, missedReportsCount, briefUrl, shiftSummary,
+                  }) => {
                     const isExpanded = Boolean(expandedIds[String(b.id)]);
-                    const st = getBriefStatus(b);
-                    const notStarted = st === "not_started";
-                    const timeValue = notStarted
-                      ? null
-                      : b.started_at || b.created_at;
-                    const people = getPeopleList(b);
-                    const doneReports = b.reports.filter((r) => r.checked).length;
-                    const totalReports = b.reports.length;
-                    const pct =
-                      totalReports === 0
-                        ? 100
-                        : Math.round((doneReports / totalReports) * 100);
-                    const allDone = totalReports === 0 || doneReports === totalReports;
-                    const findingsCount = b.findings?.length || 0;
-                    const tasksCount = b.tasks?.length || 0;
-                    const carriedCount = (b.tasks || []).filter(
-                      (task) => task.roll_to_next_brief && !task.checked
-                    ).length;
-                    const missedReportsCount = Math.max(
-                      0,
-                      totalReports - doneReports
-                    );
-                    const briefUrl = `/daily-brief?brief_id=${b.id}${
-                      parsedDay
-                        ? `&date=${format(parsedDay, "dd-MM-yyyy")}`
-                        : ""
-                    }${b.department_id ? `&department_id=${b.department_id}` : ""}`;
-
-                    const shiftSummary =
-                      b.is_department_journal && b.duties?.length
-                        ? Array.from(
-                            new Set(
-                              b.duties
-                                .map((d) => d.shift)
-                                .filter((s): s is string => Boolean(s))
-                            )
-                          ).join(", ") || "-"
-                        : b.shift || "-";
 
                     return (
                       <div
@@ -1188,25 +1148,7 @@ export default function BriefHistory() {
           </div>
 
           <div className={styles.mobileList}>
-            {groupedByDate.map(([dateKey, dayBriefs]) => {
-              const parsedDay =
-                dateKey !== "unknown"
-                  ? parse(dateKey, "yyyy-MM-dd", new Date())
-                  : null;
-              const isTodayDay = dateKey === todayString;
-              const dayLabel = parsedDay
-                ? isTodayDay
-                  ? `${t("today")} · ${format(parsedDay, "EEE, MMM d", {
-                      locale: dfLocale,
-                    })}`
-                  : format(parsedDay, "EEE, MMM d", { locale: dfLocale })
-                : t("unknown_date");
-              const dayInProgress = dayBriefs.filter(
-                (item) => getBriefStatus(item) === "progress"
-              ).length;
-              const daySubmitted = dayBriefs.filter(
-                (item) => getBriefStatus(item) === "submitted"
-              ).length;
+            {groupedByDate.map(({ dateKey, dayLabel, dayInProgress, daySubmitted, rows }) => {
 
               return (
                 <div
@@ -1223,39 +1165,11 @@ export default function BriefHistory() {
                     </span>
                   </div>
 
-                  {dayBriefs.map((b) => {
+                  {rows.map(({
+                    b, st, timeValue, people, doneReports, totalReports, pct, allDone,
+                    findingsCount, tasksCount, carriedCount, briefUrl, shiftSummary,
+                  }) => {
                     const isExpanded = Boolean(expandedIds[String(b.id)]);
-                    const st = getBriefStatus(b);
-                    const timeValue =
-                      st === "not_started" ? null : b.started_at || b.created_at;
-                    const people = getPeopleList(b);
-                    const doneReports = b.reports.filter((r) => r.checked).length;
-                    const totalReports = b.reports.length;
-                    const pct =
-                      totalReports === 0
-                        ? 100
-                        : Math.round((doneReports / totalReports) * 100);
-                    const allDone = totalReports === 0 || doneReports === totalReports;
-                    const findingsCount = b.findings?.length || 0;
-                    const tasksCount = b.tasks?.length || 0;
-                    const carriedCount = (b.tasks || []).filter(
-                      (task) => task.roll_to_next_brief && !task.checked
-                    ).length;
-                    const briefUrl = `/daily-brief?brief_id=${b.id}${
-                      parsedDay
-                        ? `&date=${format(parsedDay, "dd-MM-yyyy")}`
-                        : ""
-                    }${b.department_id ? `&department_id=${b.department_id}` : ""}`;
-                    const shiftSummary =
-                      b.is_department_journal && b.duties?.length
-                        ? Array.from(
-                            new Set(
-                              b.duties
-                                .map((d) => d.shift)
-                                .filter((s): s is string => Boolean(s))
-                            )
-                          ).join(", ") || "-"
-                        : b.shift || "-";
 
                     return (
                       <div

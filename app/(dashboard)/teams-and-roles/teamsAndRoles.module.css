@@ -43,11 +43,11 @@
   max-width: 340px;
 }
 
-.filterSelect {
+.page .filterSelect {
   width: 180px;
 }
 
-.tableCard {
+.page .tableCard {
   padding: 0;
   overflow: hidden;
 }
@@ -145,7 +145,7 @@
   min-width: 0;
 }
 
-.cellSelect {
+.page .cellSelect {
   height: 34px;
   font-size: 12.5px;
   padding-top: 4px;
@@ -389,7 +389,7 @@
   }
 
   .searchInput,
-  .filterSelect {
+  .page .filterSelect {
     max-width: 100%;
     width: 100%;
   }

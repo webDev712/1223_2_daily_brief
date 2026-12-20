@@ -1,5 +1,6 @@
 "use client";
 
+import { canViewProduction } from "@/lib/productionAccess";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useLocale, useTranslations } from "next-intl";
@@ -83,15 +84,7 @@ export default function Below90Report({ onSaved }: { onSaved: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const detailsDialog = useRef<HTMLDialogElement>(null);
   const [opened, setOpened] = useState(false);
-  const [year, setYear] = useState(() =>
-    Number(new Intl.DateTimeFormat("en", { timeZone: user.timezone, year: "numeric" }).format(new Date()))
-  );
-  const [half, setHalf] = useState(() =>
-    Number(new Intl.DateTimeFormat("en", { timeZone: user.timezone, month: "numeric" }).format(new Date())) <= 6
-      ? 1
-      : 2
-  );
-  const [years, setYears] = useState<number[]>([]);
+  const [months, setMonths] = useState(6);
   const [summary, setSummary] = useState<EmployeeSummary[]>([]);
   const [selected, setSelected] = useState<EmployeeSummary | null>(null);
   const [days, setDays] = useState<BelowDay[]>([]);
@@ -127,14 +120,13 @@ export default function Below90Report({ onSaved }: { onSaved: () => void }) {
       setLoading(true);
       setError("");
       try {
-        const response = await fetch(`/api/ppohMaster/below90?year=${year}&half=${half}`, {
+        const response = await fetch(`/api/ppohMaster/below90?months=${months}`, {
           signal: controller.signal,
         });
         if (!response.ok) throw new Error("loadError");
         const result = await response.json();
         if (!controller.signal.aborted) {
           setSummary(result.rows);
-          setYears(result.years);
         }
       } catch {
         if (!controller.signal.aborted) {
@@ -147,14 +139,13 @@ export default function Below90Report({ onSaved }: { onSaved: () => void }) {
     }
     load();
     return () => controller.abort();
-  }, [opened, year, half, reload]);
+  }, [opened, months, reload]);
 
   useEffect(() => {
     if (!opened || !selected) return;
     const controller = new AbortController();
     const params = new URLSearchParams({
-      year: String(year),
-      half: String(half),
+      months: String(months),
       employee: String(selected.external_id),
     });
     async function load() {
@@ -176,13 +167,9 @@ export default function Below90Report({ onSaved }: { onSaved: () => void }) {
     }
     load();
     return () => controller.abort();
-  }, [opened, year, half, selected]);
+  }, [opened, months, selected]);
 
-  if (
-    user.id !== user.main_admin_id &&
-    user.role.toLowerCase() !== "manager" &&
-    !user.permissions.see_production_dashboard
-  ) {
+  if (!canViewProduction(user)) {
     return null;
   }
 
@@ -233,41 +220,22 @@ export default function Below90Report({ onSaved }: { onSaved: () => void }) {
             <div className={styles.dialogBody}>
               <div className={styles.controlsRow}>
                 <div className={styles.fieldGroup}>
-                  <label className={styles.fieldLabel}>{t("year")}</label>
-                  <select
-                    className={styles.selectInput}
-                    value={year}
-                    onChange={(event) => {
-                      setYear(Number(event.target.value));
-                      setSummary([]);
-                      setSelected(null);
-                      setStatus("");
-                    }}
-                  >
-                    {[...new Set([year, ...years])]
-                      .sort((a, b) => b - a)
-                      .map((value) => (
-                        <option key={value} value={value}>
-                          {value}
-                        </option>
-                      ))}
-                  </select>
-                </div>
-
-                <div className={styles.fieldGroup}>
                   <label className={styles.fieldLabel}>{t("period")}</label>
                   <select
                     className={styles.selectInput}
-                    value={half}
+                    value={months}
                     onChange={(event) => {
-                      setHalf(Number(event.target.value));
+                      setMonths(Number(event.target.value));
                       setSummary([]);
                       setSelected(null);
                       setStatus("");
                     }}
                   >
-                    <option value={1}>{t("firstHalf")}</option>
-                    <option value={2}>{t("secondHalf")}</option>
+                    {[3, 6, 12].map((value) => (
+                      <option key={value} value={value}>
+                        {t("lastMonths", { months: value })}
+                      </option>
+                    ))}
                   </select>
                 </div>
               </div>
@@ -374,7 +342,7 @@ export default function Below90Report({ onSaved }: { onSaved: () => void }) {
                   {t("detailsFor", { name: selected.employee_name })}
                 </h2>
                 <p className={styles.dialogSubtitle}>
-                  {year} · {t(half === 1 ? "firstHalf" : "secondHalf")}
+                  {t("lastMonths", { months })}
                 </p>
               </div>
               <button

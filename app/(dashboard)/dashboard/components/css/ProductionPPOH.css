@@ -97,12 +97,33 @@
     height: 445px;
 }
 
+.production-ppoh-container > div:nth-child(2) > .by-departments{
+    padding: 24px;
+}
+
 .by-departments > div{
     display: flex;
 }
 
+.by-departments > .by-department{
+    align-items: center;
+    column-gap: 16px;
+    padding: 6px 0;
+}
+
+.production-ppoh-container .production-empty{
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 24px 0;
+    color: var(--db-text-secondary);
+}
+
 .by-department > :first-child{
-    width: 100px !important;
+    width: 100px;
+    flex-shrink: 0;
+    overflow-wrap: anywhere;
     color: #101828;
     font-size: 12px;
     font-weight: 500;
@@ -142,6 +163,8 @@
 
 .by-department > :nth-child(3){
     width: 70px;
+    flex-shrink: 0;
+    white-space: nowrap;
     font-size: 11px;
     color: #667085;
     text-align: right;
@@ -149,6 +172,8 @@
 
 .by-department > :nth-child(4){
     width: 50px;
+    flex-shrink: 0;
+    white-space: nowrap;
     font-size: 11px;
     color: #101828;
     font-weight: 600;

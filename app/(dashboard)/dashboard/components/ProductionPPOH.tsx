@@ -2,11 +2,13 @@
 
 import { Bar, BarChart, Cell, LabelList, ReferenceLine, ResponsiveContainer, XAxis, YAxis } from "recharts";
 import { ProductionRow } from "@/lib/types";
-import { addDays, format, isToday, isYesterday, subDays } from "date-fns";
+import { addDays, format, isToday, isYesterday, parse, subDays } from "date-fns";
 import './css/ProductionPPOH.css';
 import { Dispatch, SetStateAction, useState } from "react";
 import DatePicker from "react-datepicker";
 import UserCircle from "@/app/src/components/UserCircle";
+import { useFormatter, useTranslations } from "next-intl";
+import { Button } from "@/app/src/ui";
 
 interface Props {
     data: ProductionRow[];
@@ -15,6 +17,13 @@ interface Props {
 }
 
 const ProductionPPOH = ({ data, date, setDate }: Props) => {
+    const t = useTranslations('Dashboard');
+    const formatter = useFormatter();
+    const selectedRows = data.filter(row => row.date === format(date, 'MM-dd-yyyy'));
+    const latestDate = data.reduce<Date | null>((latest, row) => {
+        const candidate = parse(row.date, 'MM-dd-yyyy', date);
+        return !latest || candidate > latest ? candidate : latest;
+    }, null);
     const previousSevenDays: { date: string; rows: ProductionRow[]; avgPPOH: number, avgTarget: number }[] = [
         { date: format(subDays(date, 1), 'MM-dd-yyyy'), rows: [], avgPPOH: 0, avgTarget: 0 },
         { date: format(subDays(date, 2), 'MM-dd-yyyy'), rows: [], avgPPOH: 0, avgTarget: 0 },
@@ -32,7 +41,7 @@ const ProductionPPOH = ({ data, date, setDate }: Props) => {
         const day = previousSevenDays.find((d) => d.date === row.date);
         if (day) day.rows.push(row);
     });
-    previousSevenDays[0]?.rows.map((row: ProductionRow) => {
+    selectedRows.forEach((row: ProductionRow) => {
         if (!Object.keys(PPOHbyDepartments).includes(row.department)) 
             PPOHbyDepartments[row.department] = {avgPPOH: 0, avgTarget: 0, rows: []}
         PPOHbyDepartments[row.department].rows.push(row);
@@ -159,6 +168,16 @@ const ProductionPPOH = ({ data, date, setDate }: Props) => {
                         <div>actual / target</div>
                         <div>%</div>
                     </div>
+                    {selectedRows.length === 0 && (
+                        <div className="production-empty">
+                            <p>{t('production_no_data', { date: formatter.dateTime(date, { year: 'numeric', month: 'short', day: 'numeric' }) })}</p>
+                            {latestDate && (
+                                <Button variant="secondary" size="sm" onClick={() => setDate(latestDate)}>
+                                    {t('production_show_available', { date: formatter.dateTime(latestDate, { year: 'numeric', month: 'short', day: 'numeric' }) })}
+                                </Button>
+                            )}
+                        </div>
+                    )}
                     {Object.keys(PPOHbyDepartments).map((department: string) => {
                         const value = PPOHbyDepartments[department];
                         let width = 0;
@@ -198,6 +217,11 @@ const ProductionPPOH = ({ data, date, setDate }: Props) => {
                             <div>% OF TARGET</div>
                         </div>
                     </div>
+                    {selectedRows.length === 0 && (
+                        <div className="production-empty">
+                            <p>{t('production_no_data', { date: formatter.dateTime(date, { year: 'numeric', month: 'short', day: 'numeric' }) })}</p>
+                        </div>
+                    )}
                     {usersDayBefore.filter((user) => {
                         return !filter ||
                                 (filter === 'no-data' && (user.avgPPOH === 0 || user.avgTarget === 0)) ||

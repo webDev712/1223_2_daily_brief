@@ -513,13 +513,6 @@
     line-height: 1.5;
 }
 
-.pa-input:focus,
-.pa-select:focus,
-.pa-textarea:focus {
-    border-color: var(--pa-brand);
-    box-shadow: 0 0 0 3px rgba(67, 97, 238, 0.14);
-}
-
 .pa-field {
     display: flex;
     flex-direction: column;
@@ -986,10 +979,6 @@
     line-height: 1.55;
     scrollbar-width: thin;
     scrollbar-color: #D0D5DD transparent;
-}
-
-.pa-rte-visual:focus {
-    box-shadow: inset 0 0 0 2px rgba(67, 97, 238, 0.25);
 }
 
 .pa-rte-code {

@@ -1,520 +1,86 @@
 "use client";
 
-import { Finding, Report, SavedBrief, Task, User, Covered, Department, Handoff, ProductionRow, Company, Shift, CompanyDayOff } from "@/lib/types";
-import { isDepartmentWorkingOn } from "@/lib/date";
+import { useState } from "react";
+import { useTranslations } from "next-intl";
 import { useUser } from "../../src/components/UserProvider";
 import { useDate } from "../../src/components/DateContext";
-import UserCircle from "@/app/src/components/UserCircle";
-import { useState, useEffect, useMemo, useRef } from "react";
-import { fetchCachedJson } from "@/lib/clientCache";
-import Gallery from "@/app/src/components/Gallery";
-import scrollToElement from "@/lib/html_document";
 import Loader from "@/app/src/components/Loader";
-import { useTranslations } from "next-intl";
-import { format, parse, subDays } from "date-fns";
-import './page.css'
-import capitalize from "@/lib/text";
 import DashboardHeader from "./components/DashboardHeader";
 import DashboardFourBlock from "./components/DashboardFourBlock";
-import { sortShifts } from "../settings/page";
-import ActivityCalendar, { CalendarDayInfo } from "./components/ActivityCalendar";
-
-interface HandoffToDisplayNoAnswer extends Handoff {
-  department_name: string;
-  department_id: string;
-  brief_date: string;
-}
-import { startOfMonth, endOfMonth, eachDayOfInterval } from "date-fns";
-import { DayStatus } from "./components/ActivityCalendar";
+import ActivityCalendar from "./components/ActivityCalendar";
 import ProductionPPOH from "./components/ProductionPPOH";
 import DepartmentPerformance from "./components/DeparmentPerformance";
+import { useDashboardData } from "./useDashboardData";
+import "./page.css";
 
-interface BriefCalendarSummary {
-  id?: number;
-  date: string;
-  department_id: string;
-  is_department_journal: boolean;
-  freezed: boolean;
-  has_incomplete_reports?: boolean;
-  has_incomplete_tasks?: boolean;
-  reports?: Report[];
-  tasks?: Task[];
-}
-
-function buildCalendarDays(
-  monthBriefs: BriefCalendarSummary[],
-  deps: Department[],
-  month: Date,
-  todayStr: string,
-  daysOff: CompanyDayOff[],
-  shifts: Shift[]
-): Record<string, CalendarDayInfo> {
-  const result: Record<string, CalendarDayInfo> = {};
-
-  for (const day of eachDayOfInterval({ start: startOfMonth(month), end: endOfMonth(month) })) {
-    const key = format(day, "yyyy-MM-dd");
-    const working = deps.some((d) => isDepartmentWorkingOn(key, d, daysOff, shifts));
-
-    if (!working || key > todayStr) {
-      result[key] = { working, statuses: [] };
-      continue;
-    }
-
-    const statuses = new Set<DayStatus>();
-    for (const dep of deps) {
-      if (!isDepartmentWorkingOn(key, dep, daysOff, shifts)) continue;
-
-      const rows = monthBriefs.filter((b) => b.date === key && b.department_id === dep.id);
-      if (rows.length === 0) { statuses.add("error"); continue; }
-
-      const journal = rows.find((b) => b.is_department_journal);
-      const closed = journal ? journal.freezed : rows.every((b) => b.freezed);
-
-      if (!closed) {
-        if (key < todayStr) statuses.add("error");
-        continue;
-      }
-
-      const incomplete = rows.some((b) =>
-        (b.has_incomplete_reports ?? (b.reports ?? []).some((r) => !r.checked))
-        || (b.has_incomplete_tasks ?? (b.tasks ?? []).some((t) => !t.checked))
-      );
-      statuses.add(incomplete ? "warn" : "ok");
-    }
-
-    result[key] = { working: true, statuses: [...statuses] };
-  }
-  return result;
-}
 export default function Dashboard() {
-  const { date, today: todayString, timezone, now } = useDate();
-  const todayDate = parse(todayString, "yyyy-MM-dd", new Date());
-const [month, setMonth] = useState(new Date());
-const [selected, setSelected] = useState<Date>(new Date());
-  const t = useTranslations('Dashboard');
-  const dateRef = useRef(date);
-  useEffect(() => { dateRef.current = selected; }, [selected])
-  function getGreeting() {
-    const hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: timezone, hour: '2-digit', hourCycle: 'h23' }).format(now));
-
-    if (hour >= 5 && hour < 12) return t("good_morning")
-    if (hour >= 12 && hour < 18) return t("good_afternoon")
-    if (hour >= 18 && hour < 22) return t("good_evening")
-    return t("good_night")
-  }
-  const formatTime = (value: string) => new Intl.DateTimeFormat('en-US', { timeZone: timezone, hour: '2-digit', minute: '2-digit', hour12: true }).format(new Date(value));
-  const [leads, setLeads] = useState<User[]>([])
-  const [filters, setFilters] = useState<{department: string[]}>({ department: [] });
-  const [departments, setDepartments] = useState<Department[]>([]);
-  const [briefs, setBriefs] = useState<SavedBrief[]>([]);
   const user = useUser();
-  const [company, setCompany] = useState<Company>();
-  const companyRef = useRef<Company | undefined>(undefined);
-  const [updatedAt, setUpdatedAt] = useState(new Date());
-  const [shifts, setShifts] = useState<Shift[]>([]);
-  const [daysOff, setDaysOff] = useState<CompanyDayOff[]>([]);
-  const [monthBriefs, setMonthBriefs] = useState<BriefCalendarSummary[] | null>(null);
+  const { today } = useDate();
+  const t = useTranslations("Dashboard");
+  const [month, setMonth] = useState(new Date());
+  const [selected, setSelected] = useState(new Date());
+  const [filters, setFilters] = useState<{ department: string[] }>({ department: [] });
+  const {
+    leads, briefs, company, shifts, updatedAt, activeMainDepartments, calDays, historyRefresh,
+    loading, companyLoading, productionLoading, calendarLoading, updating, loadErrors,
+    showProduction, productionDashboardRows, reload,
+  } = useDashboardData(user, selected, month, today);
 
-  const [loading, setLoading] = useState(true);
-  const [companyLoading, setCompanyLoading] = useState(true);
-  const [productionLoading, setProductionLoading] = useState(true);
-  const [calendarLoading, setCalendarLoading] = useState(true);
-  const [updating, setUpdating] = useState(false);
-  const [historyRefresh, setHistoryRefresh] = useState(0);
-  const [loadErrors, setLoadErrors] = useState({briefs: false, references: false, production: false, calendar: false});
-  const [handoffsNoAnswer, setHandoffsNoAnswer] = useState<HandoffToDisplayNoAnswer[]>([]);
-  const [productionDashboardRows, setProductionDashboardRows] = useState<ProductionRow[]>([])
-  async function load(refreshIntegration = false, skipProduction = false) {
-      const dateString = format(dateRef.current, "yyyy-MM-dd");
-      const dateRefCurrent = dateRef.current;
-      const syncQuery = refreshIntegration ? '' : '&sync=false';
-      if (refreshIntegration) setUpdating(true);
-      const companyPromise = !refreshIntegration
-        ? fetchCachedJson<Company[]>('/api/company', {
-            onUpdate: (fresh) => {
-              if (format(dateRef.current, 'yyyy-MM-dd') !== dateString) return;
-              companyRef.current = fresh[0];
-              setCompany(fresh[0]);
-            },
-          })
-            .then(companyData => {
-              if (format(dateRef.current, 'yyyy-MM-dd') !== dateString) return companyData[0];
-              companyRef.current = companyData[0];
-              setCompany(companyData[0]);
-              setLoadErrors(previous => ({...previous, references: false}));
-              return companyData[0];
-            })
-            .catch(error => {
-              console.error(error);
-              if (format(dateRef.current, 'yyyy-MM-dd') === dateString) setLoadErrors(previous => ({...previous, references: true}));
-              return undefined;
-            })
-            .finally(() => {
-              if (format(dateRef.current, 'yyyy-MM-dd') === dateString) setCompanyLoading(false);
-            })
-        : Promise.resolve(companyRef.current);
+  const visibleBriefs = briefs.filter(b => !filters.department.length || filters.department.includes(b.department_id));
+  const fs = visibleBriefs.flatMap(b => b.findings ?? []);
+  const fs_high = fs.filter(f => f.type === "high");
+  const fs_moderate = fs.filter(f => f.type === "moderate");
 
-      if (!refreshIntegration) {
-        const yesterday = subDays(dateRefCurrent, 1);
-        const weekAgo = subDays(dateRefCurrent, 8);
-        fetchCachedJson<Shift[]>('/api/shifts', {
-          onUpdate: (fresh) => {
-            if (format(dateRef.current, 'yyyy-MM-dd') !== dateString) return;
-            setShifts(sortShifts(fresh));
-          },
-        })
-          .then(shiftData => {
-            if (format(dateRef.current, 'yyyy-MM-dd') !== dateString) return;
-            setShifts(sortShifts(shiftData));
-          })
-          .catch(error => {
-            console.error(error);
-          });
-        if (!skipProduction) {
-          fetchCachedJson<{ rows: ProductionRow[] }>(
-            `/api/ppohMaster?page=${1}&page_size=${1000000}&rows_only=true&from_date=${format(weekAgo, 'yyyy-MM-dd')}&to_date=${format(yesterday, 'yyyy-MM-dd')}`,
-            {
-              freshMs: 60000,
-              ttlMs: 300000,
-              onUpdate: (data) => {
-                if (format(dateRef.current, 'yyyy-MM-dd') === dateString) {
-                  setProductionDashboardRows(data.rows);
-                }
-              },
-            }
-          ).then(data => {
-            if (format(dateRef.current, 'yyyy-MM-dd') !== dateString) return;
-            setProductionDashboardRows(data.rows);
-            setLoadErrors(previous => ({...previous, production: false}));
-          }).catch(error => {
-            console.error(error);
-            if (format(dateRef.current, 'yyyy-MM-dd') === dateString) setLoadErrors(previous => ({...previous, production: true}));
-          }).finally(() => {
-            if (format(dateRef.current, 'yyyy-MM-dd') === dateString) setProductionLoading(false);
-          });
-        }
-      }
-
-      try {
-        const [data, allLeads, departments_data, days_off_data]: [SavedBrief[], User[], Department[], CompanyDayOff[]] = await Promise.all([
-          fetch(`/api/brief_history?date_from=${dateString}&date_to=${dateString}${syncQuery}`).then(async r => {
-            if (!r.ok) throw new Error('Failed to load dashboard briefs');
-            return r.json();
-          }),
-          fetchCachedJson<User[]>('/api/users'),
-          fetch(`/api/departments`).then(async r => {
-            if (!r.ok) throw new Error('Failed to load departments');
-            return r.json();
-          }),
-          fetch('/api/days-off').then(async r => (r.ok ? r.json() : [])).catch(() => []),
-        ]);
-        if (format(dateRef.current, 'yyyy-MM-dd') !== dateString) return;
-        const leads_data = allLeads.filter(a => a.archived !== true);
-        setDaysOff(Array.isArray(days_off_data) ? days_off_data : []);
-      
-
-      const trans: HandoffToDisplayNoAnswer[] = [];
-      const hoursToAddHandoffInList = 0.5;
-      const nowFromEpoch = new Date().getTime();
-      data.filter((brief: SavedBrief) => {
-        brief.handoffs.map((handoff: Handoff) => {
-          if (!handoff.responded_at && handoff.requested_at && ((new Date(handoff.requested_at).getTime() - nowFromEpoch) / 1000 / 60 / 60 < -hoursToAddHandoffInList))
-            trans.push({...handoff, department_name: brief.department_name, department_id: brief.department_id, brief_date: format(parse(brief.date, "yyyy-MM-dd", new Date()), 'dd-MM-yyyy')});
-        })
-      });
-
-      const canSeeAll = user.id === user.main_admin_id || user.permissions.reasign_reports === true
-        || user.permissions.see_all_briefs === true || user.permissions.see_dashboard === true;
-      const mainDepartments = departments_data.filter((d: Department) => d.is_main
-        && (canSeeAll || d.id === user.department_id || data.some(b => b.department_id === d.id)));
-
-      const combined: SavedBrief[] = mainDepartments.flatMap(d => {
-        const deptRows = data.filter(b =>
-          (b.department_id || leads_data.find((u: User) => u.id === b.lead_id)?.department_id) === d.id
-        );
-        if (deptRows.length === 0) {
-          return [];
-        }
-        const journal = deptRows.find(b => b.is_department_journal);
-        if (journal) {
-          return { ...journal, department_id: d.id, department_name: journal.department_name || d.name };
-        }
-        const legacyDuties = deptRows
-          .filter(row => row.lead_name || row.shift)
-          .map(row => ({
-            user_id: row.lead_id || String(row.id),
-            name: row.lead_name || '',
-            shift_id: row.shift_id || 0,
-            shift: row.shift || '',
-            started_at: row.created_at || '',
-            driving: Boolean(row.driving),
-            ended_at: null,
-            handed_to: null,
-          }));
-        if (deptRows.length === 1) {
-          return {
-            ...deptRows[0],
-            department_id: d.id,
-            department_name: deptRows[0].department_name || d.name,
-            duties: deptRows[0].duties?.length ? deptRows[0].duties : legacyDuties,
-          };
-        }
-        const handoffRow = deptRows.find(b => b.lead_id && b.original_lead_id && b.lead_id !== b.original_lead_id) ?? deptRows[0];
-        const reports = Array.from(new Map(deptRows.flatMap(b => b.reports ?? []).map(r => [r.id, r])).values());
-        const tasks = Array.from(new Map(deptRows.flatMap(b => b.tasks ?? []).map(task => [task.id, task])).values());
-        const findings = Array.from(new Map(deptRows.flatMap(b => b.findings ?? []).map(f => [f.id || `${f.type}_${f.created_at}_${f.description}`, f])).values());
-        const covered = Array.from(new Map(deptRows.flatMap(b => (b.covered ?? []).map(c => ({
-          ...c,
-          driver_id: c.driver_id ?? b.lead_id,
-          driver_name: c.driver_name ?? b.lead_name,
-        }))).map(c => [c.id || `${c.covering_for}_${c.route_zone}_${c.windows}`, c])).values());
-        const earliest = deptRows
-          .map(b => b.created_at)
-          .filter(Boolean)
-          .sort()[0];
-        return {
-          ...deptRows[0],
-          department_id: d.id,
-          department_name: d.name,
-          duties: legacyDuties,
-          lead_name: [...new Set(deptRows.map(b => b.lead_name?.trim()).filter(Boolean))].join(', '),
-          shift: [...new Set(deptRows.map(b => b.shift?.trim()).filter(Boolean))].join(', ') || null,
-          driving: deptRows.some(b => b.driving),
-          freezed: deptRows.every(b => b.freezed),
-          lead_id: handoffRow.lead_id,
-          original_lead_id: handoffRow.original_lead_id,
-          created_at: earliest,
-          reports,
-          tasks,
-          findings,
-          covered,
-        };
-      }).sort((a, b) => (b.freezed || !b.is_department_journal || b.duty_count > 0 ? 2 : b.reports?.length ? 1 : 0)
-        - (a.freezed || !a.is_department_journal || a.duty_count > 0 ? 2 : a.reports?.length ? 1 : 0) || a.department_name.localeCompare(b.department_name));
-
-        setHandoffsNoAnswer(trans);
-        setLeads(leads_data);
-        setDepartments(departments_data);
-        setBriefs(combined);
-        setUpdatedAt(new Date());
-        setLoadErrors(previous => ({...previous, briefs: false}));
-        if (refreshIntegration) setHistoryRefresh(previous => previous + 1);
-      } catch (error) {
-        console.error(error);
-        if (!refreshIntegration && format(dateRef.current, 'yyyy-MM-dd') === dateString) setLoadErrors(previous => ({...previous, briefs: true}));
-        return;
-      } finally {
-        if (format(dateRef.current, 'yyyy-MM-dd') === dateString) {
-          setLoading(false);
-          if (refreshIntegration) setUpdating(false);
-        }
-      }
-      if (!refreshIntegration && dateString === todayString && format(dateRef.current, 'yyyy-MM-dd') === dateString) {
-        const loadedCompany = await companyPromise;
-        if (loadedCompany?.invenasset_connected && format(dateRef.current, 'yyyy-MM-dd') === dateString) {
-          await load(true);
-        }
-      }
-    }
-  useEffect(() => {
-    setLoading(true);
-    setProductionLoading(true);
-    load();
-  }, [selected]);
-const calCanSeeAll = user.id === user.main_admin_id || user.permissions.reasign_reports === true
-  || user.permissions.see_all_briefs === true || user.permissions.see_dashboard === true;
-
-useEffect(() => {
-  let cancelled = false;
-  setCalendarLoading(true);
-  (async () => {
-    try {
-      const from = format(startOfMonth(month), "yyyy-MM-dd");
-      const to = format(endOfMonth(month), "yyyy-MM-dd");
-      const res = await fetch(`/api/brief_history?date_from=${from}&date_to=${to}&sync=false&summary=calendar`);
-      if (!res.ok) throw new Error('Failed to load calendar');
-      const rows: BriefCalendarSummary[] = await res.json();
-      if (!cancelled) {
-        setMonthBriefs(rows);
-        setLoadErrors(previous => ({...previous, calendar: false}));
-      }
-    } catch (error) {
-      console.error(error);
-      if (!cancelled) setLoadErrors(previous => ({...previous, calendar: true}));
-    } finally {
-      if (!cancelled) setCalendarLoading(false);
-    }
-  })();
-
-  return () => { cancelled = true; };
-}, [month, todayString]);
-
-const mainCalDeps = useMemo(
-  () => departments.filter((d: Department) => d.is_main && (calCanSeeAll || d.id === user.department_id)),
-  [departments, calCanSeeAll, user.department_id]
-);
-
-const calDays = useMemo(() => {
-  if (!monthBriefs || mainCalDeps.length === 0) return {};
-  return buildCalendarDays(monthBriefs, mainCalDeps, month, todayString, daysOff, shifts);
-}, [monthBriefs, mainCalDeps, month, todayString, daysOff, shifts]);
-
-const selectedDateString = format(selected, "yyyy-MM-dd");
-const activeMainDepartments = useMemo(() => {
-  const canSeeAll = user.id === user.main_admin_id || user.permissions.reasign_reports === true
-    || user.permissions.see_all_briefs === true || user.permissions.see_dashboard === true;
-  return departments.filter((dep: Department) =>
-    dep.is_main &&
-    (canSeeAll || dep.id === user.department_id || briefs.some(b => b.department_id === dep.id)) &&
-    (isDepartmentWorkingOn(selectedDateString, dep, daysOff, shifts) || briefs.some(b => b.department_id === dep.id))
+  return (
+    <div className="dashboard new">
+        <div className="flex" aria-busy={updating}>
+          {loading || companyLoading ? <Loader block small /> : loadErrors.briefs || loadErrors.references ? <p role="alert">{t('load_failed')}</p> : <DashboardHeader
+            company={company}
+            filters={filters}
+            setFilters={setFilters}
+            departments={activeMainDepartments}
+            user={user}
+            t={t}
+            reload={reload}
+            briefs={briefs}
+            fs={fs}
+            fs_high={fs_high}
+            fs_moderate={fs_moderate}
+            updating={updating} />}
+          {loading ? <div className="dashboard-summary-skeleton"><Loader block /><Loader block /><Loader block /><Loader block /></div> : loadErrors.briefs ? <p role="alert">{t('load_failed')}</p> : (
+          <DashboardFourBlock
+            updatedAt={updatedAt}
+            briefs={visibleBriefs}
+            filters={filters}
+            fs={fs}
+            fs_high={fs_high}
+            fs_moderate={fs_moderate}
+            shifts={shifts}
+            departments={activeMainDepartments}
+            leads={leads} />)}
+          {loadErrors.calendar || loadErrors.briefs ? <p role="alert">{t('load_failed')}</p> : loading || calendarLoading ? <Loader block className="dashboard-calendar-skeleton" /> : <ActivityCalendar
+            month={month}
+            onMonthChange={setMonth}
+            selectedDate={selected}
+            onSelectDate={setSelected}
+            today={new Date()}
+            days={calDays}
+            briefs={visibleBriefs}
+            leads={leads}
+            fs={fs}
+            fs_high={fs_high}
+            onOpenBriefHistory={() => window.location.href = '/brief-history'}
+          />}
+          {showProduction && (productionLoading ? <Loader block className="dashboard-chart-skeleton" /> : loadErrors.production ? <p role="alert">{t('load_failed')}</p> : <ProductionPPOH
+            data={productionDashboardRows}
+            date={selected}
+            setDate={setSelected}
+          />)}
+          <DepartmentPerformance refreshKey={historyRefresh} />
+        </div>
+    </div>
   );
-}, [departments, briefs, selectedDateString, daysOff, shifts, user]);
-  const activeDuties = (b: SavedBrief) =>
-    b.is_department_journal ? (b.duties ?? []).filter(d => !d.ended_at) : [];
-
-  const currentLeadName = (b: SavedBrief) => {
-    if (b.is_department_journal) {
-      const active = activeDuties(b);
-      if (active.length) return active.map(d => d.name).join(', ');
-      if (b.duties?.length) return b.duties.map(d => d.name).join(', ');
-    }
-    return b.lead_name || '';
-  };
-
-  const handoffPair = (b: SavedBrief, includePending = false) => {
-    if (b.lead_id && b.original_lead_id && b.lead_id !== b.original_lead_id) {
-      const from = leads.find((el: User) => el.id === b.original_lead_id)?.name
-        || b.duties?.find(d => d.user_id === b.original_lead_id)?.name || '';
-      const to = leads.find((el: User) => el.id === b.lead_id)?.name || b.lead_name || '';
-      if (from && to && from !== to) return { from, to };
-    }
-    const transferred = b.duties?.find(d => d.ended_at && d.handed_to);
-    if (transferred && transferred.handed_to) return { from: transferred.name, to: transferred.handed_to };
-    if (includePending && b.handoffs?.length) {
-      return { from: b.handoffs[0].from_name, to: b.handoffs[0].to_name };
-    }
-    return null;
-  };
-
-  const briefs_filtered = briefs.filter((b: SavedBrief) =>
-    ((filters.department.length === 0) || filters.department.some((dep_id: string) => dep_id === b.department_id))
-  );
-  const briefs_count = briefs_filtered.length;
-
-  const active_briefs = briefs_filtered.filter((b: SavedBrief) => b.freezed || !b.is_department_journal || b.duty_count > 0);
-  const submitted_count = active_briefs.filter((b: SavedBrief) => b.freezed).length;
-  const in_progress_count = active_briefs.filter((b: SavedBrief) => !b.freezed && b.date === todayString).length;
-  const not_started_count = briefs_filtered.length - active_briefs.length;
-
-  const reports_done_count: number = active_briefs
-  .reduce((a_b, b: SavedBrief) => a_b + (b.reports?.filter((r: Report) => r.checked).length ?? 0), 0);
-  
-  const reports_all_count: number = active_briefs
-  .reduce((a_b, b: SavedBrief) => a_b + (b.reports?.length ?? 0), 0);
-  
-  const findning_count = briefs_filtered.reduce((a_b, b: SavedBrief) => {
-    if (b.findings !== null) return a_b + (b.findings?.length ?? 0)
-    else return a_b;
-  }, 0);
-  const h_p_finding_count = briefs_filtered.reduce((a_b, b: SavedBrief) => {
-    if (b.findings !== null) return a_b + (b.findings?.filter((f: Finding) => f.type === 'high').length ?? 0);
-    else return a_b;
-  }, 0);
-  const tasks_count = briefs_filtered.reduce((a_b, b: SavedBrief) => a_b + (b.tasks?.length ?? 0), 0);
-  const tasks_done_count = briefs_filtered.reduce((a_b, b: SavedBrief) => a_b + (b.tasks?.filter((t: Task) => t.checked === true).length ?? 0), 0);
-
-  const active_leads_today = active_briefs;
-
-  const attentionCount = briefs_filtered.reduce(
-    (sum: number, b: SavedBrief) =>
-      sum +
-      (b.findings?.filter((f: Finding) => f.type === "high").length ?? 0) +
-      (b.tasks?.filter((t: Task) => !t.checked).length ?? 0) +
-      ((!b.is_department_journal || b.duty_count > 0) && (b.reports?.filter((r: Report) => !r.checked).length ?? 0) > 0 ? 1 : 0) +
-      (handoffPair(b, false) ? 1 : 0),
-    0
-  )
-
-  const dutiesCount = briefs_filtered.reduce(
-    (sum: number, b: SavedBrief) =>
-      sum +
-      (b.findings?.filter((f: Finding) => f.type === "info").length ?? 0) +
-      (b.tasks?.filter((t: Task) => t.checked).length ?? 0) +
-      ((b.reports?.filter((r: Report) => r.checked).length ?? 0) > 0 ? 1 : 0) +
-      (handoffPair(b, false) ? 1 : 0),
-    0
-  )
-  useEffect(() => {
-      const interval = setInterval(() => {
-          if (document.visibilityState !== 'visible') return;
-          load(false, true)
-      }, 60000);
-
-      return () => clearInterval(interval);
-  }, [todayString]);
-  
-
-  const fs: Finding[] = briefs.flatMap((b: SavedBrief) => filters?.department.some((dep_id: string) => dep_id === b.department_id) ? (b.findings ?? []) : []);
-  const fs_high = fs.filter((f: Finding) => f.type === 'high');
-  const fs_moderate = fs.filter((f: Finding) => f.type === 'moderate');
-
-
-
-  const directorUI = () => {
-    return (
-      <div className="dashboard new">
-          <div className="flex" aria-busy={updating}>
-            {loading || companyLoading ? <Loader block small /> : loadErrors.briefs || loadErrors.references ? <p role="alert">{t('load_failed')}</p> : <DashboardHeader
-              company={company}
-              filters={filters}
-              setFilters={setFilters}
-              departments={activeMainDepartments}
-              user={user}
-              t={t}
-              reload={() => load(true)}
-              briefs={briefs}
-              fs={fs}
-              fs_high={fs_high}
-              fs_moderate={fs_moderate}
-              updating={updating} />}
-            {loading ? <div className="dashboard-summary-skeleton"><Loader block /><Loader block /><Loader block /><Loader block /></div> : loadErrors.briefs ? <p role="alert">{t('load_failed')}</p> : (
-            <DashboardFourBlock
-              updatedAt={updatedAt}
-              briefs={briefs.filter((b: SavedBrief) => filters.department.length === 0 || filters.department.includes(b.department_id))}
-              filters={filters}
-              fs={fs}
-              fs_high={fs_high}
-              fs_moderate={fs_moderate}
-              shifts={shifts}
-              departments={activeMainDepartments}
-              leads={leads} />)}
-            {loadErrors.calendar || loadErrors.briefs ? <p role="alert">{t('load_failed')}</p> : loading || calendarLoading ? <Loader block className="dashboard-calendar-skeleton" /> : <ActivityCalendar
-              month={month}
-              onMonthChange={setMonth}
-              selectedDate={selected}
-              onSelectDate={setSelected}
-              today={new Date()}
-              days={calDays}
-              briefs={briefs.filter((b: SavedBrief) => filters.department.length === 0 || filters.department.includes(b.department_id))}
-              leads={leads}
-              fs={fs}
-              fs_high={fs_high}
-              onOpenBriefHistory={() => window.location.href = '/brief-history'}
-            />}
-            {productionLoading ? <Loader block className="dashboard-chart-skeleton" /> : loadErrors.production ? <p role="alert">{t('load_failed')}</p> : <ProductionPPOH
-              data={productionDashboardRows}
-              date={selected}
-              setDate={setSelected}
-            />}
-            <DepartmentPerformance refreshKey={historyRefresh} />
-          </div>
-      </div>
-    )
-  }
-  
-  return directorUI();
 }
-
 
   // const oldUI = () => {
   //   return (

@@ -1,9 +1,13 @@
 "use client";
+/** OLD VERSION */
+import { canEditOwnProfile, canManageConfiguration as hasConfigurationAccess } from "@/lib/permissions";
+/** OLD VERSION */
+import { interfaceFetch as fetch } from "@/lib/interfaceRequests";
 
 import { useState, useEffect, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { User, CompanyToDisplay, Department, Shift, CompanyDayOff, DayOffScope, DayOffRepeat } from "@/lib/types";
+import { User, CompanyToDisplay, Department, Shift, CompanyDayOff, DayOffRepeat } from "@/lib/types";
 import { maskToWorkingDays } from "@/lib/date";
 import Loader from "@/app/src/components/Loader";
 import { useUser } from "@/app/src/components/UserProvider";
@@ -29,13 +33,15 @@ import {
 } from "@/app/src/ui";
 import { SETTINGS_LEGACY_UI } from "./settingsConfig";
 import PushNotifications from "@/app/src/components/PushNotifications";
+import { useInvenasset } from "./useInvenasset";
 import styles from "./settings.module.css";
 
 export function sortShifts(shifts: Shift[]): Shift[] {
   return [...shifts].sort((a: Shift, b: Shift) => {
     const toMinutes = (name: string) => {
       const [time, period] = name.split(" ");
-      let [hours, minutes] = time.split(":").map(Number);
+      const [hour, minutes] = time.split(":").map(Number);
+      let hours = hour;
 
       if (period === "PM" && hours !== 12) hours += 12;
       if (period === "AM" && hours === 12) hours = 0;
@@ -225,12 +231,6 @@ export default function Settings() {
   const [selectedNewAdmin, setSelectedNewAdmin] = useState<string>();
   const [companyName, setCompanyName] = useState<string>();
   const [smrtApiKey, setSmrtApiKey] = useState("");
-  const [invenasset, setInvenasset] = useState<{
-    configured: boolean;
-    connection: { company_name: string; active: boolean } | null;
-  } | null>(null);
-  const [invenassetBusy, setInvenassetBusy] = useState(false);
-  const [invenassetError, setInvenassetError] = useState(false);
   const [subscriptionInfo, setSubscriptionInfo] = useState<{
     billingExempt: boolean;
     status: string;
@@ -276,16 +276,10 @@ export default function Settings() {
 
   const isCompanyOwner = Boolean(company && user && company.main_admin_id === user.id);
 
-  const isManager =
-    !!user &&
-    (isCompanyOwner ||
-      user.role?.toLowerCase() === "manager" ||
-      user.permissions.edit_app_settings === true ||
-      user.permissions.reasign_reports === true ||
-      (user.permissions.see_all_briefs === true && user.permissions.update_brief === true));
+  const isManager = !!user && hasConfigurationAccess(user);
 
   const canSeeProfile = Boolean(user?.permissions.see_profile_settings);
-  const canEditProfile = Boolean(user?.permissions.edit_profile_settings);
+  const canEditProfile = Boolean(user && canEditOwnProfile(user));
   const canManageConfiguration = Boolean(
     user?.permissions.manage_configuration || isManager
   );
@@ -298,25 +292,10 @@ export default function Settings() {
     user?.permissions.edit_app_settings || isManager
   );
 
-  useEffect(() => {
-    if (!user?.id || !isManager) return;
-    const controller = new AbortController();
-    async function loadConnection() {
-      try {
-        const response = await fetch("/api/integrations/invenasset", {
-          signal: controller.signal,
-          cache: "no-store",
-        });
-        if (!response.ok) throw new Error("connection_unavailable");
-        setInvenasset(await response.json());
-        setInvenassetError(false);
-      } catch {
-        if (!controller.signal.aborted) setInvenassetError(true);
-      }
-    }
-    loadConnection();
-    return () => controller.abort();
-  }, [user?.id, isManager, reload]);
+  const {
+    invenasset, invenassetBusy, invenassetError, connectInvenasset, disconnectInvenasset,
+    tone, label, description,
+  } = useInvenasset(isManager ? user?.id : undefined, canEditAppSettings, reload);
 
   useEffect(() => {
     const url = new URL(window.location.href);
@@ -330,41 +309,6 @@ export default function Settings() {
     url.searchParams.delete("invenasset");
     window.history.replaceState(null, "", url.pathname + url.search + url.hash);
   }, [canSeeDataSecurity, t]);
-
-  const connectInvenasset = async () => {
-    if (!canEditAppSettings || !isManager) return;
-    setInvenassetBusy(true);
-    try {
-      const response = await fetch("/api/integrations/invenasset", {
-        method: "POST",
-        signal: AbortSignal.timeout(20000),
-      });
-      const result = await response.json();
-      if (!response.ok || !result.url) throw new Error("connection_failed");
-      window.location.assign(result.url);
-    } catch {
-      toast.error(t("invenasset.error"));
-      setInvenassetBusy(false);
-    }
-  };
-
-  const disconnectInvenasset = async () => {
-    if (!canEditAppSettings || !isManager) return;
-    setInvenassetBusy(true);
-    try {
-      const response = await fetch("/api/integrations/invenasset", {
-        method: "DELETE",
-        signal: AbortSignal.timeout(20000),
-      });
-      if (!response.ok) throw new Error("disconnect_failed");
-      setInvenasset({ configured: true, connection: null });
-      toast.success(t("invenasset.disconnected"));
-    } catch {
-      toast.error(t("invenasset.error"));
-    } finally {
-      setInvenassetBusy(false);
-    }
-  };
 
   const changeUser = (nextUser: User) => {
     if (dataChanged === false) setDataChanged(true);
@@ -518,40 +462,36 @@ export default function Settings() {
     });
   };
 
-  const sendCompany = async (nextCompany: CompanyToDisplay | undefined) => {
+  const updateCompany = async (changes: CompanyToDisplay | { smrt_api_key: string }) => {
+    setLoading(true);
+    try {
+      const response = await fetch("/api/company", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(changes),
+      });
+      if (response.ok) {
+        setReload((prev) => prev + 1);
+        return true;
+      }
+    } catch (error) {
+      console.error(error);
+    }
+    toast.error(t("toast.companySaveError"));
+    setLoading(false);
+    return false;
+  };
+
+  const sendCompany = (nextCompany: CompanyToDisplay | undefined) => {
     if (!nextCompany || !isCompanyOwner) return;
     setShowAssignAnotherAdmin(false);
-    setLoading(true);
-    const company_res = await fetch("/api/company", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(nextCompany),
-    });
-    if (!company_res.ok) {
-      toast.error(t("toast.companySaveError"));
-      setLoading(false);
-      return;
-    }
-    setReload((prev) => prev + 1);
+    void updateCompany(nextCompany);
   };
 
   const saveIntegration = async () => {
-    if (!canEditAppSettings) return;
-    const trimmed = smrtApiKey.trim();
-    if (!trimmed) return;
-    setLoading(true);
-    const company_res = await fetch("/api/company", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ smrt_api_key: trimmed }),
-    });
-    if (!company_res.ok) {
-      toast.error(t("toast.companySaveError"));
-      setLoading(false);
-      return;
-    }
-    setSmrtApiKey("");
-    setReload((prev) => prev + 1);
+    const key = smrtApiKey.trim();
+    if (!canEditAppSettings || !key) return;
+    if (await updateCompany({ smrt_api_key: key })) setSmrtApiKey("");
   };
 
   const addDepartment = async () => {
@@ -1689,51 +1629,13 @@ export default function Settings() {
                       </Badge>
                     )}
                     {isManager ? (
-                      <StatusLabel
-                        tone={
-                          invenassetError
-                            ? "danger"
-                            : !invenasset || !invenasset.configured
-                              ? "neutral"
-                              : invenasset.connection
-                                ? invenasset.connection.active
-                                  ? "success"
-                                  : "warning"
-                                : "neutral"
-                        }
-                      >
-                        {invenassetError
-                          ? t("v2.statusError")
-                          : !invenasset
-                            ? t("v2.statusChecking")
-                            : !invenasset.configured
-                              ? t("v2.statusNotConfigured")
-                              : invenasset.connection
-                                ? invenasset.connection.active
-                                  ? t("v2.statusConnected")
-                                  : t("v2.statusInactive")
-                                : t("v2.statusNotConnected")}
-                      </StatusLabel>
+                      <StatusLabel tone={tone}>{t(label)}</StatusLabel>
                     ) : (
                       <Badge tone="neutral">{t("v2.dataReadonlyNote")}</Badge>
                     )}
                   </div>
                   <p className={styles.caption}>
-                    {!isManager
-                      ? t("v2.invenassetManagerOnly")
-                      : invenassetError
-                        ? t("invenasset.error")
-                        : !invenasset
-                          ? t("invenasset.loading")
-                          : !invenasset.configured
-                            ? t("invenasset.notConfigured")
-                            : invenasset.connection
-                              ? t(
-                                  invenasset.connection.active
-                                    ? "invenasset.connected"
-                                    : "invenasset.inactive"
-                                )
-                              : t("invenasset.description")}
+                    {isManager ? t(description) : t("v2.invenassetManagerOnly")}
                   </p>
                 </div>
               </div>

@@ -1,3 +1,4 @@
+import { canViewProduction } from "@/lib/productionAccess";
 import { NextResponse } from "next/server";
 import sql from "@/lib/db";
 import { format } from "date-fns";
@@ -14,6 +15,7 @@ export async function GET(request: Request) {
             );
         }
 
+        if (!canViewProduction(user)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
         const user_id = user.id;
         const company_id = user.company_id;
         const permissions = user.permissions;
@@ -112,6 +114,7 @@ export async function POST(request: Request) {
         if (!user) {
             return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
         }
+        if (!canViewProduction(user)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
         const body = await request.json();
 
         const { id, notes } = body;

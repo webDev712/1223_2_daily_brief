@@ -411,6 +411,7 @@ export interface CompanyDayOff {
 }
 
 export interface Company {
+  has_reports?: boolean,
   id: string,
   timezone: string,
   name: string,

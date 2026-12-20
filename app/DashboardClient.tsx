@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useTranslations } from "next-intl";
 import type { User } from "@/lib/types";
 import type { CompanySubscriptionState } from "@/lib/subscription";
 
@@ -17,6 +18,11 @@ import { REDESIGNED_ROUTES } from "./src/components/redesignRoutes";
 import MobileFallbackStyles from "./src/components/mobileFallback/MobileFallbackStyles";
 import { getMobileFallbackClass } from "./src/components/mobileFallback/mobileFallbackConfig";
 import shellStyles from "./src/components/css/DashboardShell.module.css";
+/** OLD VERSION */
+import { useInterface } from "./src/components/InterfaceProvider";
+import { LegacyChat, LegacyHeader, LegacyPage, LegacySidebar } from "./_legacy/LegacyView";
+import LegacyMessages from "./_legacy/LegacyMessages";
+import { canSeeSection } from "@/lib/permissions";
 
 const NO_LEGACY_HEADER_ROUTES = new Set(["dashboard", "daily-brief", "reports"]);
 
@@ -31,10 +37,18 @@ export default function DashboardClient({
 }) {
   const [openChat, setOpenChat] = useState(false);
   const pathname = usePathname();
+  const interfaceText = useTranslations("InterfaceSwitcher");
   const segment = pathname.split("/")[1] || "";
-  const isRedesigned = (REDESIGNED_ROUTES as readonly string[]).includes(segment);
-  const hideLegacyHeader = isRedesigned || NO_LEGACY_HEADER_ROUTES.has(segment);
-  const mobileFallbackClass = isRedesigned ? "" : getMobileFallbackClass(segment);
+  /** OLD VERSION */
+  const { mode } = useInterface();
+  const legacy = mode === "legacy";
+  const ActiveSidebar = legacy ? LegacySidebar : Sidebar;
+  const ActiveHeader = legacy ? LegacyHeader : Header;
+  const ActiveChat = legacy ? LegacyChat : Chat;
+  const ActiveMessages = legacy ? LegacyMessages : Fragment;
+  const isRedesigned = !legacy && (REDESIGNED_ROUTES as readonly string[]).includes(segment);
+  const hideLegacyHeader = !legacy && (isRedesigned || NO_LEGACY_HEADER_ROUTES.has(segment));
+  const mobileFallbackClass = legacy || isRedesigned ? "" : getMobileFallbackClass(segment);
 
   const isOwner = Boolean(user?.id && user?.main_admin_id && user.id === user.main_admin_id);
   const blocked =
@@ -44,12 +58,18 @@ export default function DashboardClient({
   return (
     <UserProvider user={user}>
       <DateProvider>
+        <ActiveMessages>
         <MobileFallbackStyles />
-        <Sidebar user={user} />
+        {/* OLD VERSION */}
+        <ActiveSidebar user={user} />
 
-        <div className={`${shellStyles.main} ${isRedesigned ? shellStyles.mainRedesigned : ""} ${mobileFallbackClass}`.trim()}>
+        <div
+          id={legacy ? "legacy-content" : undefined}
+          data-legacy-route={legacy ? segment : undefined}
+          className={legacy ? undefined : `${shellStyles.main} ${isRedesigned ? shellStyles.mainRedesigned : ""} ${mobileFallbackClass}`.trim()}
+        >
           {!hideLegacyHeader && (
-            <Header
+            <ActiveHeader
               user_name={user.name}
               user_role={user.role}
               user_id={user.id}
@@ -57,7 +77,7 @@ export default function DashboardClient({
           )}
 
           {SIDEBAR_LEGACY_UI.showChat ? (
-            <Chat
+            <ActiveChat
               class_name="mobile_chat chat"
               openChat={openChat}
               setOpenChat={setOpenChat}
@@ -85,10 +105,13 @@ export default function DashboardClient({
               </div>
             </div>
           ) : (
-            children
+            canSeeSection(user, segment) ? (
+              legacy ? <LegacyPage>{children}</LegacyPage> : children
+            ) : <div role="alert">{interfaceText("accessDenied")}</div>
           )}
           <FeedbackWidget />
         </div>
+        </ActiveMessages>
       </DateProvider>
     </UserProvider>
   );

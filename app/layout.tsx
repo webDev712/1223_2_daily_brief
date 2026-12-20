@@ -1,5 +1,6 @@
 import { Geist, Geist_Mono, Inter } from "next/font/google";
 import "bootstrap/dist/css/bootstrap.min.css";
+import focusStyles from "./src/ui/Focus.module.css";
 import AppToaster from "./src/components/AppToaster";
 import "./styles/tokens.css";
 import "./globals.css";
@@ -42,7 +43,7 @@ export default async function RootLayout({
       lang={locale}
       className={`${geistSans.variable} ${geistMono.variable} ${inter.variable}`}
     >
-      <body>
+      <body className={focusStyles.scope}>
         <NextIntlClientProvider
           locale={locale}
           messages={messages}

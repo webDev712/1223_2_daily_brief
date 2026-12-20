@@ -1,0 +1,625 @@
+.brief-history .table {
+    border-radius: 16px;
+    border: 1px solid #F2F4F7;
+    box-shadow: 0 0 4px 1px #1018280a;
+    overflow: hidden !important;
+}
+
+.brief-history .table > label{
+    display: flex;
+    flex-direction: row;
+    padding: 10px 20px;
+    background-color: white;
+    cursor: pointer;
+}
+
+.brief-history .table > label:has(input[type="checkbox"]:checked){
+    flex-wrap: wrap;
+}
+
+.brief-history .table > label > b{
+    height: 0px;
+    width: 0;
+    overflow: hidden;
+    font-weight: 400;
+    padding: 10px 0;
+    transition: none;
+}
+
+.brief-history .table > label > b *{
+    background-color: transparent;
+}
+
+.brief-history .table > label > b > div:nth-child(1),
+.brief-history .table > label > b > div:nth-child(3){
+    color: #0a0c10;
+    font-weight: 600;
+    margin: 2px 0 5px 0;
+}
+
+.brief-history .table > label > b > div:nth-child(2) > div,
+.brief-history .table > label > b > div:nth-child(4) > div {
+    display: flex;
+    gap: 2px 10px;
+}
+
+.brief-history .table > label > b > div:nth-child(2) > div > div:nth-child(1){
+    width: 25px;
+    height: 25px;
+    background-position: center;
+    background-size: 20px;
+    margin: auto 0;
+}
+
+.brief-history .table > label > b .high{
+    background-image: url("../assets/high.svg");
+}
+
+.brief-history .table > label > b .moderate{
+    background-image: url("../assets/medium.svg");
+}
+
+.brief-history .table > label > b .info{
+    background-image: url("../assets/info.svg");
+}
+
+.brief-history .table > label > b > div:nth-child(2) > div > div:nth-child(2){
+    color: #0a0c10;
+    font-size: 14px;
+    margin: auto 0;
+}
+
+.brief-history .table > label > b > div:nth-child(2) > div > div:nth-child(3){
+    text-wrap-mode: nowrap;
+    width: max-content;
+    color: #9ca3af;
+    font-size: 12px;
+    margin: auto 0 auto auto;
+}
+
+.brief-history .table > label > b > div:nth-child(4) > div {
+    padding-left: 20px;
+    background-image: url("../assets/round_select_0.png");
+    background-size: 13px;
+    background-position: left 7px center;
+}
+
+.brief-history .table > label > b > div:nth-child(4) > div.checked{
+    background-image: url("../assets/round_select_1.png");
+}
+
+.brief-history .table > label > b > div:nth-child(4) > div > div:first-child.do-not-roll-next-brief,
+.brief-history .table > label > b > div:nth-child(4) > div > div:first-child.roll-next-brief{
+    background-image: url("../assets/task_do_roll_to_the_next_day.png");
+    width: 40px;
+    height: 40px;
+    min-width: 40px;
+    max-width: 40px;
+    background-size: 30px;
+    background-position: center;
+    display: block;
+    position: relative;
+}
+
+.brief-history .table > label > b > div:nth-child(4) > div > div.do-not-roll-next-brief::before,
+.brief-history .table > label > b > div:nth-child(4) > div > div.roll-next-brief::before{
+    content: "This task rolls to the next brief.";
+    display: none;
+    width: 270px;
+    padding: 3px 10px;
+    background-color: #cfcfcf;
+    z-index: 1;
+    position: absolute;
+    font-weight: 600;
+    color: #18253f;
+    font-style: italic;
+    left: 40px;
+    bottom: 30px;
+    border-radius: 5px;
+}
+
+.brief-history .table > label > b > div:nth-child(4) > div > div.do-not-roll-next-brief:not(.d):hover:before,
+.brief-history .table > label > b > div:nth-child(4) > div > div.roll-next-brief:not(.d):hover:before{
+    display: block;
+}
+
+.brief-history .table > label > b > div:nth-child(4) > div > div.do-not-roll-next-brief::before{
+    content: "This task DOES NOT rolls to the next brief.";
+    width: 340px;
+}
+
+.brief-history .table > label > b > div:nth-child(4) > div > div:first-child.do-not-roll-next-brief{
+    background-image: url("../assets/task_dont_roll_next_day.png");
+}
+
+.brief-history .table > label > b > div:nth-child(4) > div > div:nth-child(2){
+    margin: auto 0;
+}
+
+.brief-history .table > label > b > div:nth-child(4) > div > div:nth-child(3){
+    margin: auto 0 auto auto;
+    width: 200px;
+    min-width: 200px;
+    max-width: 200px;
+    text-align: right;
+    color: #9ca3af;
+    font-size: 12px;
+    line-height: 24px;
+}
+
+.brief-history .table > label > b > div:nth-child(2),
+.brief-history .table > label > b > div:nth-child(4){
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+.brief-history .table > label > b h1{
+    width: 100%;
+    color: #6b7280;
+    text-align: left;
+    font-size: 14px;
+    font-style: italic;
+    overflow: hidden;
+    padding: 5px 0 0 10px;
+    margin: 0;
+}
+
+.brief-history .table > label:has(input[type="checkbox"]:checked) > b{
+    flex-basis: 100%;
+    height: max-content;
+}
+
+.brief-history .table > label:nth-child(n + 2):hover{
+    background-color: #eae1ff3f;
+}
+
+.brief-history .table > label + label:has( + label){
+    border-bottom: 2px solid #F2F4F7;
+    cursor: pointer;
+}
+
+.brief-history .table > label:first-child{
+    background-color: #F7F8FC;
+    border: 2px solid #F2F4F7;
+}
+
+.brief-history .table > label:first-child > div{
+    color: #98A2B3 !important;
+    font-weight: 600 !important;
+    font-size: 14px !important;
+    background-image: none !important;
+    justify-content: left !important;
+}
+
+.brief-history .table > label > div{
+    text-align: left;
+    flex: 1;
+    margin: auto 0;
+}
+
+.brief-history .table > label > div:nth-child(1){
+    width: 140px;
+    color: #101828;
+    font-weight: 600;
+    font-size: 14px;
+}
+
+.brief-history .table > label > div:nth-child(1) * {
+    background-color: transparent;
+}
+
+.brief-history .table > label > div:nth-child(1) span{
+    color: #98A2B3;
+    font-size: 12px;
+    font-weight: 400;
+}
+
+.brief-history .table > label > div:nth-child(2){
+    width: 130px;
+    color: #101828;
+    font-weight: 600;
+    font-size: 14px;
+}
+
+.brief-history .table > label > div:nth-child(3){
+    width: 160px;
+    min-width: 160px;
+    display: flex;
+    gap: 2px;
+    justify-content: start;
+    flex-wrap: wrap;
+}
+
+.brief-history .table > label > div:nth-child(3) > div:nth-child(2){
+    margin-left: 40px;
+}
+
+.brief-history .table > label > div:nth-child(3) > div:nth-child(3),
+.brief-history .table > label > div:nth-child(3) > div:first-child{
+    background-color: transparent;
+    margin: 0 auto;
+    text-align: left;
+    width: 100%;
+}
+
+.brief-history .table > label > div:nth-child(3) div:nth-child(3) > div:nth-child(2),
+.brief-history .table > label > div:nth-child(3) div:first-child > div:nth-child(2){
+    color: #98a2b3;
+    background-color: transparent !important;
+}
+
+.brief-history .table > label > div:nth-child(3) > div:nth-child(2){
+    color: #98a2b3;
+    background-color: transparent;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+.brief-history .table > label > div:nth-child(3) > div:first-child{
+    flex-wrap: nowrap;
+    display: flex;
+    gap: 10px;
+}
+
+.brief-history .table > label > div:nth-child(3) > div:nth-child(2) > div:first-child,
+.brief-history .table > label > div:nth-child(3) > div:nth-child(2) > div:nth-child(3){
+    flex-wrap: nowrap;
+    display: flex;
+    gap: 5px;
+    flex-basis: 100%;
+}
+
+.brief-history .table > label > div:nth-child(3) > div:first-child:has(+ div + div){
+    margin-left: 0;
+}
+
+.brief-history .table > label > div:nth-child(3).duty-employees .duty-employee-item{
+    flex-wrap: nowrap;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-basis: 100%;
+    width: 100%;
+    margin: 0;
+    text-align: left;
+    background-color: transparent;
+}
+
+.brief-history .table > label > div:nth-child(3).duty-employees .duty-employee-item > div:nth-child(2){
+    color: black;
+    background-color: transparent !important;
+}
+
+.brief-history .table > label > b a.view-brief-link{
+    display: inline-block;
+    margin-top: 10px;
+    text-decoration: none;
+    color: white;
+    background-color: #4361EE;
+}
+
+.brief-history .table > label:first-child > div:nth-child(3){
+    flex: 1;
+    display: block;
+    text-align: left;
+}
+
+.brief-history .table > label > div:nth-child(4){
+    width: 100px;
+    color: #667085;
+    font-weight: 400;
+    font-size: 14px;
+    text-align: center;
+}
+
+.brief-history .table > label:first-child > div:nth-child(4){
+    display: block;
+    text-align: center;
+}
+
+.brief-history .table > label > div:nth-child(5){
+    width: 100px;
+    font-size: 14px
+}
+
+.brief-history .table > label > div:nth-child(6){
+    display: flex;
+    width: 100px;
+    padding: 0 10px;
+    gap: 10px;
+    font-weight: 500;
+}
+
+.brief-history .table > label > div:nth-child(6) > div:nth-child(1){
+    width: 50px;
+    background-color: transparent;
+}
+
+.brief-history .table > label:first-child > div:nth-child(6){
+    display: block;
+    text-align: left;
+}
+
+.brief-history .table > label > div:nth-child(6) .progress-bar{
+    width: 50px;
+    margin: auto 0;
+    height: 6px !important;
+}
+
+.brief-history .table > label > div:nth-child(7) > div:nth-child(2){
+    width: 100px;
+    background-repeat: no-repeat;
+    background-position: left center;
+    padding-left: 20px;
+    color: #98A2B3;
+}
+
+.brief-history .table > label:first-child > div:nth-child(7){
+    padding-left: 0;
+}
+
+.brief-history .table > label > div:nth-child(7) > div:nth-child(2).yellow{
+    color: #F79009;
+    background-image: url("../assets/medium.svg");
+}
+
+.brief-history .table > label > div:nth-child(7) > div:nth-child(2).red{
+    color: #F04438;
+    background-image: url("../assets/high.svg");
+}
+
+.brief-history .table > label > div:nth-child(8) > div:nth-child(2){
+    width: 100px;
+    background-image: url("../../../public/task.svg");
+    background-repeat: no-repeat;
+    background-position: left center;
+    padding-left: 20px;
+    color: #667085;
+}
+
+.brief-history .table > label:first-child > div:nth-child(8){
+    padding-left: 0;
+}
+
+.brief-history .table > label > div:nth-child(9){
+    width: 100px;
+    font-size: 14px;
+}
+
+.brief-history .table > label:first-child > div:nth-child(9){
+    display: block;
+    text-align: left;
+}
+
+.brief-history .table > label > input[type="checkbox"]{
+    display: none;
+}
+
+.brief-history .filters{
+    display: flex;
+    gap: 12px;
+    margin-bottom: 30px;
+}
+
+.brief-history .filters select:first-child{
+    width: 250px;
+}
+
+.brief-history .filters select{
+    width: 150px;
+    background-color: white;
+    border: 1px solid #EAECF0;
+    border-radius: 10px;
+    padding: 5px 8px;
+    padding-right: 10px;
+}
+
+.brief-history .filters > :last-child{
+    padding: 5px 20px;
+    border-radius: 8px;
+    margin-left: auto;
+}
+
+.brief-history .confirm .filters select{
+        width: auto;
+    background-color: white;
+    border: 1px solid #EAECF0;
+    border-radius: 10px;
+    padding: 5px 8px;
+    padding-right: 10px;
+
+}
+
+.brief-history .confirm .filters{
+    margin-bottom: 0;
+}
+
+.mobile{
+    display: none !important;
+}
+
+.brief-history .confirm > div{
+    position: relative;
+    min-height: 100px;
+    width: 80vw;
+}
+
+.brief-history .confirm > div >.x{
+    right: 10px;
+    top: 10px;
+    position: absolute;
+}
+
+.brief-history .confirm > div > div:nth-child(4){
+    flex-direction: column;
+}
+
+.brief-history .table > label div {
+    background: transparent;
+}
+
+.brief-history .finding-list-finding > div{
+    display: flex;
+    gap: 5px;
+}
+
+.brief-history .finding-list-finding > div > *{
+    margin: auto 0;
+}
+
+.brief-history .finding-list-finding .user-circle > div{
+    border-radius: 50px !important;
+}
+
+.brief-history .finding-list-finding > div:first-child * {
+    margin: auto 0;
+}
+
+@media (max-width: 500px) {
+    .brief-history .filters{
+        flex-direction: column;
+    }
+
+    .brief-history .filters > select{
+        width: 100% !important;
+    }
+
+    .table-wrapper {
+        width: 100%;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    .table {
+        width: max-content;
+
+        width: 100%;
+    }
+
+    .brief-history .table > label > b > div:nth-child(2) > div,
+    .brief-history .table > label > b > div:nth-child(4) > div {
+        flex-wrap: wrap;
+    }
+    
+
+    .brief-history .table > label > b > div:nth-child(2) > div > div:last-child,
+    .brief-history .table > label > b > div:nth-child(4) > div > div:last-child {
+        flex-basis: 100%;
+    }
+
+    .brief-history .table > label{
+        flex-direction: column;
+        width: 100%;
+        gap: 10px;
+    }
+
+    .brief-history .table > label:first-child{
+        display: none;
+    }
+
+    .brief-history .table > label > div{
+        width: 100% !important;
+        display: grid !important;
+        padding: 0 !important;
+        grid-template-columns: 100px 1fr !important;
+        gap: 40px !important;
+    }
+
+    .brief-history .table > label * {
+        font-size: 16px;
+    }
+
+    .brief-history .table > label > div:first-child > :nth-child(2){
+        display: flex;
+        gap: 5px;
+    }
+
+    .brief-history .table > label > div:first-child > :nth-child(2) > :nth-child(2) {
+        margin: auto 0;
+    }
+
+    .brief-history .table > label > div:first-child > :nth-child(2) > :nth-child(2):not(.today){
+        display: none;
+    }
+
+    .brief-history .mobile {
+        display: block !important;
+        padding: 0 !important;
+        font-weight: 600;
+        width: 100px !important; 
+        position: relative;
+        text-align: left;
+        margin: auto 0 !important;
+    }
+
+    .brief-history .mobile + * {
+        text-align: left;
+        margin: auto 0;
+    }
+
+    .duty-employees > :nth-child(2){
+        display: flex;
+        gap: 5px;
+        margin: 0 !important;
+    }
+
+    .duty-employees > :nth-child(2) > div{
+        display: flex;
+        gap: 5px;
+    }
+
+    .brief-history .table > label > div:nth-child(3) > div:nth-child(2){
+        margin: 0;
+        padding: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+    }
+
+    .brief-history .table > label .progress-bar {
+        width: 100% !important;
+    }
+
+    .brief-history .table > label:has(input[type="checkbox"]:checked) > b{
+        width: 100%;
+    }
+
+    .brief-history .table > label > b > div:nth-child(4) > div{
+        padding-left: 30px;
+    }
+
+    .brief-history .table > label > b > div:nth-child(4) > div > div.do-not-roll-next-brief:not(.d):hover:before, 
+    .brief-history .table > label > b > div:nth-child(4) > div > div.roll-next-brief:not(.d):hover:before {
+        width: 150px;
+    }
+
+    .brief-history .filters > :last-child{
+        width: 100% !important;
+        flex-basis: 100% !important;
+        max-width: unset !important;
+        min-width: unset !important;
+        text-align: center;
+    }
+
+    .brief-history .confirm .filters > :last-child{
+        width: auto !important;
+        flex-basis: 100% !important;
+        max-width: unset !important;
+        min-width: unset !important;
+        text-align: left;
+    }
+
+    .brief-history .finding-list-finding > div > *{
+        line-break: anywhere;
+    }
+
+    .brief-history .finding-list-finding > div:first-child{
+        flex-wrap: wrap;
+    }
+
+    .brief-history .confirm .filters{
+        gap: 5px;
+    }
+}

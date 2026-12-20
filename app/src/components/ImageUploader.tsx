@@ -1,4 +1,6 @@
 "use client";
+/** OLD VERSION */
+import { interfaceFetch as fetch } from "@/lib/interfaceRequests";
 
 import imageCompression from "browser-image-compression";
 import { toast } from "sonner";

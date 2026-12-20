@@ -1,4 +1,6 @@
 'use client';
+/** OLD VERSION */
+import { interfaceFetch as fetch } from "@/lib/interfaceRequests";
 
 import { useEffect, useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';

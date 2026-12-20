@@ -109,12 +109,6 @@
   color: var(--db-text-primary);
 }
 
-.closeBtn:focus-visible {
-  outline: none;
-  border-color: var(--db-brand);
-  box-shadow: var(--db-focus-brand);
-}
-
 .statsGrid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -282,12 +276,6 @@
   font-size: 13px;
   box-sizing: border-box;
   box-shadow: var(--db-shadow-xs);
-}
-
-.targetInput:focus {
-  outline: none;
-  border-color: var(--db-brand);
-  box-shadow: var(--db-focus-brand);
 }
 
 .targetHint {

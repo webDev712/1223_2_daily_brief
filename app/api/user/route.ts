@@ -1,22 +1,22 @@
 import { NextResponse } from "next/server";
 import sql from "@/lib/db"
-import { auth } from "@/auth";
+import { getCurrentUser } from "@/lib/auth";
 import { escapeHtml, getAppBaseUrl, sendEmail } from "@/lib/mailer";
 
 export async function GET(request: Request) {
     try{
-        const session = await auth();
+        const currentUser = await getCurrentUser();
 
-        if (!session?.user) {
+        if (!currentUser) {
             return NextResponse.json(
                 { error: "Unauthorized" },
                 { status: 401 }
             );
         }
 
-        const user_id = session.user.id;
-        const company_id = session.user.company_id;
-        const permissions = session.user.permissions;
+        const user_id = currentUser.id;
+        const company_id = currentUser.company_id;
+        const permissions = currentUser.permissions;
 
         // await requireRole("lead");
         const { searchParams } = new URL(request.url);
@@ -38,18 +38,18 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
     try {
-        const session = await auth();
+        const currentUser = await getCurrentUser();
 
-        if (!session?.user) {
+        if (!currentUser) {
             return NextResponse.json(
                 { error: "Unauthorized" },
                 { status: 401 }
             );
         }
 
-        const user_id = session.user.id;
-        const company_id = session.user.company_id;
-        const permissions = session.user.permissions;
+        const user_id = currentUser.id;
+        const company_id = currentUser.company_id;
+        const permissions = currentUser.permissions;
 
         const body = await request.json();
 
@@ -77,6 +77,12 @@ export async function POST(request: Request) {
             email = rows[0].email;
             name = rows[0].name;
         } else {
+            const allowedRole = await sql`
+                SELECT r.id FROM role r JOIN company c ON c.id = r.company_id
+                WHERE r.id = ${user_role} AND r.company_id = ${company_id} AND lower(trim(r.name)) <> 'owner'
+                    AND (c.main_admin_id = ${user_id}::uuid OR ${permissions.add_users === true})
+            `;
+            if (!allowedRole.length) return NextResponse.json({error:"Forbidden"}, {status:403});
             const existingUser = await sql`
                 SELECT id
                 FROM website_user
@@ -380,14 +386,14 @@ export async function POST(request: Request) {
 
 export async function PUT(request: Request) {
     try {
-        const session = await auth();
-        if (!session?.user) {
+        const currentUser = await getCurrentUser();
+        if (!currentUser) {
             return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
         }
-        const user_id = session.user.id;
-        const company_id = session.user.company_id;
+        const user_id = currentUser.id;
+        const company_id = currentUser.company_id;
         const owner = await sql`SELECT id FROM company WHERE id = ${company_id} AND main_admin_id = ${user_id}::uuid`;
-        if (!owner.length && !session.user.permissions.add_users) {
+        if (!owner.length && !currentUser.permissions.add_users) {
             return NextResponse.json({ error: "Forbidden" }, { status: 403 });
         }
         const { id, email, name, phone, lead_letter, role_id, department_id } = await request.json();
@@ -403,7 +409,9 @@ export async function PUT(request: Request) {
             SET email = ${email}, name = ${name}, phone = ${phone}, lead_letter = ${lead_letter},
                 role_id = ${role_id}, department_id = ${normalizedDepartmentId}
             WHERE w.id = ${id} AND w.company_id = ${company_id}
-                AND EXISTS (SELECT 1 FROM role WHERE id = ${role_id} AND company_id = ${company_id})
+                AND EXISTS (SELECT 1 FROM role r JOIN role old ON old.id = w.role_id
+                    WHERE r.id = ${role_id} AND r.company_id = w.company_id AND old.company_id = w.company_id
+                    AND (r.id = old.id OR (lower(trim(r.name)) <> 'owner' AND lower(trim(old.name)) <> 'owner')))
                 AND (${normalizedDepartmentId}::uuid IS NULL OR EXISTS (SELECT 1 FROM department WHERE id = ${normalizedDepartmentId}::uuid AND company_id = ${company_id}))
                 AND (${owner.length > 0} OR w.id <> ${user_id}::uuid OR (w.role_id = ${role_id} AND w.department_id IS NOT DISTINCT FROM ${normalizedDepartmentId}::uuid))
             RETURNING w.id;
@@ -420,18 +428,18 @@ export async function PUT(request: Request) {
 
 export async function PATCH(request: Request) {
     try{
-        const session = await auth();
+        const currentUser = await getCurrentUser();
 
-        if (!session?.user) {
+        if (!currentUser) {
             return NextResponse.json(
                 { error: "Unauthorized" },
                 { status: 401 }
             );
         }
 
-        const user_id = session.user.id;
-        const company_id = session.user.company_id;
-        const permissions = session.user.permissions;
+        const user_id = currentUser.id;
+        const company_id = currentUser.company_id;
+        const permissions = currentUser.permissions;
 
         const body = await request.json()
 
@@ -485,8 +493,8 @@ export async function PATCH(request: Request) {
                 WHERE id = ${id} AND company_id = ${company_id};
             `;
         } else {
-            await sql`
-                UPDATE website_user
+            const updated = await sql`
+                UPDATE website_user w
                 SET
                     email = ${email},
                     name = ${name},
@@ -495,8 +503,15 @@ export async function PATCH(request: Request) {
                     archived = ${archived},
                     role_id = COALESCE(${role_id ?? null}, role_id),
                     department_id = ${normalizedDepartmentId}
-                WHERE id = ${id} AND company_id = ${company_id};
+                WHERE w.id = ${id} AND w.company_id = ${company_id}
+                    AND EXISTS (SELECT 1 FROM role r JOIN role old ON old.id = w.role_id
+                        WHERE r.id = COALESCE(${role_id ?? null}::uuid, w.role_id)
+                          AND r.company_id = w.company_id AND old.company_id = w.company_id
+                          AND (r.id = old.id OR (lower(trim(r.name)) <> 'owner' AND lower(trim(old.name)) <> 'owner')))
+                    AND NOT EXISTS (SELECT 1 FROM company c WHERE c.id = w.company_id AND c.main_admin_id = w.id AND ${archived === true})
+                RETURNING w.id;
             `;
+            if (!updated.length) return NextResponse.json({error:"Invalid role or user"}, {status:400});
         }
         return NextResponse.json({
             success: true,

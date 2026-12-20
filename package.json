@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
+    "dev": "RAYON_NUM_THREADS=3 nice -n 5 next dev",
     "build": "next build",
     "start": "next start",
     "lint": "eslint"

@@ -44,12 +44,6 @@
   color: var(--db-text-muted);
 }
 
-.control:focus {
-  outline: none;
-  border-color: var(--db-brand);
-  box-shadow: var(--db-focus-brand);
-}
-
 .control:disabled {
   background-color: var(--db-bg-muted);
   color: var(--db-text-secondary);

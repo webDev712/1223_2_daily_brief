@@ -47,11 +47,6 @@
   color: var(--db-text-primary);
 }
 
-.tab:focus-visible {
-  outline: none;
-  box-shadow: var(--db-focus-brand);
-}
-
 .tabActive {
   background-color: var(--db-bg-surface);
   color: var(--db-text-primary);

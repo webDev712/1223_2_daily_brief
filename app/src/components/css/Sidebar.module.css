@@ -55,11 +55,6 @@
   margin-bottom: 4px;
 }
 
-.brandLink:focus-visible {
-  outline: none;
-  box-shadow: var(--db-focus-brand);
-}
-
 .logoTile {
   width: 36px;
   height: 36px;
@@ -142,11 +137,6 @@
   color: var(--db-text-inverse);
 }
 
-.navItem:focus-visible {
-  outline: none;
-  box-shadow: var(--db-focus-brand);
-}
-
 .navItemActive {
   background-color: var(--db-brand);
   color: var(--db-text-inverse);
@@ -195,8 +185,7 @@
   transition: opacity 0.15s ease;
 }
 
-.navItem:hover .tooltip,
-.navItem:focus-visible .tooltip {
+.navItem:hover .tooltip {
   opacity: 1;
 }
 
@@ -256,11 +245,6 @@
 
 .sidebarExpanded .avatarBtn:hover {
   background-color: var(--db-sidebar-hover);
-}
-
-.avatarBtn:focus-visible {
-  outline: none;
-  box-shadow: var(--db-focus-brand);
 }
 
 .avatarCircle {

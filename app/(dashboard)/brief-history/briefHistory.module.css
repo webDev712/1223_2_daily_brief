@@ -48,11 +48,6 @@
   background-color: var(--db-bg-page);
 }
 
-.iconActionBtn:focus-visible {
-  outline: none;
-  box-shadow: var(--db-focus-brand);
-}
-
 .iconActionBtn:disabled {
   opacity: 0.5;
   cursor: not-allowed;
@@ -123,12 +118,6 @@
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
-.filterSelect:focus {
-  outline: none;
-  border-color: var(--db-brand);
-  box-shadow: var(--db-focus-brand);
-}
-
 .filtersSpacer {
   flex: 1;
   min-width: 8px;
@@ -170,12 +159,6 @@
 
 .searchInput::placeholder {
   color: var(--db-text-muted);
-}
-
-.searchInput:focus {
-  outline: none;
-  border-color: var(--db-brand);
-  box-shadow: var(--db-focus-brand);
 }
 
 .periodCaption {
@@ -226,11 +209,6 @@
 .kpiCard:hover {
   border-color: var(--db-border-strong);
   box-shadow: var(--db-shadow-xs);
-}
-
-.kpiCard:focus-visible {
-  outline: none;
-  box-shadow: var(--db-focus-brand);
 }
 
 .kpiCardActive {
