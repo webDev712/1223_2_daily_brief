@@ -12,12 +12,15 @@ import "swiper/css/navigation";
 import "swiper/css/pagination";
 import "swiper/css/scrollbar";
 
-import { PlanCards, startGoogle, type Offer } from "./Purchase";
+import { PlanCards, useGoogleStart, type Offer } from "./Purchase";
 
 export default function Landing({ plans }: { plans: Offer[] }) {
+    const { startGoogle, progress } = useGoogleStart();
     const tutorials = getTutorials();
 
     return (
+        <>
+        {progress}
         <div className="landing">
             <div className="header">
                 <strong>Daily Brief</strong>
@@ -76,7 +79,7 @@ export default function Landing({ plans }: { plans: Offer[] }) {
             <div className="block block_3">
                 <h4>Choose a plan for your team</h4>
                 <h5>Every plan includes the same tools. Pick the number of people who need access.</h5>
-                <PlanCards plans={plans} />
+                <PlanCards plans={plans} startGoogle={startGoogle} />
                 <div className='small-block-blue'>
                     <h3>Move work forward, together</h3>
                     <h4>Make every workday easier.</h4>
@@ -130,5 +133,6 @@ export default function Landing({ plans }: { plans: Offer[] }) {
                 </div>
             </div>
         </div>
+        </>
     )
 }

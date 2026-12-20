@@ -1,5 +1,6 @@
 "use client";
 
+import { toast } from "sonner";
 import { signIn, signOut } from "next-auth/react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Button } from "../src/ui/Button";
@@ -20,9 +21,54 @@ const benefits = [
     "Team chat and file sharing",
 ];
 
-export function startGoogle(planId?: string) {
-    const redirectTo = planId ? `/landing?plan=${encodeURIComponent(planId)}` : "/";
-    return signIn("google", { redirectTo }, { prompt: "select_account" });
+export function useGoogleStart() {
+    const dialog = useRef<HTMLDialogElement>(null);
+    const pending = useRef<number | null>(null);
+
+    function reset() {
+        if (pending.current !== null) window.clearTimeout(pending.current);
+        pending.current = null;
+        dialog.current?.close();
+    }
+
+    useEffect(() => {
+        const restore = (event: PageTransitionEvent) => { if (event.persisted) reset(); };
+        window.addEventListener("pageshow", restore);
+        return () => {
+            window.removeEventListener("pageshow", restore);
+            reset();
+        };
+    }, []);
+
+    async function startGoogle(planId?: string) {
+        if (pending.current !== null || !dialog.current) return;
+        dialog.current.showModal();
+        const fail = () => {
+            reset();
+            toast.error("Couldn’t open Google sign-in. Please try again.");
+        };
+        const attempt = window.setTimeout(fail, 30000);
+        pending.current = attempt;
+        const redirectTo = planId ? `/landing?plan=${encodeURIComponent(planId)}` : "/";
+        try {
+            const result = await signIn("google", { redirectTo, redirect: false }, { prompt: "select_account" });
+            if (pending.current !== attempt) return;
+            if (!result?.ok || result.error || !result.url) return fail();
+            window.location.assign(result.url);
+        } catch {
+            if (pending.current === attempt) fail();
+        }
+    }
+
+    const progress = (
+        <dialog ref={dialog} className={styles.googleProgress} aria-label="Google sign-in" onCancel={reset}>
+            <div role="status">
+                <span className="spinner-border spinner-border-sm" aria-hidden="true" />
+                Opening Google sign-in…
+            </div>
+        </dialog>
+    );
+    return { startGoogle, progress };
 }
 
 function Details({ plan }: { plan: Offer }) {
@@ -41,7 +87,7 @@ function Details({ plan }: { plan: Offer }) {
     );
 }
 
-export function PlanCards({ plans }: { plans: Offer[] }) {
+export function PlanCards({ plans, startGoogle }: { plans: Offer[]; startGoogle: (planId: string) => void }) {
     if (!plans.length) return <p className={styles.empty}>Plans are temporarily unavailable.</p>;
     return (
         <div className={styles.cards}>
@@ -72,6 +118,7 @@ export function Setup({ identity, plans, canceled, planId, available }: {
     canceled: boolean;
     planId?: string;
 }) {
+    const { startGoogle, progress } = useGoogleStart();
     const [selected, setSelected] = useState(planId || "");
     const company = useRef<HTMLInputElement>(null);
     const owner = useRef<HTMLInputElement>(null);
@@ -165,6 +212,7 @@ export function Setup({ identity, plans, canceled, planId, available }: {
                     </> : <p role="alert">Plans are temporarily unavailable. Please try again later.</p>}
                 </section>
             </form>
+            {progress}
         </Frame>
     );
 }

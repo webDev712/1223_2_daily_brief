@@ -218,3 +218,34 @@
     font-size: 16px;
   }
 }
+
+.googleProgress {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: fit-content;
+  max-width: calc(100vw - 32px);
+  padding: 20px 24px;
+  border: 0;
+  border-radius: var(--db-radius-lg);
+  background: var(--db-bg-surface);
+  box-shadow: var(--db-shadow-lg);
+  color: var(--db-text-primary);
+  font: 600 15px/1.5 var(--db-font-sans);
+  transition: none;
+}
+
+.googleProgress::backdrop {
+  background: rgb(16 24 40 / 38%);
+}
+
+.googleProgress > div {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.googleProgress span {
+  flex-shrink: 0;
+  color: var(--db-brand);
+}

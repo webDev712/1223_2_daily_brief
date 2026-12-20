@@ -1,10 +1,11 @@
 'use client';
 
-import { startGoogle } from "../../landing/Purchase";
+import { useGoogleStart } from "../../landing/Purchase";
 import { LoginButton } from "../../src/components/LoginButton";
 import './page.css'
 
 export default function Login() {
+  const { startGoogle, progress } = useGoogleStart();
   return (
     <div className="login">
       <div>
@@ -25,6 +26,7 @@ export default function Login() {
         <span>Can&apos;t log in? Contact your manager</span>
         <div onClick={() => startGoogle()}>Sign Up!</div>
       </div>
+      {progress}
     </div>
   );
 }
