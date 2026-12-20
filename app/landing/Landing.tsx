@@ -15,7 +15,7 @@ import "swiper/css/scrollbar";
 import { PlanCards, useGoogleStart, type Offer } from "./Purchase";
 
 export default function Landing({ plans }: { plans: Offer[] }) {
-    const { startGoogle, progress } = useGoogleStart();
+    const { startGoogle, loginGoogle, progress } = useGoogleStart();
     const tutorials = getTutorials();
 
     return (
@@ -30,7 +30,7 @@ export default function Landing({ plans }: { plans: Offer[] }) {
                     <div className="a" onClick={() => {scrollToElement('links')}}>Links</div>
                 </div>
                 <div>
-                    <LoginButton></LoginButton>
+                    <LoginButton onClick={loginGoogle} />
                     <div className="button-d-bl" onClick={() => startGoogle()}>Get Started</div>
                 </div>
             </div>
@@ -42,7 +42,7 @@ export default function Landing({ plans }: { plans: Offer[] }) {
                     <p>Daily Brief helps teams organize daily operations, manage employees, track tasks, and keep everyone aligned in one simple platform.</p>
                     <div className="flex">
                         <div className="button-d-bl" onClick={() => startGoogle()}>Get Started</div>
-                        <LoginButton></LoginButton>
+                        <LoginButton onClick={loginGoogle} />
                     </div>
                     <div>
                         <span>Quick Setup</span>

@@ -5,7 +5,7 @@ import { LoginButton } from "../../src/components/LoginButton";
 import './page.css'
 
 export default function Login() {
-  const { startGoogle, progress } = useGoogleStart();
+  const { startGoogle, loginGoogle, progress } = useGoogleStart();
   return (
     <div className="login">
       <div>
@@ -22,7 +22,7 @@ export default function Login() {
       <div>
         <div>Welcome!</div>
         <p>Sign in to your account with Google</p>
-        <LoginButton></LoginButton>
+        <LoginButton onClick={loginGoogle} />
         <span>Can&apos;t log in? Contact your manager</span>
         <div onClick={() => startGoogle()}>Sign Up!</div>
       </div>

@@ -39,6 +39,22 @@
   margin: 0;
 }
 
+.title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.badge {
+  padding: 4px 10px;
+  border-radius: var(--db-radius-pill);
+  background: var(--db-brand);
+  color: var(--db-bg-surface);
+  font-size: 12px;
+}
+
 .price {
   display: flex;
   align-items: baseline;
@@ -104,6 +120,8 @@
 }
 
 .page {
+  width: 100%;
+  min-width: 0;
   background: var(--db-bg-page);
   min-height: 100dvh;
   padding: clamp(20px, 5vh, 54px) 18px;

@@ -49,7 +49,7 @@ export async function POST(request: NextRequest) {
 
         if (!plans.length || !plans[0].stripe_price_id) {
             return NextResponse.json(
-                { error: 'Selected plan is unavailable or missing Stripe price' },
+                { error: 'This plan is unavailable. Please choose another plan.' },
                 { status: 400 }
             );
         }
@@ -107,7 +107,7 @@ export async function POST(request: NextRequest) {
         console.error('Stripe Checkout error:', error);
 
         return NextResponse.json(
-            { error: 'Failed to create checkout session' },
+            { error: 'Could not open the payment page. Please try again.' },
             { status: 500 }
         );
     }

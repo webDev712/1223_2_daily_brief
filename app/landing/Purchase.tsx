@@ -40,7 +40,7 @@ export function useGoogleStart() {
         };
     }, []);
 
-    async function startGoogle(planId?: string) {
+    async function openGoogle(redirectTo: string, chooseAccount = false) {
         if (pending.current !== null || !dialog.current) return;
         dialog.current.showModal();
         const fail = () => {
@@ -49,9 +49,8 @@ export function useGoogleStart() {
         };
         const attempt = window.setTimeout(fail, 30000);
         pending.current = attempt;
-        const redirectTo = planId ? `/landing?plan=${encodeURIComponent(planId)}` : "/";
         try {
-            const result = await signIn("google", { redirectTo, redirect: false }, { prompt: "select_account" });
+            const result = await signIn("google", { redirectTo, redirect: false }, chooseAccount ? { prompt: "select_account" } : undefined);
             if (pending.current !== attempt) return;
             if (!result?.ok || result.error || !result.url) return fail();
             window.location.assign(result.url);
@@ -68,7 +67,11 @@ export function useGoogleStart() {
             </div>
         </dialog>
     );
-    return { startGoogle, progress };
+    function startGoogle(planId?: string) {
+        return openGoogle(planId ? `/landing?plan=${encodeURIComponent(planId)}` : "/", true);
+    }
+
+    return { startGoogle, loginGoogle: () => openGoogle("/"), resumeGoogle: () => openGoogle("/reports"), progress };
 }
 
 function Details({ plan }: { plan: Offer }) {
@@ -87,13 +90,21 @@ function Details({ plan }: { plan: Offer }) {
     );
 }
 
+function recommendedPlan(plans: Offer[]) {
+    return plans.length >= 3 ? plans[Math.floor((plans.length - 1) / 2)] : undefined;
+}
+
 export function PlanCards({ plans, startGoogle }: { plans: Offer[]; startGoogle: (planId: string) => void }) {
+    const recommended = recommendedPlan(plans);
     if (!plans.length) return <p className={styles.empty}>Plans are temporarily unavailable.</p>;
     return (
         <div className={styles.cards}>
             {plans.map(plan => (
                 <article key={plan.id} className={styles.card}>
-                    <div className={styles.title}>{plan.name}</div>
+                    <div className={styles.title}>
+                        {plan.name}
+                        {plan === recommended && <span className={styles.badge}>Recommended</span>}
+                    </div>
                     <Details plan={plan} />
                     <Button variant="primary" onClick={() => startGoogle(plan.id)}>Get started with Google</Button>
                 </article>
@@ -124,7 +135,8 @@ export function Setup({ identity, plans, canceled, planId, available }: {
     const owner = useRef<HTMLInputElement>(null);
     const [error, setError] = useState("");
     const [busy, setBusy] = useState(false);
-    const plan = plans.find(item => item.id === selected) || plans[0];
+    const recommended = recommendedPlan(plans);
+    const plan = plans.find(item => item.id === selected) ?? recommended ?? plans[0];
 
     useEffect(() => {
         if (!canceled) return;
@@ -170,7 +182,7 @@ export function Setup({ identity, plans, canceled, planId, available }: {
                 window.location.assign(result.url);
                 return;
             }
-            setError(result.error || "Could not open Stripe. Please try again.");
+            setError(result.error || "Could not open the payment page. Please try again.");
         } catch {
             setError("Could not reach checkout. Please try again.");
         }
@@ -180,7 +192,7 @@ export function Setup({ identity, plans, canceled, planId, available }: {
     return (
         <Frame>
             <h1>Set up your workspace</h1>
-            <p>Confirm your details and choose a plan. You’ll review the payment in Stripe.</p>
+            <p>Confirm your details and choose a plan. You can review your subscription before you pay.</p>
             <form className={styles.setup} onSubmit={pay}>
                 <section className={styles.details}>
                     <h2>Company details</h2>
@@ -199,7 +211,7 @@ export function Setup({ identity, plans, canceled, planId, available }: {
                 </section>
                 <section className={styles.summary}>
                     {plan ? <>
-                        <Field label="Your plan">
+                        <Field label={plan === recommended ? "Your plan · Recommended" : "Your plan"}>
                             <Select disabled={busy} value={plan.id} onChange={e => setSelected(e.target.value)}>
                                 {plans.map(item => <option key={item.id} value={item.id}>{item.name} · Up to {item.max_users} users</option>)}
                             </Select>
@@ -208,7 +220,7 @@ export function Setup({ identity, plans, canceled, planId, available }: {
                         {canceled && !error && <p role="status">Checkout canceled. You can review your details and try again.</p>}
                         {error && <p className={styles.error} role="alert">{error}</p>}
                         {!available && <p role="status">Checkout is temporarily unavailable. Please try again later.</p>}
-                        <Button type="submit" variant="primary" disabled={busy || !available}>{busy ? "Opening Stripe…" : "Continue to Stripe"}</Button>
+                        <Button type="submit" variant="primary" disabled={busy || !available}>{busy ? "Opening payment page…" : "Continue to payment"}</Button>
                     </> : <p role="alert">Plans are temporarily unavailable. Please try again later.</p>}
                 </section>
             </form>
@@ -218,6 +230,7 @@ export function Setup({ identity, plans, canceled, planId, available }: {
 }
 
 export function CheckoutReturn({ sessionId }: { sessionId: string }) {
+    const { progress, resumeGoogle } = useGoogleStart();
     const [attempt, setAttempt] = useState(0);
     const [message, setMessage] = useState("");
     useEffect(() => {
@@ -259,12 +272,13 @@ export function CheckoutReturn({ sessionId }: { sessionId: string }) {
 
     return (
         <Frame>
+            {progress}
             <section className={styles.result} role="status">
                 <h1>{message ? "Check your workspace" : "Setting up your workspace…"}</h1>
                 <p>{message || "Waiting for payment confirmation. Reports will open automatically."}</p>
                 {message && <>
                     <Button variant="primary" onClick={() => { setMessage(""); setAttempt(n => n + 1); }}>Check again</Button>
-                    <Button onClick={() => signIn("google", { redirectTo: "/reports" })}>Sign in with Google</Button>
+                    <Button onClick={resumeGoogle}>Sign in with Google</Button>
                 </>}
             </section>
         </Frame>
