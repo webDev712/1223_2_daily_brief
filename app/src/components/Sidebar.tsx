@@ -236,6 +236,26 @@ export default function Sidebar({ user }: { user: User }) {
 
         <div className={styles.spacer} />
 
+        <button
+          type="button"
+          onClick={toggleExpanded}
+          className={styles.navItem}
+          aria-expanded={expanded}
+          aria-label={expanded ? translation("collapse") : translation("expand")}
+        >
+          <SidebarNavIcon
+            name="expand"
+            className={`${styles.navIcon} ${expanded ? styles.expandIconRotated : ""}`}
+          />
+          {expanded ? (
+            <span key="label" className={styles.navLabel}>{translation("collapse")}</span>
+          ) : (
+            <span key="tooltip" className={styles.tooltip} role="tooltip">
+              {translation("expand")}
+            </span>
+          )}
+        </button>
+
         {(SIDEBAR_LEGACY_UI.showChat || SIDEBAR_LEGACY_UI.showLanguageSwitcher) && (
           <div className={styles.legacyControls}>
             {SIDEBAR_LEGACY_UI.showChat && (
@@ -250,25 +270,6 @@ export default function Sidebar({ user }: { user: User }) {
         <div className={styles.bottomGroup}>
           {/* OLD VERSION */}
           <InterfaceSwitcher className={styles.navItem} iconClassName={styles.navIcon} labelClassName={styles.navLabel} tooltipClassName={styles.tooltip} showLabel={expanded} />
-          <button
-            type="button"
-            onClick={toggleExpanded}
-            className={styles.navItem}
-            aria-expanded={expanded}
-            aria-label={expanded ? translation("collapse") : translation("expand")}
-          >
-            <SidebarNavIcon
-              name="expand"
-              className={`${styles.navIcon} ${expanded ? styles.expandIconRotated : ""}`}
-            />
-            {expanded ? (
-              <span key="label" className={styles.navLabel}>{translation("collapse")}</span>
-            ) : (
-              <span key="tooltip" className={styles.tooltip} role="tooltip">
-                {translation("expand")}
-              </span>
-            )}
-          </button>
 
           {canSeeSettings && (
             <Link
