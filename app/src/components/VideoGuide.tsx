@@ -7,7 +7,6 @@ import { createPortal } from "react-dom";
 import GuidePlayer from "./GuidePlayer";
 import { guides, sectionGuides } from "@/lib/videoGuides";
 import { Button } from "../ui/Button";
-import { useInterface } from "./InterfaceProvider";
 import styles from "./css/VideoGuide.module.css";
 
 function PlayIcon() {
@@ -17,26 +16,6 @@ function PlayIcon() {
       <path d="M6.5 5.3L11.1 8L6.5 10.7V5.3Z" fill="currentColor" />
     </svg>
   );
-}
-
-export function DashboardGuide() {
-  const { mode } = useInterface();
-  const active = usePathname() === "/dashboard" && mode !== "legacy";
-  return active ? <DashboardGuideSlot /> : null;
-}
-
-function DashboardGuideSlot() {
-  const [header, setHeader] = useState<Element | null>(null);
-
-  useEffect(() => {
-    const locate = () => setHeader(document.querySelector(".dashboard.new .select-dep-cont"));
-    const observer = new MutationObserver(locate);
-    observer.observe(document.body, { childList: true, subtree: true });
-    locate();
-    return () => observer.disconnect();
-  }, []);
-
-  return header && createPortal(<VideoGuide />, header);
 }
 
 export default function VideoGuide({ welcome }: { welcome?: string }) {
@@ -61,9 +40,9 @@ export default function VideoGuide({ welcome }: { welcome?: string }) {
 
   return (
     <>
-      <Button size="sm" className={styles.trigger} title={label} aria-label={label}
+      <Button size="iconSm" className={styles.trigger} title={label} aria-label={label}
         aria-haspopup="dialog" onClick={() => setOpen(true)}>
-        <PlayIcon /><b>{label}</b>
+        <PlayIcon />
       </Button>
       {open && createPortal(
         <GuideDialog label={label} section={path.split("/")[1]} close={() => setOpen(false)} />,

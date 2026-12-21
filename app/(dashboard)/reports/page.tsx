@@ -702,11 +702,10 @@ return (
               <div>
                 <h1>Reports</h1>
                 {user?.role && (<span>{capitalize(user?.role)}</span>)}
-                <VideoGuide welcome={welcome} />
               </div>
               <p>Choose which reports appear on each department’s Daily Brief</p>
             </div>
-            {!showSetupView && <>
+            {!showSetupView && (
               <input
                 className="search"
                 type="text"
@@ -714,6 +713,9 @@ return (
                 value={reportSearch}
                 onChange={(e) => setReportSearch(e.target.value)}
               />
+            )}
+            <VideoGuide welcome={welcome} />
+            {!showSetupView && <>
               {canEditReports && (
                 <button
                   type="button"

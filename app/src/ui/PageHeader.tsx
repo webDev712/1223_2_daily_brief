@@ -22,11 +22,13 @@ export function PageHeader({
         <div className={styles.titleRow}>
           <h1 className={styles.title}>{title}</h1>
           {badge && <Badge tone={badgeTone}>{badge}</Badge>}
-          <VideoGuide />
         </div>
         {subtitle && <p className={styles.subtitle}>{subtitle}</p>}
       </div>
-      {controls && <div className={styles.controls}>{controls}</div>}
+      <div className={styles.controls}>
+        <VideoGuide />
+        {controls}
+      </div>
     </div>
   );
 }

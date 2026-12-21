@@ -1,4 +1,5 @@
 import UserCircle from "@/app/src/components/UserCircle";
+import VideoGuide from "@/app/src/components/VideoGuide";
 import { Company, Department, Finding, SavedBrief, User } from "@/lib/types";
 import { Dispatch, SetStateAction, useEffect, useState } from "react";
 import { _Translator } from "next-intl";
@@ -108,6 +109,7 @@ const DashboardHeader = ({company, filters, setFilters, departments, user, t, re
                 )}
             </div>
             <div className={"reload" + (updating ? " is-loading" : "")} aria-busy={updating} title={updating ? t("updating") : undefined} onClick={() => {reload()}}></div>
+            <VideoGuide />
             <div className="flex user-block">
                 <div>
                 <div>{user.name}</div>

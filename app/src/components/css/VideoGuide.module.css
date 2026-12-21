@@ -1,12 +1,9 @@
-.trigger.trigger {
+button.trigger[type="button"][aria-haspopup="dialog"] {
   flex-shrink: 0;
   align-self: center;
-  color: var(--db-brand);
-  border-color: var(--db-brand-border);
-}
-
-.trigger b {
-  font-weight: 600;
+  color: var(--db-text-secondary);
+  border-color: var(--db-border-strong);
+  border-radius: var(--db-radius-sm);
 }
 
 .player, .empty {
@@ -243,10 +240,6 @@
 }
 
 @media (max-width: 850px) {
-  .trigger b {
-    display: none;
-  }
-
   .topics {
     position: absolute;
     inset: 0 0 0 auto;
