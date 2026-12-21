@@ -12,7 +12,7 @@ export function invenassetConfig() {
 }
 
 export function invenassetRequestConfig(request: Request) {
-    const url = new URL(request.url);
+    const url = new URL(process.env.AUTH_URL || process.env.NEXTAUTH_URL || request.url);
     return { ...invenassetConfig(), origin: url.origin,
         redirectUri: new URL("/api/integrations/invenasset/callback", url.origin).toString() };
 }
