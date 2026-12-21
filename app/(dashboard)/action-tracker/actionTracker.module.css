@@ -16,20 +16,19 @@
 .kpiGrid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 14px;
+  gap: 12px;
   width: 100%;
 }
 
 .kpiCard {
   font-family: var(--db-font-sans);
   display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 16px;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
   background-color: var(--db-bg-surface);
   border: 1px solid var(--db-border-subtle);
   border-radius: var(--db-radius-lg);
-  box-shadow: var(--db-shadow-sm);
   text-align: left;
   cursor: pointer;
   box-sizing: border-box;
@@ -47,11 +46,22 @@
   background-color: var(--db-brand-tint);
 }
 
-.kpiCardHeader {
+.kpiCardActive:hover {
+  border-color: var(--db-brand);
+}
+
+.kpiText {
   display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.kpiTop {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  flex-wrap: wrap;
 }
 
 .kpiIconTile {
@@ -71,7 +81,7 @@
 
 .tileWarning {
   background-color: var(--db-warning-tint);
-  color: var(--db-warning);
+  color: var(--db-warning-text);
 }
 
 .tileSuccess {
@@ -88,21 +98,39 @@
   font-size: 12px;
   line-height: 18px;
   font-weight: 500;
-  color: var(--db-text-secondary);
-  flex: 1;
+  color: var(--db-text-primary);
   min-width: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
+.kpiCardActive .kpiHeaderLabel {
+  color: var(--db-brand);
+}
+
 .kpiStat {
-  font-size: 26px;
-  line-height: 30px;
+  font-size: 14px;
+  line-height: 21px;
   font-weight: 700;
-  letter-spacing: -0.02em;
   color: var(--db-text-primary);
   font-variant-numeric: tabular-nums;
+}
+
+.kpiStatDanger {
+  color: var(--db-danger);
+}
+
+.kpiStatWarning {
+  color: var(--db-warning-text);
+}
+
+.kpiStatSuccess {
+  color: var(--db-success-text);
+}
+
+.kpiStatPurple {
+  color: var(--db-purple);
 }
 
 .kpiMeta {
@@ -110,6 +138,9 @@
   line-height: 17px;
   font-weight: 400;
   color: var(--db-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .surfaceCard {

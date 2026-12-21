@@ -663,17 +663,17 @@ export default function ActionTracker() {
                 }));
               }}
             >
-              <div className={styles.kpiCardHeader}>
-                <span className={`${styles.kpiIconTile} ${styles.tileDanger}`}>
-                  <AlertCircleIcon />
+              <span className={`${styles.kpiIconTile} ${styles.tileDanger}`}>
+                <AlertCircleIcon />
+              </span>
+              <span className={styles.kpiText}>
+                <span className={styles.kpiTop}>
+                  <span className={`${styles.kpiStat} ${styles.kpiStatDanger}`}>{unsetCount}</span>
+                  <span className={styles.kpiHeaderLabel}>{t("status.unset")}</span>
                 </span>
-                <span className={styles.kpiHeaderLabel}>
-                  {t("status.unset")}
+                <span className={styles.kpiMeta}>
+                  {t("stats.issuesObservations")}
                 </span>
-              </div>
-              <span className={styles.kpiStat}>{unsetCount}</span>
-              <span className={styles.kpiMeta}>
-                {t("stats.issuesObservations")}
               </span>
             </button>
 
@@ -695,17 +695,17 @@ export default function ActionTracker() {
                 }));
               }}
             >
-              <div className={styles.kpiCardHeader}>
-                <span className={`${styles.kpiIconTile} ${styles.tileWarning}`}>
-                  <ClockIcon />
+              <span className={`${styles.kpiIconTile} ${styles.tileWarning}`}>
+                <ClockIcon />
+              </span>
+              <span className={styles.kpiText}>
+                <span className={styles.kpiTop}>
+                  <span className={`${styles.kpiStat} ${styles.kpiStatWarning}`}>{inProgressCount}</span>
+                  <span className={styles.kpiHeaderLabel}>{t("status.inProgress")}</span>
                 </span>
-                <span className={styles.kpiHeaderLabel}>
-                  {t("status.inProgress")}
+                <span className={styles.kpiMeta}>
+                  {t("stats.issuesObservations")}
                 </span>
-              </div>
-              <span className={styles.kpiStat}>{inProgressCount}</span>
-              <span className={styles.kpiMeta}>
-                {t("stats.issuesObservations")}
               </span>
             </button>
 
@@ -722,17 +722,17 @@ export default function ActionTracker() {
                 }));
               }}
             >
-              <div className={styles.kpiCardHeader}>
-                <span className={`${styles.kpiIconTile} ${styles.tileSuccess}`}>
-                  <CheckCircleIcon />
+              <span className={`${styles.kpiIconTile} ${styles.tileSuccess}`}>
+                <CheckCircleIcon />
+              </span>
+              <span className={styles.kpiText}>
+                <span className={styles.kpiTop}>
+                  <span className={`${styles.kpiStat} ${styles.kpiStatSuccess}`}>{resolvedCount}</span>
+                  <span className={styles.kpiHeaderLabel}>{t("status.resolved")}</span>
                 </span>
-                <span className={styles.kpiHeaderLabel}>
-                  {t("status.resolved")}
+                <span className={styles.kpiMeta}>
+                  {t("stats.issuesObservations")}
                 </span>
-              </div>
-              <span className={styles.kpiStat}>{resolvedCount}</span>
-              <span className={styles.kpiMeta}>
-                {t("stats.issuesObservations")}
               </span>
             </button>
 
@@ -749,17 +749,17 @@ export default function ActionTracker() {
                 }));
               }}
             >
-              <div className={styles.kpiCardHeader}>
-                <span className={`${styles.kpiIconTile} ${styles.tilePurple}`}>
-                  <AlertTriangleIcon />
+              <span className={`${styles.kpiIconTile} ${styles.tilePurple}`}>
+                <AlertTriangleIcon />
+              </span>
+              <span className={styles.kpiText}>
+                <span className={styles.kpiTop}>
+                  <span className={`${styles.kpiStat} ${styles.kpiStatPurple}`}>{highSeverityCount}</span>
+                  <span className={styles.kpiHeaderLabel}>{t("stats.highSeverity")}</span>
                 </span>
-                <span className={styles.kpiHeaderLabel}>
-                  {t("stats.highSeverity")}
+                <span className={styles.kpiMeta}>
+                  {t("stats.issuesObservations")}
                 </span>
-              </div>
-              <span className={styles.kpiStat}>{highSeverityCount}</span>
-              <span className={styles.kpiMeta}>
-                {t("stats.issuesObservations")}
               </span>
             </button>
           </div>
