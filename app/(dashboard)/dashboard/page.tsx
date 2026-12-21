@@ -8,6 +8,7 @@ import Loader from "@/app/src/components/Loader";
 import DashboardHeader from "./components/DashboardHeader";
 import DashboardFourBlock from "./components/DashboardFourBlock";
 import ActivityCalendar from "./components/ActivityCalendar";
+import RequiresAttention from "./components/RequiresAttention";
 import ProductionPPOH from "./components/ProductionPPOH";
 import DepartmentPerformance from "./components/DeparmentPerformance";
 import { useDashboardData } from "./useDashboardData";
@@ -15,66 +16,84 @@ import "./page.css";
 
 export default function Dashboard() {
   const user = useUser();
-  const { today } = useDate();
+  const { today, timezone } = useDate();
   const t = useTranslations("Dashboard");
-  const [month, setMonth] = useState(new Date());
-  const [selected, setSelected] = useState(new Date());
+  const [month, setMonth] = useState(() => new Date(`${today}T12:00:00`));
+  const [selected, setSelected] = useState(() => new Date(`${today}T12:00:00`));
+  const [productionSelected, setProductionSelected] = useState(() => new Date(`${today}T12:00:00`));
   const [filters, setFilters] = useState<{ department: string[] }>({ department: [] });
   const {
-    leads, briefs, company, shifts, updatedAt, activeMainDepartments, calDays, historyRefresh,
-    loading, companyLoading, productionLoading, calendarLoading, updating, loadErrors,
+    leads, briefs, company, shifts, kpis, departments, daysOff, calendarBriefs, historyRefresh,
+    loading, kpiLoading, companyLoading, productionLoading, calendarLoading, updating, loadErrors,
     showProduction, productionDashboardRows, reload,
-  } = useDashboardData(user, selected, month, today);
+  } = useDashboardData(user, selected, month, today, productionSelected);
 
   const visibleBriefs = briefs.filter(b => !filters.department.length || filters.department.includes(b.department_id));
   const fs = visibleBriefs.flatMap(b => b.findings ?? []);
   const fs_high = fs.filter(f => f.type === "high");
   const fs_moderate = fs.filter(f => f.type === "moderate");
+  const kpiDepartments = kpis?.departments.filter(d => !filters.department.length || filters.department.includes(d.id)) ?? [];
+  const kpiBriefs = kpis?.briefs.filter(b => !filters.department.length || filters.department.includes(b.department_id)) ?? [];
+  const calendarDepartments = departments.filter(d => !filters.department.length || filters.department.includes(d.id));
 
   return (
     <div className="dashboard new">
         <div className="flex" aria-busy={updating}>
-          {loading || companyLoading ? <Loader block small /> : loadErrors.briefs || loadErrors.references ? <p role="alert">{t('load_failed')}</p> : <DashboardHeader
+          {loadErrors.kpis || loadErrors.references ? <p role="alert">{t('load_failed')}</p> : kpiLoading || !kpis ? <Loader block small /> : <DashboardHeader
             company={company}
             filters={filters}
             setFilters={setFilters}
-            departments={activeMainDepartments}
+            departments={kpis.departments}
             user={user}
             t={t}
             reload={reload}
-            briefs={briefs}
+            briefs={kpis.briefs}
             fs={fs}
             fs_high={fs_high}
             fs_moderate={fs_moderate}
             updating={updating} />}
-          {loading ? <div className="dashboard-summary-skeleton"><Loader block /><Loader block /><Loader block /><Loader block /></div> : loadErrors.briefs ? <p role="alert">{t('load_failed')}</p> : (
+          {loadErrors.kpis || loadErrors.references ? <p role="alert">{t('load_failed')}</p> : kpiLoading || !kpis ? <div className="dashboard-summary-skeleton"><Loader block /><Loader block /><Loader block /><Loader block /></div> : (
           <DashboardFourBlock
-            updatedAt={updatedAt}
-            briefs={visibleBriefs}
-            filters={filters}
-            fs={fs}
-            fs_high={fs_high}
-            fs_moderate={fs_moderate}
+            updatedAt={kpis.updatedAt}
+            date={today}
+            timezone={timezone}
+            briefs={kpiBriefs}
+            departments={kpiDepartments}
+            daysOff={kpis.daysOff}
             shifts={shifts}
-            departments={activeMainDepartments}
-            leads={leads} />)}
-          {loadErrors.calendar || loadErrors.briefs ? <p role="alert">{t('load_failed')}</p> : loading || calendarLoading ? <Loader block className="dashboard-calendar-skeleton" /> : <ActivityCalendar
+          />)}
+          <ActivityCalendar
             month={month}
             onMonthChange={setMonth}
             selectedDate={selected}
             onSelectDate={setSelected}
-            today={new Date()}
-            days={calDays}
+            today={today}
+            summaries={calendarBriefs}
+            departments={calendarDepartments}
+            daysOff={daysOff}
+            shifts={shifts}
             briefs={visibleBriefs}
             leads={leads}
-            fs={fs}
-            fs_high={fs_high}
-            onOpenBriefHistory={() => window.location.href = '/brief-history'}
+            loading={loading || companyLoading}
+            calendarLoading={calendarLoading || companyLoading}
+            dayError={loadErrors.briefs || loadErrors.references || loadErrors.calendarReferences}
+            calendarError={loadErrors.calendar || loadErrors.references || loadErrors.calendarReferences}
+          />
+          {loadErrors.kpis || loadErrors.references ? <p role="alert">{t('load_failed')}</p> : kpiLoading || !kpis ? <Loader block /> : <RequiresAttention
+            briefs={kpiBriefs}
+            departments={kpiDepartments}
+            periods={kpis.coveragePeriods}
+            shifts={shifts}
+            daysOff={kpis.daysOff}
+            today={today}
+            updatedAt={kpis.updatedAt}
+            user={user}
+            onReload={reload}
           />}
           {showProduction && (productionLoading ? <Loader block className="dashboard-chart-skeleton" /> : loadErrors.production ? <p role="alert">{t('load_failed')}</p> : <ProductionPPOH
             data={productionDashboardRows}
-            date={selected}
-            setDate={setSelected}
+            date={productionSelected}
+            setDate={setProductionSelected}
           />)}
           <DepartmentPerformance refreshKey={historyRefresh} />
         </div>

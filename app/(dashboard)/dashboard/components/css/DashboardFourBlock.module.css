@@ -1,0 +1,187 @@
+.summary {
+    width: 100%;
+    min-width: 0;
+    font-family: var(--db-font-sans);
+}
+
+.live {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px 10px;
+    margin-bottom: 12px;
+    color: var(--db-text-muted);
+    font-size: 11px;
+    line-height: 17px;
+}
+
+.liveLabel {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--db-success-text);
+    font-weight: 600;
+}
+
+.liveLabel::before {
+    content: "";
+    width: 8px;
+    height: 8px;
+    border-radius: var(--db-radius-pill);
+    background-color: var(--db-success);
+}
+
+.grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+}
+
+.grid .card {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+    min-height: 158px;
+    padding: 16px;
+}
+
+.heading {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.icon {
+    width: 32px;
+    height: 32px;
+    flex-shrink: 0;
+    background-repeat: no-repeat;
+    background-position: center;
+    background-size: contain;
+}
+
+.departmentsIcon {
+    background-image: url('/house-dark-blue.svg');
+}
+
+.reportsIcon {
+    background-image: url('/document-yellow.svg');
+}
+
+.findingsIcon {
+    background-image: url('/flag.svg');
+}
+
+.tasksIcon {
+    background-image: url('/tasks-red.svg');
+}
+
+.summary .title {
+    margin: 0;
+    color: var(--db-text-secondary);
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 18px;
+    overflow-wrap: anywhere;
+}
+
+.value {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 4px;
+    color: var(--db-text-muted);
+    font-size: 13px;
+    line-height: 20px;
+}
+
+.value strong {
+    color: var(--db-text-primary);
+    font-size: 26px;
+    font-weight: 700;
+    line-height: 30px;
+}
+
+.percent {
+    margin-left: auto;
+    color: var(--db-text-secondary);
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.track {
+    display: flex;
+    height: 6px;
+    flex-shrink: 0;
+    overflow: hidden;
+    border-radius: var(--db-radius-pill);
+    background-color: var(--db-bg-muted);
+}
+
+.track > span {
+    display: block;
+    height: 100%;
+}
+
+.successFill {
+    background-color: var(--db-success);
+}
+
+.brandFill {
+    background-color: var(--db-brand);
+}
+
+.warningFill {
+    background-color: var(--db-warning);
+}
+
+.dangerFill {
+    background-color: var(--db-danger);
+}
+
+.meta {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    color: var(--db-text-secondary);
+    font-size: 10.5px;
+    line-height: 16px;
+}
+
+.note {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 10px;
+    color: var(--db-text-muted);
+    font-size: 10.5px;
+    line-height: 16px;
+}
+
+@media (max-width: 1000px) {
+    .grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 480px) {
+    .grid {
+        gap: 8px;
+    }
+
+    .grid .card {
+        gap: 8px;
+        min-height: 132px;
+        padding: 12px;
+    }
+
+    .value strong {
+        font-size: 24px;
+    }
+
+    .value {
+        font-size: 11px;
+        line-height: 17px;
+    }
+}

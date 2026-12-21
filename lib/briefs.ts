@@ -3,6 +3,12 @@ import { companyDate, WORKDAY_CUTOFF_HOUR } from './date';
 import { ReportSchedule, User } from './types';
 
 const SQL_COMPANY_DATE = `((now() AT TIME ZONE c.timezone) - interval '${WORKDAY_CUTOFF_HOUR} hours')::date`;
+const SQL_FINDING_RESOLVED = `COALESCE(
+    finding_log.status = 'Resolved' OR finding_log.date_resolved IS NOT NULL,
+    finding.value #>> '{invenasset,status}' = 'Resolved'
+        OR NULLIF(finding.value #>> '{invenasset,resolved_at}', '') IS NOT NULL,
+    false
+)`;
 
 export function sqlDayOffMatch(alias: string, dateExpr: string) {
     return `(
@@ -135,6 +141,12 @@ export async function getBriefs(user: User, filters: {
 }) {
     return sql(`
         SELECT b.*, b.date::text AS date, d.name AS department_name, c.name AS company_name, c.timezone AS company_timezone,
+            COALESCE((
+                SELECT jsonb_agg(finding.value || jsonb_build_object('resolved', ${SQL_FINDING_RESOLVED}) ORDER BY finding.position)
+                FROM jsonb_array_elements(COALESCE(b.findings, '[]'::jsonb)) WITH ORDINALITY AS finding(value, position)
+                LEFT JOIN daily_log finding_log ON finding_log.company_id = b.company_id
+                    AND finding_log.saved_brief_id = b.id AND finding_log.finding_id = finding.value->>'id'
+            ), '[]'::jsonb) AS findings,
             (SELECT count(*)::integer FROM brief_duty bd WHERE bd.saved_brief_id = b.id) AS duty_count,
             COALESCE((SELECT json_agg(duty ORDER BY duty.started_at, duty.user_id) FROM (
                 SELECT bd.*, (SELECT h.to_name FROM handoff h WHERE h.saved_brief_id = b.id
@@ -276,16 +288,10 @@ export async function getBriefCalendarSummary(user: User, filters: {
 }) {
     return sql(`
         SELECT b.id, b.date::text AS date, b.department_id, b.is_department_journal, b.freezed,
-            (EXISTS (
-                SELECT 1 FROM saved_report sr
-                WHERE sr.saved_brief_id = b.id AND sr.company_id = b.company_id
-                    AND sr.cancelled_at IS NULL AND sr.checked IS NOT TRUE
-            ) OR EXISTS (
-                SELECT 1 FROM brief_report br
-                JOIN saved_report sr ON sr.id = br.saved_report_id
-                WHERE br.saved_brief_id = b.id AND sr.company_id = b.company_id
-                    AND sr.cancelled_at IS NULL AND sr.checked IS NOT TRUE
-            )) AS has_incomplete_reports,
+            (SELECT count(*)::integer FROM brief_duty bd WHERE bd.saved_brief_id = b.id) AS duty_count,
+            report_counts.reports_count, report_counts.reports_done, report_counts.unassigned_count,
+            report_counts.reports_done < report_counts.reports_count AS has_incomplete_reports,
+            finding_counts.findings_count, finding_counts.open_findings_count, finding_counts.high_findings_count,
             EXISTS (
                 SELECT 1 FROM saved_task st
                 WHERE st.saved_brief_id = b.id AND st.company_id = b.company_id
@@ -293,6 +299,28 @@ export async function getBriefCalendarSummary(user: User, filters: {
             ) AS has_incomplete_tasks
         FROM saved_brief b
         JOIN company c ON c.id = b.company_id
+        LEFT JOIN LATERAL (
+            SELECT count(*)::integer AS reports_count,
+                count(*) FILTER (WHERE report.checked)::integer AS reports_done,
+                count(*) FILTER (WHERE report.checked IS NOT TRUE AND report.holder_id IS NULL)::integer AS unassigned_count
+            FROM (
+                SELECT sr.checked, sr.holder_id FROM saved_report sr
+                WHERE sr.saved_brief_id = b.id AND sr.company_id = b.company_id AND sr.cancelled_at IS NULL
+                UNION ALL
+                SELECT sr.checked, sr.holder_id FROM brief_report br
+                JOIN saved_report sr ON sr.id = br.saved_report_id
+                WHERE br.saved_brief_id = b.id AND sr.company_id = b.company_id
+                    AND sr.cancelled_at IS NULL AND sr.saved_brief_id IS DISTINCT FROM b.id
+            ) report
+        ) report_counts ON true
+        LEFT JOIN LATERAL (
+            SELECT count(*)::integer AS findings_count,
+                count(*) FILTER (WHERE NOT ${SQL_FINDING_RESOLVED})::integer AS open_findings_count,
+                count(*) FILTER (WHERE NOT ${SQL_FINDING_RESOLVED} AND finding.value->>'type' = 'high')::integer AS high_findings_count
+            FROM jsonb_array_elements(COALESCE(b.findings, '[]'::jsonb)) AS finding(value)
+            LEFT JOIN daily_log finding_log ON finding_log.company_id = b.company_id
+                AND finding_log.saved_brief_id = b.id AND finding_log.finding_id = finding.value->>'id'
+        ) finding_counts ON true
         WHERE b.company_id = $1 AND ($2::integer IS NULL OR b.id = $2)
             AND ($3::date IS NULL OR b.date >= $3) AND ($4::date IS NULL OR b.date <= $4)
             AND ($5::uuid IS NULL OR b.department_id = $5)

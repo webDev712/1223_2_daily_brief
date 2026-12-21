@@ -1,5 +1,6 @@
 export interface Handoff {
   id: number;
+  status?: "pending" | "accepted" | "declined";
   from_user_id: string;
   to_user_id: string;
   from_name: string;
@@ -102,6 +103,7 @@ export interface InvenassetMaintenancePayload {
 
 export interface Report {
   id: number;
+  report_id?: number;
   text: string;
   name: string;
   description?: string | null;
@@ -156,6 +158,7 @@ export interface InvenassetSupplyItem {
 
 export interface Finding {
   id?: string;
+  resolved?: boolean;
   text?: string;
   created_at?: string;
   type: string;
@@ -266,6 +269,7 @@ export interface Covered {
   id: string,
   driver_id?: string,
   driver_name?: string,
+  covering_user_id?: string | null,
   covering_for: string,
   route_zone: string,
   van: string,

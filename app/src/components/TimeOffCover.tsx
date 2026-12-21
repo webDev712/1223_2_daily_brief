@@ -31,12 +31,23 @@ function assignmentKey(report: TimeOffReport) {
     return JSON.stringify([report.date, report.report_id, report.slot_key, report.department_id]);
 }
 
-export default function TimeOffCover({ userId, onSaved }: { userId: string; onSaved: () => void }) {
+export default function TimeOffCover({ userId, onSaved, initialPeriod, onClose }: {
+    userId: string;
+    onSaved: () => void;
+    initialPeriod?: TimeOffPeriod;
+    onClose?: () => void;
+}) {
     const t = useTranslations('TimeOff');
     const locale = useLocale();
-    const [opened, setOpened] = useState(false);
+    const [opened, setOpened] = useState(Boolean(initialPeriod));
     const [data, setData] = useState<TimeOffData | null>(null);
-    const [draft, setDraft] = useState<TimeOffDraft | null>(null);
+    const [draft, setDraft] = useState<TimeOffDraft | null>(initialPeriod ? {
+        id: initialPeriod.id,
+        employee_id: initialPeriod.employee_id,
+        start_date: initialPeriod.start_date,
+        end_date: initialPeriod.end_date,
+        replacements: Object.fromEntries(initialPeriod.reports.map(report => [assignmentKey(report), report.replacement_user_id || '']))
+    } : null);
     const [loading, setLoading] = useState(false);
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState('');
@@ -80,11 +91,11 @@ export default function TimeOffCover({ userId, onSaved }: { userId: string; onSa
     useEffect(() => {
         if (!opened || saving) return;
         const close = (event: KeyboardEvent) => {
-            if (event.key === 'Escape') setOpened(false);
+            if (event.key === 'Escape') { setOpened(false); onClose?.(); }
         };
         window.addEventListener('keydown', close);
         return () => window.removeEventListener('keydown', close);
-    }, [opened, saving]);
+    }, [opened, saving, onClose]);
 
     async function save(periodToDelete?: TimeOffPeriod) {
         if (!data || !ready || (!draft && !periodToDelete)) return;
@@ -153,7 +164,7 @@ export default function TimeOffCover({ userId, onSaved }: { userId: string; onSa
     }
 
     return <>
-        <button type="button" className="button-w time-off-cover-btn" title={t('title')} aria-label={t('title')} onClick={() => { setDraft(null); setExpandedDays([]); setOpened(true); }}>
+        {!initialPeriod && <button type="button" className="button-w time-off-cover-btn" title={t('title')} aria-label={t('title')} onClick={() => { setDraft(null); setExpandedDays([]); setOpened(true); }}>
             <svg className="time-off-cover-icon" width="16" height="16" viewBox="0 0 18 18" fill="none" aria-hidden="true">
                 <rect x="2.25" y="3" width="13.5" height="12.75" rx="2" stroke="currentColor" strokeWidth="1.6" />
                 <path d="M2.25 7.5H15.75" stroke="currentColor" strokeWidth="1.6" />
@@ -162,10 +173,10 @@ export default function TimeOffCover({ userId, onSaved }: { userId: string; onSa
                 <path d="M6.5 11.75H11.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
             </svg>
             <span className="time-off-cover-label">{t('title')}</span>
-        </button>
+        </button>}
         <Modal
             open={opened}
-            onClose={() => { if (!saving) setOpened(false); }}
+            onClose={() => { if (!saving) { setOpened(false); onClose?.(); } }}
             title={t(draft ? (draft.id ? 'edit' : 'schedule') : 'title')}
             footer={
                 draft && data ? (

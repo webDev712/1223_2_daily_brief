@@ -5,6 +5,7 @@ import { Dispatch, SetStateAction, useEffect, useState } from "react";
 import { _Translator } from "next-intl";
 import format from "date-fns/format";
 import capitalize from "@/lib/text";
+import { hasDepartmentEmployees } from "../dashboardActivity";
 import './css/DashboardHeader.css';
 
 interface DashboardHeaderProps {
@@ -36,13 +37,14 @@ const DashboardHeader = ({company, filters, setFilters, departments, user, t, re
             setFiltersLocal(prev => {return {...prev, department: [...prev.department, value]}})
     }
 
-    const depAttention = departments.filter((dep: Department) => {
+    const activeDepartments = departments.filter(hasDepartmentEmployees);
+    const depAttention = activeDepartments.filter((dep: Department) => {
         const depBrief = briefs.find((b: SavedBrief) => b.department_id === dep.id);
         const alerts = depBrief?.findings?.filter((f: Finding) => f.type === 'high').length
         return alerts && alerts > 0;
     })
 
-    const depOnTrack = departments.filter((dep: Department) => !depAttention.some((dep_local: Department) => dep_local.id === dep.id))
+    const depOnTrack = activeDepartments.filter((dep: Department) => !depAttention.some((dep_local: Department) => dep_local.id === dep.id))
 
     return (
         <div className="flex">

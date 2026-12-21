@@ -1,7 +1,7 @@
 import { useLocale, useTranslations } from "next-intl";
 import { parseISO } from "date-fns";
 import type { ReactNode } from "react";
-import type { Duty, SavedBrief, Shift } from "@/lib/types";
+import type { Covered, Duty, SavedBrief, Shift } from "@/lib/types";
 import { BriefIcon } from "./BriefIcon";
 import { Button, Card, Select, StatusLabel, Switch } from "@/app/src/ui";
 import UserCircle from "@/app/src/components/UserCircle";
@@ -28,6 +28,7 @@ interface Props {
   changeShift: (shiftId: string, userId: string) => void;
   changeDriving: (driving: boolean, userId: string) => void;
   addCover: (driverId: string) => void;
+  editCover: (cover: Covered) => void;
   removeCover: (coverId: string) => void;
   children?: ReactNode;
 }
@@ -46,7 +47,7 @@ function groupDuties(duties: Member[], shifts: Shift[]) {
 
 export default function ShiftCards({
   brief, duties, shifts, userId, today, timezone, manager, readOnly, editOwnShift,
-  editOwnDriving, savingCover, changeShift, changeDriving, addCover, removeCover, children,
+  editOwnDriving, savingCover, changeShift, changeDriving, addCover, editCover, removeCover, children,
 }: Props) {
   const t = useTranslations("DailyBrief");
   const locale = useLocale();
@@ -155,9 +156,11 @@ export default function ShiftCards({
       </div>}
       {covers.length > 0 && <div className={s.covers}>
         {covers.map(route => <span key={route.id} className={s.chip}>
-          <span>{t("covering_for")} <span className="rr-mask">{route.covering_for}</span>
+          <button type="button" className={s.editCover} disabled={!canDrive || savingCover}
+            aria-label={t("edit_coverage", {name: route.covering_for})} onClick={() => editCover(route)}>
+            {t("covering_for")} <span className="rr-mask">{route.covering_for}</span>
             <span className={s.routeDetails}>{routeDetails(route)}</span>
-          </span>
+          </button>
           {canDrive && <button type="button" disabled={savingCover} aria-label={t("remove_coverage", {name: route.covering_for})}
             onClick={() => removeCover(route.id)}>×</button>}
         </span>)}

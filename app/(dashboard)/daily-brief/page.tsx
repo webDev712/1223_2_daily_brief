@@ -21,7 +21,8 @@ import ShiftCards from "./ShiftCards";
 import shiftStyles from "./shiftCards.module.css";
 import setupStyles from "./reportSetup.module.css";
 import modalStyles from './dailyBriefModals.module.css';
-import { Button, Field, Input, Modal, Select, Switch, Textarea } from '@/app/src/ui';
+import departmentStyles from './departmentSelector.module.css';
+import { Badge, Button, Field, Input, Modal, Select, Switch, Textarea } from '@/app/src/ui';
 import TimeOffCover from '@/app/src/components/TimeOffCover';
 import { downloadPDF, generateEmailHTML } from '@/lib/documents';
 import SmallLoader from '@/app/src/components/SmallLoader';
@@ -100,7 +101,7 @@ export default function DailyBrief() {
   } | null>(null);
   const [savingCover, setSavingCover] = useState(false)
   const [savingFinding, setSavingFinding] = useState(false)
-  const [coverModal, setCoverModal] = useState<{ brief: SavedBrief; driverId: string } | null>(null)
+  const [coverModal, setCoverModal] = useState<{ brief: SavedBrief; driverId: string; cover?: Covered } | null>(null)
   const [showCallout, setShowCallout] = useState(false)
   const [exportingPDF, setExportingPDF] = useState<number | null>(null)
   const [reportToCallout, setReportToCallout] = useState<Report>()
@@ -115,9 +116,10 @@ export default function DailyBrief() {
   const [findingFocused, setFindingFocused] = useState(false)
   const [mentionedUsers, setMentionedUsers] = useState<string[]>([])
 
-  const addCover = async (b: SavedBrief, cover: Covered, enableDriving: boolean) => {
+  const addCover = async (b: SavedBrief, cover: Covered, enableDriving: boolean, reportIds: number[]) => {
     setSavingCover(true);
-    if (await changeBrief(b, 'add_cover', {cover, enable_driving: enableDriving})) {
+    const action = b.covered.some(item => item.id === cover.id) ? 'update_cover' : 'add_cover';
+    if (await changeBrief(b, action, {cover, enable_driving: enableDriving, report_ids: reportIds})) {
       setCoverModal(null);
     }
     setSavingCover(false);
@@ -191,7 +193,8 @@ export default function DailyBrief() {
 
   const changeTask = async (b: SavedBrief, task: Task) => {
     const previous = b.tasks.find(item => item.id === task.id);
-    const changes: Record<string, unknown> = {id: task.id, text: task.text ?? previous?.text};
+    const changes: Record<string, unknown> = {id: task.id};
+    if (task.text !== undefined && task.text !== previous?.text) changes.text = task.text;
     if (task.checked !== previous?.checked) changes.checked = task.checked;
     if (task.roll_to_next_brief !== previous?.roll_to_next_brief) changes.roll_to_next_brief = task.roll_to_next_brief;
     if (task.task_type !== undefined && task.task_type !== previous?.task_type) changes.task_type = task.task_type;
@@ -886,10 +889,26 @@ export default function DailyBrief() {
               <span>{translation('choose_department')}</span>
             </div>
             {departments_to_display.sort((a, b) => a.name.localeCompare(b.name)).map((d) => {
+              const departmentBriefs = allBriefs.filter(b => b.department_id === d.id && b.date === dateString);
+              const journals = departmentBriefs.filter(b => b.is_department_journal);
+              const assignedReports = new Map((journals.length ? journals : departmentBriefs)
+                .flatMap(b => b.reports)
+                .filter(r => r.holder_id === user.id && !r.archived && !r.cancelled_at && !r.transfer_at)
+                .map(r => [r.id, r]));
+              const assigned = assignedReports.size;
+              const done = [...assignedReports.values()].filter(r => r.checked).length;
+              const progressLabel = !loading && assigned > 0
+                ? translation('my_assigned_report_progress', { done, assigned }) : undefined;
+
               return (
-                <label className={'lead' + (selectedDepartment === d.id ? ' selected' : '')} key={d.id}>
-                  <input type='radio' name='lead' checked={selectedDepartment === d.id} onChange={() => {setActiveBriefId(null); setSelectedDepartment(d.id); setFilters(prev => {return {...prev, duty: null, user_id: '', day_time: ""}})}} />
+                <label className={'lead ' + departmentStyles.department + (selectedDepartment === d.id ? ' selected' : '')} key={d.id} title={progressLabel}>
+                  <input type='radio' name='lead' checked={selectedDepartment === d.id} aria-label={progressLabel ? `${d.name}: ${progressLabel}` : d.name} onChange={() => {setActiveBriefId(null); setSelectedDepartment(d.id); setFilters(prev => {return {...prev, duty: null, user_id: '', day_time: ""}})}} />
                   {d.name}
+                  {progressLabel && (
+                    <Badge tone={done === assigned ? 'success' : 'warning'} className={departmentStyles.counter}>
+                      {done}/{assigned}
+                    </Badge>
+                  )}
                 </label>)
             })}
           </div>
@@ -927,8 +946,9 @@ export default function DailyBrief() {
                 />
                 {coverModal && (
                   <CoverageModal
-                    brief={coverModal.brief}
+                    brief={allBriefs.find(b => b.id === coverModal.brief.id) ?? coverModal.brief}
                     initialDriver={coverModal.driverId}
+                    initialCover={coverModal.cover}
                     manager={manager}
                     employees={leads}
                     saving={savingCover}
@@ -1343,6 +1363,7 @@ export default function DailyBrief() {
                         changeShift={(shiftId, userId) => changeShift(b, shiftId, userId)}
                         changeDriving={(driving, userId) => changeDrivingStatus(b, driving, userId)}
                         addCover={driverId => setCoverModal({brief: b, driverId})}
+                        editCover={cover => setCoverModal({brief: b, driverId: cover.driver_id ?? user.id, cover})}
                         removeCover={id => removeCover(b, id)}
                       >
                         {(() => {

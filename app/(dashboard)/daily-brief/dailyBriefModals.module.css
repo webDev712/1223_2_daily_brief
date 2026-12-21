@@ -10,6 +10,104 @@
   gap: 12px;
 }
 
+.coverSection {
+  display: grid;
+  gap: 6px;
+}
+
+.coverLabel {
+  color: var(--db-text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 18px;
+}
+
+.coverReports {
+  border: 1px solid var(--db-border-subtle);
+  border-radius: var(--db-radius-sm);
+  overflow: hidden;
+}
+
+.coverReportsHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 12px;
+  background: var(--db-bg-muted);
+  color: var(--db-text-primary);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 18px;
+}
+
+.coverSelectAll {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+}
+
+.coverCheckbox {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  flex: none;
+  accent-color: var(--db-brand);
+  cursor: pointer;
+}
+
+.coverCheckbox:disabled {
+  cursor: default;
+}
+
+.coverReportRows {
+  max-height: 280px;
+  overflow-y: auto;
+}
+
+.coverReportRow {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 10px;
+  padding: 8px 12px;
+  min-height: 35px;
+  border-top: 1px solid var(--db-bg-muted);
+  cursor: pointer;
+}
+
+.coverReportRow:has(input:enabled):hover {
+  background: var(--db-bg-page);
+}
+
+.coverReportRow:has(input:focus-visible) {
+  box-shadow: var(--db-focus-brand);
+}
+
+.coverReportName {
+  color: var(--db-text-primary);
+  font-size: 12px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+
+.coverReportMeta {
+  color: var(--db-text-secondary);
+  font-size: 11px;
+  line-height: 17px;
+  text-transform: capitalize;
+}
+
+.coverReportsEmpty {
+  margin: 0;
+  padding: 12px;
+  color: var(--db-text-secondary);
+  font-size: 12px;
+  line-height: 18px;
+}
+
 .footerBetween {
   display: flex;
   align-items: center;
@@ -377,6 +475,14 @@
 @media (max-width: 600px) {
   .rowTwo {
     grid-template-columns: 1fr;
+  }
+
+  .coverReportRow {
+    grid-template-columns: 18px minmax(0, 1fr);
+  }
+
+  .coverReportMeta {
+    grid-column: 2;
   }
 
   .timeOffPeriodCard,

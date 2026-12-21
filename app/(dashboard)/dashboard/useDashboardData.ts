@@ -1,69 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { eachDayOfInterval, endOfMonth, format, startOfMonth, subDays } from "date-fns";
+import { useEffect, useRef, useState } from "react";
+import { endOfMonth, format, startOfMonth, subDays } from "date-fns";
 import { fetchCachedJson } from "@/lib/clientCache";
-import { isDepartmentWorkingOn } from "@/lib/date";
 import { canViewProduction } from "@/lib/productionAccess";
-import type { Company, CompanyDayOff, Department, ProductionRow, Report, SavedBrief, Shift, Task, User } from "@/lib/types";
+import type { Company, CompanyDayOff, Department, ProductionRow, SavedBrief, Shift, TimeOffPeriod, User } from "@/lib/types";
 import { sortShifts } from "../settings/page";
-import type { CalendarDayInfo, DayStatus } from "./components/ActivityCalendar";
-
-interface BriefCalendarSummary {
-  id?: number;
-  date: string;
-  department_id: string;
-  is_department_journal: boolean;
-  freezed: boolean;
-  has_incomplete_reports?: boolean;
-  has_incomplete_tasks?: boolean;
-  reports?: Report[];
-  tasks?: Task[];
-}
-
-function buildCalendarDays(
-  monthBriefs: BriefCalendarSummary[],
-  deps: Department[],
-  month: Date,
-  todayStr: string,
-  daysOff: CompanyDayOff[],
-  shifts: Shift[]
-): Record<string, CalendarDayInfo> {
-  const result: Record<string, CalendarDayInfo> = {};
-
-  for (const day of eachDayOfInterval({ start: startOfMonth(month), end: endOfMonth(month) })) {
-    const key = format(day, "yyyy-MM-dd");
-    const working = deps.some((d) => isDepartmentWorkingOn(key, d, daysOff, shifts));
-
-    if (!working || key > todayStr) {
-      result[key] = { working, statuses: [] };
-      continue;
-    }
-
-    const statuses = new Set<DayStatus>();
-    for (const dep of deps) {
-      if (!isDepartmentWorkingOn(key, dep, daysOff, shifts)) continue;
-
-      const rows = monthBriefs.filter((b) => b.date === key && b.department_id === dep.id);
-      if (rows.length === 0) { statuses.add("error"); continue; }
-
-      const journal = rows.find((b) => b.is_department_journal);
-      const closed = journal ? journal.freezed : rows.every((b) => b.freezed);
-
-      if (!closed) {
-        if (key < todayStr) statuses.add("error");
-        continue;
-      }
-
-      const incomplete = rows.some((b) =>
-        (b.has_incomplete_reports ?? (b.reports ?? []).some((r) => !r.checked))
-        || (b.has_incomplete_tasks ?? (b.tasks ?? []).some((t) => !t.checked))
-      );
-      statuses.add(incomplete ? "warn" : "ok");
-    }
-
-    result[key] = { working: true, statuses: [...statuses] };
-  }
-  return result;
-}
+import type { BriefCalendarSummary } from "./dashboardActivity";
 
 function combineBriefs(data: SavedBrief[], mainDepartments: Department[], leads: User[]) {
   return mainDepartments.flatMap<SavedBrief>(d => {
@@ -131,8 +72,9 @@ function combineBriefs(data: SavedBrief[], mainDepartments: Department[], leads:
     - (a.freezed || !a.is_department_journal || a.duty_count > 0 ? 2 : a.reports?.length ? 1 : 0) || a.department_name.localeCompare(b.department_name));
 }
 
-export function useDashboardData(user: User, selected: Date, month: Date, todayString: string) {
+export function useDashboardData(user: User, selected: Date, month: Date, todayString: string, productionSelected: Date) {
   const dateString = format(selected, "yyyy-MM-dd");
+  const productionDateString = format(productionSelected, "yyyy-MM-dd");
   const canSeeAll = user.id === user.main_admin_id || user.permissions.reasign_reports === true
     || user.permissions.see_all_briefs === true || user.permissions.see_dashboard === true;
   const showProduction = canViewProduction(user);
@@ -140,7 +82,14 @@ export function useDashboardData(user: User, selected: Date, month: Date, todayS
   const [departments, setDepartments] = useState<Department[]>([]);
   const [briefs, setBriefs] = useState<SavedBrief[]>([]);
   const [company, setCompany] = useState<Company>();
-  const [updatedAt, setUpdatedAt] = useState(new Date());
+  const [kpis, setKpis] = useState<{
+    date: string;
+    briefs: SavedBrief[];
+    departments: Department[];
+    daysOff: CompanyDayOff[];
+    coveragePeriods: TimeOffPeriod[] | null;
+    updatedAt: Date;
+  }>();
   const [shifts, setShifts] = useState<Shift[]>([]);
   const [daysOff, setDaysOff] = useState<CompanyDayOff[]>([]);
   const [monthBriefs, setMonthBriefs] = useState<BriefCalendarSummary[] | null>(null);
@@ -151,7 +100,8 @@ export function useDashboardData(user: User, selected: Date, month: Date, todayS
   const [calendarMonth, setCalendarMonth] = useState<Date>();
   const [syncDate, setSyncDate] = useState<Date>();
   const [historyRefresh, setHistoryRefresh] = useState(0);
-  const [loadErrors, setLoadErrors] = useState({briefs: false, references: false, production: false, calendar: false});
+  const [calendarRefresh, setCalendarRefresh] = useState(0);
+  const [loadErrors, setLoadErrors] = useState({briefs: false, kpis: false, references: false, calendarReferences: false, production: false, calendar: false});
   const [productionDashboardRows, setProductionDashboardRows] = useState<ProductionRow[]>([]);
   const refresh = useRef<() => Promise<void>>(async () => {});
 
@@ -167,12 +117,6 @@ export function useDashboardData(user: User, selected: Date, month: Date, todayS
     function receiveShifts(rows: Shift[]) {
       if (active) setShifts(sortShifts(rows));
     }
-    function receiveProduction(data: { rows: ProductionRow[] }) {
-      if (!active) return;
-      setProductionDashboardRows(data.rows);
-      setLoadErrors(previous => ({ ...previous, production: false }));
-    }
-
     async function load(sync = false) {
       if (syncing) return;
       if (sync) {
@@ -180,33 +124,76 @@ export function useDashboardData(user: User, selected: Date, month: Date, todayS
         setSyncDate(selected);
       }
       try {
-        const [data, allLeads, departmentsData, daysOffData]: [SavedBrief[], User[], Department[], CompanyDayOff[]] = await Promise.all([
-          fetch(`/api/brief_history?date_from=${dateString}&date_to=${dateString}${sync ? '' : '&sync=false'}`).then(async r => {
+        const selectedRequest = fetch(`/api/brief_history?date_from=${dateString}&date_to=${dateString}${sync ? '' : '&sync=false'}`, {signal: AbortSignal.timeout(20000)}).then(async r => {
+          if (!r.ok) throw new Error('Failed to load dashboard briefs');
+          return r.json() as Promise<SavedBrief[]>;
+        });
+        const todayRequest = dateString === todayString ? selectedRequest
+          : fetch(`/api/brief_history?date_from=${todayString}&date_to=${todayString}${sync ? '' : '&sync=false'}`, {signal: AbortSignal.timeout(20000)}).then(async r => {
             if (!r.ok) throw new Error('Failed to load dashboard briefs');
-            return r.json();
-          }),
-          fetchCachedJson<User[]>('/api/users'),
-          fetch(`/api/departments`).then(async r => {
-            if (!r.ok) throw new Error('Failed to load departments');
-            return r.json();
-          }),
-          fetch('/api/days-off').then(async r => (r.ok ? r.json() : [])).catch(() => []),
+            return r.json() as Promise<SavedBrief[]>;
+          });
+        const coverageRequest = fetch(`/api/time_off?start_date=${todayString}&end_date=${todayString}`, {signal: AbortSignal.timeout(20000)})
+          .then(async response => {
+            if (!response.ok) throw new Error('Failed to load time off coverage');
+            return (await response.json() as {periods: TimeOffPeriod[]}).periods;
+          });
+        const [[selectedResult, todayResult, coverageResult], [allLeads, departmentsData, daysOffData]] = await Promise.all([
+          Promise.allSettled([selectedRequest, todayRequest, coverageRequest]),
+          Promise.all([
+            fetchCachedJson<User[]>('/api/users'),
+            fetch('/api/departments', {signal: AbortSignal.timeout(20000)}).then(async r => {
+              if (!r.ok) throw new Error('Failed to load departments');
+              return r.json() as Promise<Department[]>;
+            }),
+            fetch('/api/days-off', {signal: AbortSignal.timeout(20000)}).then(async r => {
+              if (!r.ok) throw new Error('Failed to load days off');
+              return r.json() as Promise<CompanyDayOff[]>;
+            }),
+          ]),
         ]);
         if (!active) return;
         const currentLeads = allLeads.filter(lead => !lead.archived);
-        const visible = departmentsData.filter(d => d.is_main &&
-          (canSeeAll || d.id === user.department_id || data.some(b => b.department_id === d.id)));
-        setDaysOff(Array.isArray(daysOffData) ? daysOffData : []);
+        const departmentsWithEmployees = departmentsData.map(department => ({
+          ...department,
+          users: currentLeads.filter(lead => lead.department_id === department.id),
+        }));
+        setDaysOff(daysOffData);
         setLeads(currentLeads);
-        setDepartments(visible);
-        setBriefs(combineBriefs(data, visible, currentLeads));
-        setUpdatedAt(new Date());
-        setLoadErrors(previous => ({ ...previous, briefs: false }));
+        if (selectedResult.status === 'fulfilled') {
+          const visible = departmentsWithEmployees.filter(d => d.is_main &&
+            (canSeeAll || d.id === user.department_id || selectedResult.value.some(b => b.department_id === d.id)));
+          setDepartments(visible);
+          setBriefs(combineBriefs(selectedResult.value, visible, currentLeads));
+        } else {
+          console.error(selectedResult.reason);
+        }
+        if (todayResult.status === 'fulfilled') {
+          const visible = departmentsWithEmployees.filter(d => d.is_main &&
+            (canSeeAll || d.id === user.department_id || todayResult.value.some(b => b.department_id === d.id)));
+          setKpis({
+            date: todayString,
+            briefs: combineBriefs(todayResult.value, visible, currentLeads),
+            departments: visible,
+            daysOff: daysOffData,
+            coveragePeriods: coverageResult.status === 'fulfilled' ? coverageResult.value : null,
+            updatedAt: new Date(),
+          });
+        } else {
+          console.error(todayResult.reason);
+        }
+        setLoadErrors(previous => ({
+          ...previous,
+          briefs: selectedResult.status === 'rejected',
+          kpis: todayResult.status === 'rejected',
+          calendarReferences: false,
+        }));
+        if (selectedResult.status === 'fulfilled' || todayResult.status === 'fulfilled') setCalendarRefresh(previous => previous + 1);
         if (sync) setHistoryRefresh(previous => previous + 1);
-        return true;
+        return todayResult.status === 'fulfilled';
       } catch (error) {
         console.error(error);
-        if (active && !sync) setLoadErrors(previous => ({ ...previous, briefs: true }));
+        if (active) setLoadErrors(previous => ({ ...previous, briefs: true, kpis: true, calendarReferences: true }));
       } finally {
         if (sync) syncing = false;
         if (active) {
@@ -217,12 +204,14 @@ export function useDashboardData(user: User, selected: Date, month: Date, todayS
     }
 
     function loadReferences() {
-      fetchCachedJson<Shift[]>("/api/shifts", { onUpdate: receiveShifts })
-        .then(receiveShifts).catch(console.error);
-      return fetchCachedJson<Company[]>("/api/company", { onUpdate: receiveCompany })
-        .then(rows => {
-          receiveCompany(rows);
-          return rows[0];
+      return Promise.all([
+        fetchCachedJson<Shift[]>("/api/shifts", { onUpdate: receiveShifts }),
+        fetchCachedJson<Company[]>("/api/company", { onUpdate: receiveCompany }),
+      ])
+        .then(([shiftRows, companyRows]) => {
+          receiveShifts(shiftRows);
+          receiveCompany(companyRows);
+          return companyRows[0];
         })
         .catch(error => {
           console.error(error);
@@ -231,22 +220,11 @@ export function useDashboardData(user: User, selected: Date, month: Date, todayS
         .finally(() => { if (active) setCompanyLoading(false); });
     }
 
-    if (showProduction) {
-      const from = format(subDays(selected, 8), "yyyy-MM-dd");
-      fetchCachedJson<{ rows: ProductionRow[] }>(
-        `/api/ppohMaster?page=1&page_size=1000000&rows_only=true&from_date=${from}&to_date=${dateString}`,
-        { freshMs: 60000, ttlMs: 300000, onUpdate: receiveProduction }
-      ).then(receiveProduction).catch(error => {
-        console.error(error);
-        if (active) setLoadErrors(previous => ({ ...previous, production: true }));
-      }).finally(() => { if (active) setProductionDate(selected); });
-    }
-
     const reload = async () => { await load(true); };
     refresh.current = reload;
     async function loadDay() {
       const [loaded, company] = await Promise.all([load(), loadReferences()]);
-      if (active && loaded && dateString === todayString && company?.invenasset_connected) reload();
+      if (active && loaded && company?.invenasset_connected) reload();
     }
     void loadDay();
     const timer = setInterval(() => {
@@ -257,15 +235,35 @@ export function useDashboardData(user: User, selected: Date, month: Date, todayS
       active = false;
       clearInterval(timer);
     };
-  }, [selected, dateString, todayString, canSeeAll, showProduction, user.department_id]);
+  }, [selected, dateString, todayString, canSeeAll, user.department_id]);
 
   useEffect(() => {
+    if (!showProduction) return;
+    let active = true;
+    function receiveProduction(data: {rows: ProductionRow[]}) {
+      if (!active) return;
+      setProductionDashboardRows(data.rows);
+      setLoadErrors(previous => ({...previous, production: false}));
+    }
+    const from = format(subDays(productionSelected, 8), "yyyy-MM-dd");
+    fetchCachedJson<{rows: ProductionRow[]}>(
+      `/api/ppohMaster?page=1&page_size=1000000&rows_only=true&from_date=${from}&to_date=${productionDateString}`,
+      {freshMs: 60000, ttlMs: 300000, onUpdate: receiveProduction}
+    ).then(receiveProduction).catch(error => {
+      console.error(error);
+      if (active) setLoadErrors(previous => ({...previous, production: true}));
+    }).finally(() => { if (active) setProductionDate(productionSelected); });
+    return () => { active = false; };
+  }, [productionSelected, productionDateString, showProduction]);
+
+  useEffect(() => {
+    if (!loadedDate) return;
     let cancelled = false;
     (async () => {
       try {
         const from = format(startOfMonth(month), "yyyy-MM-dd");
         const to = format(endOfMonth(month), "yyyy-MM-dd");
-        const res = await fetch(`/api/brief_history?date_from=${from}&date_to=${to}&sync=false&summary=calendar`);
+        const res = await fetch(`/api/brief_history?date_from=${from}&date_to=${to}&sync=false&summary=calendar`, {signal: AbortSignal.timeout(20000)});
         if (!res.ok) throw new Error('Failed to load calendar');
         const rows: BriefCalendarSummary[] = await res.json();
         if (!cancelled) {
@@ -281,26 +279,14 @@ export function useDashboardData(user: User, selected: Date, month: Date, todayS
     })();
 
     return () => { cancelled = true; };
-  }, [month, todayString]);
-
-  const mainCalDeps = useMemo(
-    () => departments.filter((d: Department) => d.is_main && (canSeeAll || d.id === user.department_id)),
-    [departments, canSeeAll, user.department_id]
-  );
-
-  const calDays = useMemo(() => {
-    if (!monthBriefs || mainCalDeps.length === 0) return {};
-    return buildCalendarDays(monthBriefs, mainCalDeps, month, todayString, daysOff, shifts);
-  }, [monthBriefs, mainCalDeps, month, todayString, daysOff, shifts]);
-
-  const activeMainDepartments = departments.filter(dep =>
-    isDepartmentWorkingOn(dateString, dep, daysOff, shifts) || briefs.some(b => b.department_id === dep.id)
-  );
+  }, [month, todayString, calendarRefresh, loadedDate]);
 
   return {
-    leads, briefs, company, shifts, updatedAt, activeMainDepartments, calDays, historyRefresh,
-    companyLoading, loadErrors, loading: loadedDate !== selected, productionLoading: productionDate !== selected,
-    calendarLoading: calendarMonth !== month, updating: syncDate === selected,
+    leads, briefs, company, shifts, kpis, departments, daysOff, historyRefresh,
+    calendarBriefs: calendarMonth === month ? monthBriefs ?? [] : [],
+    kpiLoading: kpis?.date !== todayString || companyLoading,
+    companyLoading, loadErrors, loading: loadedDate !== selected, productionLoading: productionDate !== productionSelected,
+    calendarLoading: calendarMonth !== month || !loadedDate, updating: syncDate === selected,
     showProduction, productionDashboardRows, reload: () => refresh.current(),
   };
 }

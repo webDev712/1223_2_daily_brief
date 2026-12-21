@@ -471,7 +471,7 @@ export async function POST(request: Request) {
                 `, [taskId, id, user.company_id, user.id, manager]);
                 if (!deleted.rows.length) throw Object.assign(new Error("Not found"), { status: 404 });
             } else if (action === "add_cover" || action === "cover_driver" || action === "update_cover") {
-                const cover = body.cover ?? {};
+                const cover = {...body.cover};
                 const coverId = action === "cover_driver" ? body.cover_id : cover.id;
                 const driver_id = action === "cover_driver" ? body.driver_id : cover.driver_id;
                 if (!driver_id) throw Object.assign(new Error("invalid_driver"), { status: 409 });
@@ -479,11 +479,53 @@ export async function POST(request: Request) {
                     && !b.covered.some((c: any) => c.id === coverId && c.driver_id === user.id)))) {
                     throw Object.assign(new Error("Forbidden"), { status: 403 });
                 }
-                if (action === "add_cover" && body.enable_driving === true) {
+                if ((action === "add_cover" || action === "update_cover") && body.enable_driving === true) {
                     await client.query("UPDATE brief_duty SET driving = TRUE WHERE saved_brief_id = $1 AND user_id = $2 AND ended_at IS NULL", [id, driver_id]);
                 }
                 const drivers = await client.query("SELECT name FROM brief_duty WHERE saved_brief_id = $1 AND user_id = $2 AND driving AND ended_at IS NULL", [id, driver_id]);
                 if (!drivers.rows.length) throw Object.assign(new Error("invalid_driver"), { status: 409 });
+                if (action === "add_cover" || action === "update_cover") {
+                    const reportIds = body.report_ids ?? [];
+                    if (!Array.isArray(reportIds) || reportIds.some(reportId => !Number.isSafeInteger(reportId) || reportId <= 0)
+                        || new Set(reportIds).size !== reportIds.length) {
+                        throw Object.assign(new Error("invalid_value"), { status: 400 });
+                    }
+                    if (cover.covering_user_id) {
+                        if (typeof cover.covering_user_id !== "string" || !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(cover.covering_user_id)
+                            || cover.covering_user_id === driver_id) {
+                            throw Object.assign(new Error("invalid_recipient"), { status: 400 });
+                        }
+                        const employee = await client.query(
+                            "SELECT name FROM website_user WHERE id = $1 AND company_id = $2 AND archived IS NOT TRUE",
+                            [cover.covering_user_id, user.company_id]
+                        );
+                        if (!employee.rows.length) throw Object.assign(new Error("invalid_recipient"), { status: 400 });
+                        cover.covering_for = employee.rows[0].name;
+                    }
+                    if (reportIds.length) {
+                        if (!briefEditor) throw Object.assign(new Error("Forbidden"), { status: 403 });
+                        if (!cover.covering_user_id) throw Object.assign(new Error("invalid_recipient"), { status: 400 });
+                        if (action === "add_cover" && b.covered.some((item: {id: string}) => item.id === cover.id)) {
+                            throw Object.assign(new Error("report_changed"), { status: 409 });
+                        }
+                        const recipient = await client.query(`
+                            SELECT u.id FROM website_user u JOIN role r ON r.id = u.role_id AND r.company_id = u.company_id
+                            JOIN company c ON c.id = u.company_id
+                            WHERE u.id = $1 AND u.company_id = $2 AND u.archived IS NOT TRUE
+                                AND (u.id = c.main_admin_id OR r.permissions->>'update_brief' = 'true')
+                        `, [driver_id, user.company_id]);
+                        if (!recipient.rows.length) throw Object.assign(new Error("invalid_recipient"), { status: 400 });
+                        const moved = await client.query(`
+                            UPDATE saved_report SET holder_id = $1, assignment_overridden = true, is_time_off_cover = false
+                            WHERE id = ANY($2::integer[]) AND saved_brief_id = $3 AND company_id = $4
+                                AND holder_id = $5 AND checked IS NOT TRUE AND cancelled_at IS NULL AND transfer_at IS NULL
+                            RETURNING id
+                        `, [driver_id, reportIds, id, user.company_id, cover.covering_user_id]);
+                        if (moved.rows.length !== reportIds.length) {
+                            throw Object.assign(new Error("report_changed"), { status: 409 });
+                        }
+                    }
+                }
                 if (action === "add_cover") {
                     const newCover = {...cover, driver_name: drivers.rows[0].name};
                     await client.query(`

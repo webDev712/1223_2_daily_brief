@@ -1,8 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
-import { format, parse } from "date-fns";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { format, isMatch, parse } from "date-fns";
 import { es, enUS } from "date-fns/locale";
 import { useLocale, useTranslations } from "next-intl";
 import Loader from "@/app/src/components/Loader";
@@ -130,10 +130,19 @@ function ChevronIcon({ down = false }: { down?: boolean }) {
 }
 
 export default function BriefHistory() {
+  return <Suspense fallback={<Loader block />}><BriefHistoryContent /></Suspense>;
+}
+
+function BriefHistoryContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const requestedDate = searchParams.get("date");
+  const calendarDate = requestedDate && isMatch(requestedDate, "yyyy-MM-dd") ? requestedDate : null;
+  const calendarDepartments = useMemo(() => [...new Set(searchParams.getAll("department_id").filter(Boolean))], [searchParams]);
   const t = useTranslations("BriefHistory");
   const locale = useLocale();
   const dfLocale = locale.startsWith("es") ? es : enUS;
+  const calendarDateLabel = calendarDate ? t("calendar_date", {date: format(parse(calendarDate, "yyyy-MM-dd", new Date()), "MMM d, yyyy", {locale: dfLocale})}) : "";
   const { today: todayString, timezone } = useDate();
   const briefTime = useMemo(
     () =>
@@ -149,13 +158,13 @@ export default function BriefHistory() {
   const [rawBriefs, setRawBriefs] = useState<SavedBrief[]>([]);
   const [leads, setLeads] = useState<User[]>([]);
   const [departments, setDepartments] = useState<Department[]>([]);
-  const [selectedDepartment, setSelectedDepartment] = useState("");
+  const [selectedDepartment, setSelectedDepartment] = useState(() => calendarDepartments.length > 1 ? "calendar" : calendarDepartments[0] ?? "");
   const [selectedLead, setSelectedLead] = useState("");
-  const [days, setDays] = useState("7");
+  const [days, setDays] = useState(calendarDate ? "date" : "7");
   const [status, setStatus] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
-  const [showOnlyFindings, setShowOnlyFindings] = useState(false);
+  const [showOnlyFindings, setShowOnlyFindings] = useState(searchParams.get("findings") === "true");
   const [filterModalOpen, setFilterModalOpen] = useState(false);
 
   const activeFiltersCount =
@@ -172,6 +181,10 @@ export default function BriefHistory() {
   };
 
   const dateBounds = useMemo(() => {
+    if (days === "date" && calendarDate) {
+      const date = parse(calendarDate, "yyyy-MM-dd", new Date());
+      return {baseDate: date, daysAgo: date, from: calendarDate, to: calendarDate};
+    }
     const baseDate = parse(todayString, "yyyy-MM-dd", new Date());
     const daysAgo = new Date(baseDate);
     if (days !== "all") {
@@ -183,7 +196,7 @@ export default function BriefHistory() {
       from: format(daysAgo, "yyyy-MM-dd"),
       to: todayString,
     };
-  }, [days, todayString]);
+  }, [days, todayString, calendarDate]);
 
   useEffect(() => {
     let active = true;
@@ -277,7 +290,7 @@ export default function BriefHistory() {
         const deptId =
           b.department_id ||
           leads.find((u) => u.id === b.lead_id)?.department_id;
-        if (String(deptId || "") !== selectedDepartment) return false;
+        if (selectedDepartment === "calendar" ? !calendarDepartments.includes(String(deptId || "")) : String(deptId || "") !== selectedDepartment) return false;
       }
       if (
         selectedLead !== "" &&
@@ -315,7 +328,7 @@ export default function BriefHistory() {
       }
       return true;
     });
-  }, [rawBriefs, selectedDepartment, selectedLead, days, dateBounds, searchQuery, leads, getDepartmentName, getPeopleList]);
+  }, [rawBriefs, selectedDepartment, calendarDepartments, selectedLead, days, dateBounds, searchQuery, leads, getDepartmentName, getPeopleList]);
 
   const briefs = useMemo(() => {
     if (!status) return allBriefs;
@@ -529,6 +542,7 @@ export default function BriefHistory() {
           aria-label={t("all_departments")}
         >
           <option value="">{t("all_departments")}</option>
+          {calendarDepartments.length > 1 && <option value="calendar">{t("calendar_departments", {count: calendarDepartments.length})}</option>}
           {departments.map((d) => (
             <option key={d.id} value={d.id}>
               {d.name}
@@ -543,6 +557,7 @@ export default function BriefHistory() {
           aria-label={t("all_history")}
         >
           <option value="7">{t("last_days", { days: 7 })}</option>
+          {calendarDate && <option value="date">{calendarDateLabel}</option>}
           <option value="30">{t("last_days", { days: 30 })}</option>
           <option value="90">{t("last_days", { days: 90 })}</option>
           <option value="all">{t("all_history")}</option>
@@ -635,7 +650,7 @@ export default function BriefHistory() {
 
       <div className={styles.periodCaption}>
         <span className={styles.periodOverline}>
-          {days === "all"
+          {days === "date" ? calendarDateLabel : days === "all"
             ? t("v2.allHistoryCaps")
             : t("v2.lastDaysCaps", { days })}
         </span>
@@ -667,7 +682,7 @@ export default function BriefHistory() {
               </span>
             </span>
             <span className={styles.kpiSub}>
-              {days === "all"
+              {days === "date" ? calendarDateLabel : days === "all"
                 ? t("all_history")
                 : t("last_days_leads", { days, leads: leadsCount })}
             </span>
@@ -1443,6 +1458,7 @@ export default function BriefHistory() {
             aria-label={t("all_departments")}
           >
             <option value="">{t("all_departments")}</option>
+            {calendarDepartments.length > 1 && <option value="calendar">{t("calendar_departments", {count: calendarDepartments.length})}</option>}
             {departments.map((d) => (
               <option key={d.id} value={d.id}>
                 {d.name}
@@ -1484,6 +1500,7 @@ export default function BriefHistory() {
             aria-label={t("all_history")}
           >
             <option value="7">{t("last_days", { days: 7 })}</option>
+            {calendarDate && <option value="date">{calendarDateLabel}</option>}
             <option value="30">{t("last_days", { days: 30 })}</option>
             <option value="90">{t("last_days", { days: 90 })}</option>
             <option value="all">{t("all_history")}</option>
@@ -1562,6 +1579,7 @@ export default function BriefHistory() {
               onChange={(e) => setSelectedDepartment(e.target.value)}
             >
               <option value="">{t("all_departments")}</option>
+              {calendarDepartments.length > 1 && <option value="calendar">{t("calendar_departments", {count: calendarDepartments.length})}</option>}
               {departments.map((d) => (
                 <option key={d.id} value={d.id}>
                   {d.name}
@@ -1573,6 +1591,7 @@ export default function BriefHistory() {
           <Field label={t("v2.filterPeriod")}>
             <Select value={days} onChange={(e) => setDays(e.target.value)}>
               <option value="7">{t("last_days", { days: 7 })}</option>
+              {calendarDate && <option value="date">{calendarDateLabel}</option>}
               <option value="30">{t("last_days", { days: 30 })}</option>
               <option value="90">{t("last_days", { days: 90 })}</option>
               <option value="all">{t("all_history")}</option>

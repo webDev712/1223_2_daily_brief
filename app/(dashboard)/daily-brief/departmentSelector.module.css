@@ -1,0 +1,16 @@
+.department:global(.lead) {
+  align-items: center;
+  white-space: nowrap;
+}
+
+.department:global(.lead) > .counter {
+  display: inline-flex;
+  width: auto;
+  height: auto;
+  margin-left: 0;
+  padding: 3px 6px;
+  border-radius: var(--db-radius-pill);
+  font-size: 11px;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
