@@ -87,8 +87,9 @@ const DepartmentPerformance = ({refreshKey = 0}: {refreshKey?: number}) => {
             Object.keys(briefsByDepLocal).forEach((dep: string) => {
                 const counts: Record<string, number> = {};
 
-                briefsByDepLocal[dep].briefs.forEach((b) => {
-                    if (b.date === todayKey) return;
+                briefsData.forEach((b: SavedBrief) => {
+                    if (b.department_name !== dep || b.date >= todayKey
+                        || (b.duty_count ?? b.duties?.length ?? 0) === 0) return;
                     b.reports.forEach((r: Report) => {
                         if (!r.checked && !r.cancelled_at && !r.archived) {
                             counts[r.name] = (counts[r.name] ?? 0) + 1;
