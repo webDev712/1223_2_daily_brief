@@ -668,12 +668,12 @@ export default function ActionTracker() {
                   <AlertCircleIcon />
                 </span>
                 <span className={styles.kpiHeaderLabel}>
-                  {t("stats.issuesObservations")}
+                  {t("status.unset")}
                 </span>
               </div>
               <span className={styles.kpiStat}>{unsetCount}</span>
               <span className={styles.kpiMeta}>
-                {t("stats.withStatus", { status: t("status.unset") })}
+                {t("stats.issuesObservations")}
               </span>
             </button>
 
@@ -700,12 +700,12 @@ export default function ActionTracker() {
                   <ClockIcon />
                 </span>
                 <span className={styles.kpiHeaderLabel}>
-                  {t("stats.issuesObservations")}
+                  {t("status.inProgress")}
                 </span>
               </div>
               <span className={styles.kpiStat}>{inProgressCount}</span>
               <span className={styles.kpiMeta}>
-                {t("stats.withStatus", { status: t("status.inProgress") })}
+                {t("stats.issuesObservations")}
               </span>
             </button>
 
@@ -727,12 +727,12 @@ export default function ActionTracker() {
                   <CheckCircleIcon />
                 </span>
                 <span className={styles.kpiHeaderLabel}>
-                  {t("stats.issuesObservations")}
+                  {t("status.resolved")}
                 </span>
               </div>
               <span className={styles.kpiStat}>{resolvedCount}</span>
               <span className={styles.kpiMeta}>
-                {t("stats.withStatus", { status: t("status.resolved") })}
+                {t("stats.issuesObservations")}
               </span>
             </button>
 
@@ -754,12 +754,12 @@ export default function ActionTracker() {
                   <AlertTriangleIcon />
                 </span>
                 <span className={styles.kpiHeaderLabel}>
-                  {t("stats.issuesObservations")}
+                  {t("stats.highSeverity")}
                 </span>
               </div>
               <span className={styles.kpiStat}>{highSeverityCount}</span>
               <span className={styles.kpiMeta}>
-                {t("stats.withSeverity", { severity: t("severity.high") })}
+                {t("stats.issuesObservations")}
               </span>
             </button>
           </div>

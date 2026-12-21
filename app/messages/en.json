@@ -966,6 +966,7 @@
   },
   "actionTracker": {
     "stats": {
+      "highSeverity": "High severity",
       "issuesObservations": "Issues/Observations",
       "withStatus": "With \"{status}\" status",
       "withSeverity": "With \"{severity}\" severity"
