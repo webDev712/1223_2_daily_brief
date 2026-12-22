@@ -6,6 +6,10 @@ export const guides = {
   tasks: ["Brief Tasks", "Tareas", "0:34"],
   handoff: ["Handoff", "Entrega de turno", "1:08"],
   "time-off": ["Time Off Cover", "Cobertura de ausencias", "1:10"],
+  reports: ["Reports: Create, Edit, Delete", "Reportes: crear, editar y eliminar", "3:02"],
+  "brief-history": ["Brief History", "Historial de resúmenes", "0:31"],
+  settings: ["Settings", "Configuración", "0:30"],
+  departments: ["Departments", "Departamentos", "0:43"],
 } as const;
 
 export type Guide = keyof typeof guides;
@@ -14,10 +18,14 @@ export function sectionGuides(section: string): Guide[] {
   switch (section) {
     case "daily-brief":
       return ["daily-brief", "findings", "tasks", "handoff", "time-off"];
+    case "brief-history":
+      return ["brief-history"];
     case "reports":
-      return ["get-started"];
+      return ["reports", "get-started"];
     case "teams-and-roles":
       return ["teams-roles", "get-started"];
+    case "settings":
+      return ["settings", "departments"];
     default:
       return [];
   }
