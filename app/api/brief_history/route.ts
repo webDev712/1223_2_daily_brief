@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
-import { ensureDepartmentBrief, getBriefCalendarSummary, getBriefPerformanceSummary, getBriefs, managesBriefs } from "@/lib/briefs";
+import { ensureDepartmentBrief, ensureTimeOffBriefs, getBriefCalendarSummary, getBriefPerformanceSummary, getBriefs, managesBriefs } from "@/lib/briefs";
 import sql, { pool } from "@/lib/db";
 import { companyDate } from "@/lib/date";
 import { syncInvenassetMaintenanceTasks } from "@/lib/invenasset";
@@ -19,6 +19,9 @@ export async function GET(request: Request) {
         const includesToday = (!filters.from || filters.from <= today) && (!filters.to || filters.to >= today);
         if (includesToday && searchParams.get("sync") !== "false") {
             await syncInvenassetMaintenanceTasks(user.company_id, today, user.timezone);
+        }
+        if (includesToday) {
+            await ensureTimeOffBriefs(user);
         }
         const summary = searchParams.get("summary");
         const loadRows = () => summary === "calendar"
