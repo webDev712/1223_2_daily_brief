@@ -1,0 +1,119 @@
+.controlsRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--db-bg-muted);
+}
+.groupBy {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  margin: 0 15px 0 auto;
+}
+.groupByLabel {
+  color: var(--db-text-muted);
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.dropdownWrap {
+  position: relative;
+}
+.groupByTrigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 28px;
+  min-width: 110px;
+  padding: 0 10px 0 12px;
+  border: 0;
+  border-radius: var(--db-radius-pill);
+  background: var(--db-bg-muted);
+  color: var(--db-text-secondary);
+  font-family: var(--db-font-sans);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+  outline: none;
+  box-shadow: none;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+.groupByTrigger:hover {
+  background: var(--db-border-subtle);
+  color: var(--db-text-primary);
+}
+.groupByTrigger:focus,
+.groupByTrigger:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+.chevron {
+  display: inline-flex;
+  color: var(--db-text-muted);
+  transition: transform 0.15s ease;
+}
+.chevronOpen {
+  transform: rotate(180deg);
+}
+.menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 40;
+  min-width: 152px;
+  padding: 4px;
+  border: 1px solid var(--db-border-subtle);
+  border-radius: var(--db-radius-md);
+  background: var(--db-bg-surface);
+  box-shadow: var(--db-shadow-lg);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: var(--db-radius-sm);
+  background: transparent;
+  color: var(--db-text-secondary);
+  font-family: var(--db-font-sans);
+  font-size: 12.5px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  outline: none;
+}
+.option:hover {
+  background: var(--db-bg-page);
+  color: var(--db-text-primary);
+}
+.optionSelected {
+  background: var(--db-brand-tint);
+  color: var(--db-brand);
+  font-weight: 600;
+}
+.optionSelected:hover {
+  background: var(--db-brand-tint);
+  color: var(--db-brand);
+}
+.check {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+@media (max-width: 760px) {
+  .groupBy {
+    margin: 0 15px 8px;
+  }
+}

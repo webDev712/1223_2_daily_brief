@@ -72,7 +72,7 @@ export async function GET(request: Request) {
                 sql`
                     SELECT external_id AS id, name
                     FROM smrt_employee
-                    WHERE company_id = ${company_id}
+                    WHERE company_id = ${company_id} AND active
                     ORDER BY name ASC;
                 `,
             ]);

@@ -42,13 +42,20 @@ export function RoundCheck({checked, ...props}: Omit<InputHTMLAttributes<HTMLInp
 
 type Group = "deadline" | "pending" | "unassigned" | "done";
 
-export function ReportGroupHeader({group, label, count}: {group: Group; label: string; count: number}) {
+type GroupTone = Group | "partial" | "notStarted" | "allDone" | "muted";
+
+export function ReportGroupHeader({group, tone, label, count, meta}: {group?: Group; tone?: GroupTone; label: string; count: number; meta?: string}) {
   const [collapsed, setCollapsed] = useState(false);
   const empty = count === 0;
+  const badgeClass = group ? s[group] : (tone ? s[tone] : s.custom);
   return <button type="button" aria-expanded={!empty && !collapsed} disabled={empty}
     className={s.toggle} onClick={() => setCollapsed(previous => !previous)}>
     <BriefIcon name="chevron" />
-    <span className={s.badge + " " + s[group]}><BriefIcon name={group} size={14} />{label}</span>
+    <span className={s.badge + " " + badgeClass}>
+      {group && <BriefIcon name={group} size={14} />}
+      {label}
+    </span>
     <span>{count}</span>
+    {meta && <span className={s.meta}>{meta}</span>}
   </button>;
 }

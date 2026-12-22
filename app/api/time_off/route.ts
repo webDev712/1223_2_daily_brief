@@ -1,8 +1,10 @@
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import sql, { pool } from "@/lib/db";
 import { companyDate } from "@/lib/date";
 import { syncTimeOffAssignments, timeOffOccurrences } from "@/lib/briefs";
+import { escapeHtml, getAppBaseUrl, sendEmail } from "@/lib/mailer";
+import { schedulePush, type PushNotice } from "@/lib/push";
 import { TimeOffPeriod, TimeOffReport, User } from "@/lib/types";
 
 function managesTimeOff(user: User) {
@@ -16,6 +18,50 @@ function validDate(value: unknown): value is string {
 
 function assignmentKey(report: TimeOffReport) {
     return JSON.stringify([report.date, report.report_id, report.slot_key, report.department_id]);
+}
+
+function formatBriefDateParam(date: string) {
+    const [year, month, day] = date.split('-');
+    return `${day}-${month}-${year}`;
+}
+
+function buildCoverEmailHtml(params: {
+    recipientName: string;
+    message: string;
+    departments: string;
+    dates: string;
+    actorName: string;
+    link: string;
+}) {
+    const safeName = escapeHtml(params.recipientName);
+    const safeMessage = escapeHtml(params.message);
+    const safeDepartments = escapeHtml(params.departments);
+    const safeDates = escapeHtml(params.dates);
+    const safeActor = escapeHtml(params.actorName);
+    const safeLink = escapeHtml(params.link);
+    return `<!DOCTYPE html>
+<html>
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"></head>
+<body style="margin:0;padding:0;background-color:#f3f5f9;font-family:Arial,Helvetica,sans-serif;color:#1e293b;">
+  <table width="100%" cellpadding="0" cellspacing="0" style="padding:24px 12px;">
+    <tr><td align="center">
+      <table width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;overflow:hidden;">
+        <tr><td style="padding:20px 24px;border-bottom:1px solid #e2e8f0;">
+          <strong style="font-size:16px;color:#101828;">Daily Brief · Time Off Cover</strong>
+        </td></tr>
+        <tr><td style="padding:24px;font-size:14px;line-height:1.5;color:#334155;">
+          <p style="margin:0 0 12px;">Hi ${safeName},</p>
+          <p style="margin:0 0 16px;">${safeMessage}</p>
+          ${safeDepartments ? `<p style="margin:0 0 6px;"><strong>Department:</strong> ${safeDepartments}</p>` : ''}
+          ${safeDates ? `<p style="margin:0 0 6px;"><strong>Dates:</strong> ${safeDates}</p>` : ''}
+          <p style="margin:0 0 20px;"><strong>Updated by:</strong> ${safeActor}</p>
+          <a href="${safeLink}" style="display:inline-block;padding:10px 18px;background:#4361ee;color:#ffffff;text-decoration:none;border-radius:8px;font-weight:600;">Open Daily Brief</a>
+        </td></tr>
+      </table>
+    </td></tr>
+  </table>
+</body>
+</html>`;
 }
 
 export async function GET(request: Request) {
@@ -166,21 +212,74 @@ export async function POST(request: Request) {
         }
         const affectedReports = [...new Set([...oldReports, ...reports].map(r => r.report_id))];
         for (const report_id of affectedReports) await syncTimeOffAssignments(client, user.company_id, report_id);
-        const recipients = new Set([...oldReports, ...reports].map(r => r.replacement_user_id).filter((id): id is string => !!id));
-        for (const recipient of recipients) {
-            const oldEntries = oldReports.filter(r => r.replacement_user_id === recipient).map(assignmentKey).sort();
-            const newReports = reports.filter(r => r.replacement_user_id === recipient);
-            const newEntries = newReports.map(assignmentKey).sort();
-            if (previous && !deleting && previous.start_date === body.start_date && previous.end_date === body.end_date
-                && JSON.stringify(oldEntries) === JSON.stringify(newEntries)) continue;
-            const dates = [...new Set(newReports.map(r => r.date))].sort().join(', ');
-            const text = !newEntries.length
-                ? `Time Off Cover cancelled: you no longer cover ${employee.name} (${previous?.start_date} – ${previous?.end_date}).`
-                : `Time Off Cover${previous ? ' updated' : ''}: you cover ${employee.name}, ${newEntries.length} scheduled reports on ${dates}.`;
-            await client.query(`
-                INSERT INTO chat (from_user, to_user, text, read, timestamp, company_id)
-                VALUES ($1, $2, $3, false, clock_timestamp(), $4)
-            `, [recipient === user.id ? employee_id : user.id, recipient, `${text} ${previous ? 'Updated' : 'Scheduled'} by ${user.name}.`, user.company_id]);
+        const recipients = [...new Set([...oldReports, ...reports].map(r => r.replacement_user_id).filter((id): id is string => !!id))];
+        const pushNotices: PushNotice[] = [];
+        const emailNotices: { to: string; subject: string; html: string }[] = [];
+        if (recipients.length) {
+            const deptIds = [...new Set([...oldReports, ...reports].map(r => r.department_id).filter(Boolean))];
+            const [recipientRows, deptRows] = await Promise.all([
+                client.query('SELECT id, name, email FROM website_user WHERE company_id = $1 AND id = ANY($2::uuid[])', [user.company_id, recipients]),
+                deptIds.length
+                    ? client.query('SELECT id, name FROM department WHERE company_id = $1 AND id = ANY($2::uuid[])', [user.company_id, deptIds])
+                    : Promise.resolve({ rows: [] as { id: string; name: string }[] }),
+            ]);
+            const recipientMap = new Map<string, { id: string; name: string; email: string | null }>(
+                recipientRows.rows.map((r: { id: string; name: string; email: string | null }) => [r.id, r])
+            );
+            const deptMap = new Map<string, string>(
+                deptRows.rows.map((d: { id: string; name: string }) => [d.id, d.name])
+            );
+            const baseUrl = getAppBaseUrl();
+            for (const recipient of recipients) {
+                const oldEntries = oldReports.filter(r => r.replacement_user_id === recipient).map(assignmentKey).sort();
+                const newReports = reports.filter(r => r.replacement_user_id === recipient);
+                const newEntries = newReports.map(assignmentKey).sort();
+                if (JSON.stringify(oldEntries) === JSON.stringify(newEntries)) continue;
+                const cancelled = !newEntries.length;
+                const affectedDepts = [...new Set(
+                    (cancelled ? oldReports.filter(r => r.replacement_user_id === recipient) : newReports)
+                        .map(r => r.department_id)
+                        .filter(Boolean)
+                )];
+                const deptNames = affectedDepts.map(id => deptMap.get(id)).filter((n): n is string => !!n).join(', ');
+                const sortedDates = [...new Set(newReports.map(r => r.date))].sort();
+                const dates = sortedDates.join(', ');
+                const deptSuffix = deptNames ? ` (${deptNames})` : '';
+                const text = cancelled
+                    ? `Time Off Cover cancelled: you no longer cover ${employee.name}${deptSuffix} (${previous?.start_date} – ${previous?.end_date}).`
+                    : `Time Off Cover${oldEntries.length ? ' updated' : ''}: you cover ${employee.name}${deptSuffix}, ${newEntries.length} scheduled reports on ${dates}.`;
+                const actionLabel = previous ? 'Updated' : 'Scheduled';
+                await client.query(`
+                    INSERT INTO chat (from_user, to_user, text, read, timestamp, company_id)
+                    VALUES ($1, $2, $3, false, clock_timestamp(), $4)
+                `, [recipient === user.id ? employee_id : user.id, recipient, `${text} ${actionLabel} by ${user.name}.`, user.company_id]);
+                const firstDate = sortedDates[0] || today;
+                const briefPath = !cancelled && affectedDepts.length === 1
+                    ? `/daily-brief?date=${formatBriefDateParam(firstDate)}&department_id=${encodeURIComponent(affectedDepts[0])}`
+                    : '/daily-brief';
+                pushNotices.push({
+                    userId: recipient,
+                    kind: cancelled ? 'time_off_cover_cancelled' : 'time_off_cover',
+                    url: briefPath,
+                });
+                const recipientInfo = recipientMap.get(recipient);
+                if (recipientInfo?.email?.trim()) {
+                    emailNotices.push({
+                        to: recipientInfo.email,
+                        subject: cancelled
+                            ? `Daily Brief | Time Off Cover cancelled for ${employee.name}`
+                            : `Daily Brief | Time Off Cover${oldEntries.length ? ' updated' : ''}: covering ${employee.name}`,
+                        html: buildCoverEmailHtml({
+                            recipientName: recipientInfo.name,
+                            message: text,
+                            departments: deptNames,
+                            dates: cancelled ? `${previous?.start_date ?? ''} – ${previous?.end_date ?? ''}` : dates,
+                            actorName: user.name,
+                            link: `${baseUrl}${briefPath}`,
+                        }),
+                    });
+                }
+            }
         }
         if (!previous && user.id !== employee_id) {
             const count = reports.filter(r => r.replacement_user_id).length;
@@ -190,6 +289,17 @@ export async function POST(request: Request) {
             `, [user.id, employee_id, `Time Off Cover scheduled for you from ${body.start_date} to ${body.end_date}: ${count} scheduled reports covered.${replacementNames.length ? ` Cover: ${replacementNames.join(', ')}.` : ''}`, user.company_id]);
         }
         await client.query('COMMIT');
+        schedulePush(user.company_id, pushNotices);
+        if (emailNotices.length) {
+            after(async () => {
+                const results = await Promise.allSettled(emailNotices.map(notice => sendEmail(notice)));
+                for (const result of results) {
+                    if (result.status === 'rejected') {
+                        console.error('Time Off Cover email delivery failed', result.reason);
+                    }
+                }
+            });
+        }
         return NextResponse.json({ ok: true });
     } catch (error) {
         await client.query('ROLLBACK');

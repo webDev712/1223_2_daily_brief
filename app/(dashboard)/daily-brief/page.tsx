@@ -20,6 +20,9 @@ import CoverageModal from "./CoverageModal";
 import ShiftCards from "./ShiftCards";
 import shiftStyles from "./shiftCards.module.css";
 import setupStyles from "./reportSetup.module.css";
+import coverNoticeStyles from "./timeOffCoverNotice.module.css";
+import groupByStyles from "./reportGroupBy.module.css";
+import GroupBySelect from "./GroupBySelect";
 import modalStyles from './dailyBriefModals.module.css';
 import departmentStyles from './departmentSelector.module.css';
 import { Badge, Button, Field, Input, Modal, Select, Switch, Textarea } from '@/app/src/ui';
@@ -44,7 +47,7 @@ import formatTime12Hour from '@/lib/time';
 import { sortShifts } from '../settings/page';
 import Gallery from '@/app/src/components/Gallery';
 import DatePicker from 'react-datepicker';
-import Reports, { groupReports } from './Reports';
+import Reports, { groupReports, groupReportsBy, type ReportGroupBy } from './Reports';
 import { useBriefData } from './useBriefData';
 import ShiftDialogs from './ShiftDialogs';
 import { canCreateShift } from '@/lib/permissions';
@@ -534,7 +537,8 @@ export default function DailyBrief() {
   const [findingReport, setFindingReport] = useState<Report>();
   const [findingBrief, setFindingBrief] = useState<SavedBrief>();
   const reportPassesFilter = (r: Report, day_time = filters.day_time, duty: {user_id: string} | null = filters.duty, user_id = filters.user_id) => {
-    return (!day_time || day_time.toLowerCase() === r.day_time.toLowerCase()) && (!duty || duty.user_id === r.holder_id) && (!user_id || user_id === r.holder_id)
+    const matchesUser = !user_id || r.holder_id === user_id || (user_id === user.id && !r.holder_id);
+    return (!day_time || day_time.toLowerCase() === r.day_time.toLowerCase()) && (!duty || duty.user_id === r.holder_id) && matchesUser;
   }
 
   const departmentBrief = briefs.find(b => b.is_department_journal);
@@ -572,6 +576,18 @@ export default function DailyBrief() {
     day_time: '',
     duty: null,
   })
+  const [groupBy, setGroupBy] = useState<ReportGroupBy>('status');
+  const defaultFilterKeyRef = useRef<string>('');
+  useEffect(() => {
+    if (loading || !briefs.length) return;
+    const key = `${selectedDepartment ?? ''}|${dateString}|${activeBriefId ?? ''}`;
+    if (defaultFilterKeyRef.current === key) return;
+    defaultFilterKeyRef.current = key;
+    const hasMyReports = briefs.some(b => b.reports.some(r =>
+      r.holder_id === user.id && !r.archived && !r.cancelled_at && !r.transfer_at
+    ));
+    setFilters(prev => ({ ...prev, user_id: hasMyReports ? user.id : '' }));
+  }, [loading, briefs, selectedDepartment, dateString, activeBriefId, user.id]);
   useEffect(() => {
     if (!loading && param_finding_id && briefs.length > 0) {
       setTimeout(() => scrollToElement(`finding_div_${param_finding_id}`), 150);
@@ -595,6 +611,16 @@ export default function DailyBrief() {
   const departments_to_display = departments.filter(d => manager || user?.permissions.see_all_briefs
     || d.id === user?.department_id || allBriefs.some(b => b.department_id === d.id));
   const selectedDepObj = departments.find((d) => String(d.id) === String(selectedDepartment));
+  const timeOffCoverNotices = loading || dateString !== todayString ? [] : departments
+    .filter(d => d.id !== selectedDepartment)
+    .map(d => {
+      const journals = allBriefs.filter(b => b.department_id === d.id && b.date === dateString && b.is_department_journal);
+      const covered = journals.flatMap(b => b.reports).filter(r => r.holder_id === user.id && r.is_time_off_cover
+        && !r.checked && !r.archived && !r.cancelled_at && !r.transfer_at);
+      const names = [...new Set(covered.map(r => r.planned_holder_name).filter((name): name is string => !!name))];
+      return { department: d, count: covered.length, names: names.join(', ') };
+    })
+    .filter(notice => notice.count > 0);
   const depWorkingToday = !selectedDepObj || isDepartmentWorkingOn(dateString, selectedDepObj, daysOff, departmentShifts);
   const canStart = dateString === todayString && !!selectedDepartment && (!activeBriefId || !!departmentBrief)
     && (!!departmentBrief || depWorkingToday)
@@ -929,6 +955,27 @@ export default function DailyBrief() {
             {filters.duty && `Opened at ${format(new Date(filters.duty.started_at), 'hh:mm aa')} by ${leads && leads.find((user: User) => filters.duty && user.id === filters.duty.user_id)?.name} · auto-closes at midnight`}
           </div>
         </div>)}
+        {timeOffCoverNotices.map(notice => (
+          <section className={coverNoticeStyles.notice} key={notice.department.id}>
+            <svg className={coverNoticeStyles.icon} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="9" />
+              <path d="M12 7v5l3 2" />
+            </svg>
+            <div className={coverNoticeStyles.content}>
+              <p className={coverNoticeStyles.title}>
+                {translation('time_off_cover_title', { count: notice.count, department: notice.department.name })}
+              </p>
+              <p className={coverNoticeStyles.body}>
+                {translation.rich('time_off_cover_body', { count: notice.count, name: notice.names, department: notice.department.name, privateName })}
+              </p>
+            </div>
+            <Button variant="primary" size="sm" className={coverNoticeStyles.open} onClick={() => {
+              setActiveBriefId(null);
+              setSelectedDepartment(notice.department.id);
+              setFilters(prev => ({ ...prev, duty: null, user_id: '', day_time: '' }));
+            }}>{translation('time_off_cover_open', { department: notice.department.name })}</Button>
+          </section>
+        ))}
         {loading ?
          (<div className='briefs brief-loading-skeleton' aria-busy='true'><Loader block /><Loader block small /><div className='brief-loading-columns'><Loader block /><div><Loader block /><Loader block /><Loader block /></div></div></div>)
          : (<div className='briefs'>
@@ -1034,15 +1081,29 @@ export default function DailyBrief() {
                 const duties = b.is_department_journal ? b.duties
                   : [{user_id: b.lead_id, name: b.lead_name, shift_id: b.shift_id, shift: b.shift, driving: b.driving, ended_at: null, handed_to: null}];
                 const groups = groupReports(b.reports, reportPassesFilter, r => reportDelay(r, b.date) > 0);
-                const renderGroup = (group: keyof typeof groups) => (
-                  <div className={`reports-type-container ${group}`}>
-                    <ReportGroupHeader group={group} count={groups[group].length} label={translation(`group_${group}`)} />
+                const leadsById = new Map(leads.map(lead => [lead.id, lead]));
+                const customGroups = groupBy === 'status' ? [] : groupReportsBy(
+                  b.reports,
+                  groupBy,
+                  reportPassesFilter,
+                  r => reportDelay(r, b.date) > 0,
+                  leadsById,
+                  {
+                    unassigned: translation('group_unassigned_name'),
+                    noSource: translation('group_no_source'),
+                    you: translation('shift_you'),
+                    currentUserId: user.id,
+                  }
+                );
+                const renderReportsList = (list: Report[]) => (
                     <Reports
-                      reports={groups[group]}
+                      reports={list}
                       b={b}
                       leads={leads}
                       manager={manager}
                       user={user}
+                      groupBy={groupBy}
+                      isOverdue={r => reportDelay(r, b.date) > 0}
                       readOnly={readOnly}
                       noAccessReport={noAccessReport}
                       noAccessEdit={noAccessEdit}
@@ -1061,6 +1122,11 @@ export default function DailyBrief() {
                         setShowCallout(true);
                       }}
                     />
+                );
+                const renderGroup = (group: keyof typeof groups) => (
+                  <div className={`reports-type-container ${group}`}>
+                    <ReportGroupHeader group={group} count={groups[group].length} label={translation(`group_${group}`)} />
+                    {renderReportsList(groups[group])}
                   </div>
                 );
                 return (
@@ -1324,27 +1390,62 @@ export default function DailyBrief() {
                         </div>
                       </div>
                       <div>
-                        <div className='choose leads day-time'>
-                          <span>DAY TIME</span>
-                          <div className={'lead' + (filters.day_time === '' ? ' selected' : '')} onClick={() => setFilters((prev) => {return {...prev, day_time: ''}})} >Any time {briefs.flatMap((b) => b.reports.filter((r) => reportPassesFilter(r, ''))).length}</div>
-                          <div className={'lead' + (filters.day_time === 'Ongoing' ? ' selected' : '')} onClick={() => setFilters((prev) => {return {...prev, day_time: 'Ongoing'}})}>Ongoing {briefs.flatMap((b) => b.reports.filter((r) => reportPassesFilter(r, 'ongoing'))).length}</div>
-                          <div className={'lead' + (filters.day_time === 'Opening' ? ' selected' : '')} onClick={() => setFilters((prev) => {return {...prev, day_time: 'Opening'}})}>Opening {briefs.flatMap((b) => b.reports.filter((r) => reportPassesFilter(r, 'opening'))).length}</div>
-                          <div className={'lead' + (filters.day_time === 'Midday' ? ' selected' : '')} onClick={() => setFilters((prev) => {return {...prev, day_time: 'Midday'}})}>Midday {briefs.flatMap((b) => b.reports.filter((r) => reportPassesFilter(r, 'midday'))).length}</div>
-                          <div className={'lead' + (filters.day_time === 'Closing' ? ' selected' : '')} onClick={() => setFilters((prev) => {return {...prev, day_time: 'Closing'}})}>Closing {briefs.flatMap((b) => b.reports.filter((r) => reportPassesFilter(r, 'closing'))).length}</div>
+                        <div className={groupByStyles.controlsRow}>
+                          <div className='choose leads day-time'>
+                            <span>DAY TIME</span>
+                            <div className={'lead' + (filters.day_time === '' ? ' selected' : '')} onClick={() => setFilters((prev) => {return {...prev, day_time: ''}})} >Any time {briefs.flatMap((b) => b.reports.filter((r) => reportPassesFilter(r, ''))).length}</div>
+                            <div className={'lead' + (filters.day_time === 'Ongoing' ? ' selected' : '')} onClick={() => setFilters((prev) => {return {...prev, day_time: 'Ongoing'}})}>Ongoing {briefs.flatMap((b) => b.reports.filter((r) => reportPassesFilter(r, 'ongoing'))).length}</div>
+                            <div className={'lead' + (filters.day_time === 'Opening' ? ' selected' : '')} onClick={() => setFilters((prev) => {return {...prev, day_time: 'Opening'}})}>Opening {briefs.flatMap((b) => b.reports.filter((r) => reportPassesFilter(r, 'opening'))).length}</div>
+                            <div className={'lead' + (filters.day_time === 'Midday' ? ' selected' : '')} onClick={() => setFilters((prev) => {return {...prev, day_time: 'Midday'}})}>Midday {briefs.flatMap((b) => b.reports.filter((r) => reportPassesFilter(r, 'midday'))).length}</div>
+                            <div className={'lead' + (filters.day_time === 'Closing' ? ' selected' : '')} onClick={() => setFilters((prev) => {return {...prev, day_time: 'Closing'}})}>Closing {briefs.flatMap((b) => b.reports.filter((r) => reportPassesFilter(r, 'closing'))).length}</div>
+                          </div>
+                          <GroupBySelect
+                            id={`group-by-${b.id}`}
+                            label={translation('group_by')}
+                            value={groupBy}
+                            onChange={setGroupBy}
+                            options={[
+                              { value: 'status', label: translation('group_by_status') },
+                              { value: 'assignee', label: translation('group_by_assignee') },
+                              { value: 'day_time', label: translation('group_by_day_time') },
+                              { value: 'source', label: translation('group_by_source') },
+                            ]}
+                          />
                         </div>
                         <div className='reports-type-container-header'>
                           <div></div>
                           <div>REPORT</div>
-                          <div>WHEN</div>
-                          <div>SOURCE</div>
-                          <div>ASSIGNEE</div>
+                          <div>{groupBy === 'day_time' ? 'STATUS' : 'WHEN'}</div>
+                          <div>{groupBy === 'source' ? 'STATUS' : 'SOURCE'}</div>
+                          <div>{groupBy === 'assignee' ? 'STATUS' : 'ASSIGNEE'}</div>
                           <div>RESULT</div>
                         </div>
-                        {renderGroup('deadline')}
+                        {groupBy === 'status'
+                          ? renderGroup('deadline')
+                          : customGroups.map(section => {
+                              const tone = section.key === '__unassigned__'
+                                ? 'muted'
+                                : section.done === section.reports.length && section.reports.length > 0
+                                  ? 'allDone'
+                                  : section.done > 0
+                                    ? 'partial'
+                                    : 'notStarted';
+                              return (
+                                <div className='reports-type-container' key={section.key}>
+                                  <ReportGroupHeader
+                                    tone={tone}
+                                    label={section.label}
+                                    count={section.reports.length}
+                                    meta={translation('group_done_summary', { done: section.done, total: section.reports.length })}
+                                  />
+                                  {renderReportsList(section.reports)}
+                                </div>
+                              );
+                            })}
                       </div>
-                      {renderGroup('pending')}
-                      {renderGroup('unassigned')}
-                      {renderGroup('done')}
+                      {groupBy === 'status' && renderGroup('pending')}
+                      {groupBy === 'status' && renderGroup('unassigned')}
+                      {groupBy === 'status' && renderGroup('done')}
                     </div>
                     <div style={{ display: 'flex', gap: 10 }} className='findings-etc'>
                       <ShiftCards

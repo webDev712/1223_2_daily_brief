@@ -254,7 +254,18 @@
     "add_finding_modal": "Agregar hallazgo relacionado con el reporte \"{name}\"",
     "late_by": "{delay} de retraso",
     "past_deadline_by": "Plazo vencido ({delay} tarde).",
+    "group_by": "Agrupar por",
+    "group_by_status": "Estado",
+    "group_by_assignee": "Responsable",
+    "group_by_day_time": "Momento del día",
+    "group_by_source": "Fuente",
+    "group_unassigned_name": "Sin asignar",
+    "group_no_source": "Sin fuente",
+    "group_done_summary": "{done}/{total} listos",
     "time_off_covers": "Sustituye a <privateName>{name}</privateName>",
+    "time_off_cover_title": "{count, plural, one {Estás cubriendo # informe en {department}} other {Estás cubriendo # informes en {department}}}",
+    "time_off_cover_body": "{count, plural, one {Asignado por <privateName>{name}</privateName> (fuera de oficina). Abre {department} para revisarlo y completarlo.} other {Asignados por <privateName>{name}</privateName> (fuera de oficina). Abre {department} para revisarlos y completarlos.}}",
+    "time_off_cover_open": "Abrir {department}",
     "finding_responsible": "Responsable",
     "task_created_by": "Creada por <privateName>{name}</privateName>",
     "edit_task": "Editar tarea",
@@ -1542,7 +1553,9 @@
     "events": {
       "responsible": "Te asignaron como responsable en el Seguimiento de Acciones.",
       "mention": "Te mencionaron en un hallazgo.",
-      "handoff": "Recibiste una solicitud de traspaso."
+      "handoff": "Recibiste una solicitud de traspaso.",
+      "time_off_cover": "Se actualizaron tus reportes de suplencia por ausencia.",
+      "time_off_cover_cancelled": "Se cancelaron tus reportes de suplencia por ausencia."
     }
   }
 }

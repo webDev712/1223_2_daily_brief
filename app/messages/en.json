@@ -254,7 +254,18 @@
     "add_finding_modal": "Add finding related to report \"{name}\"",
     "late_by": "{delay} late",
     "past_deadline_by": "Past Deadline ({delay} late).",
+    "group_by": "Group by",
+    "group_by_status": "Status",
+    "group_by_assignee": "Assignee",
+    "group_by_day_time": "Day time",
+    "group_by_source": "Source",
+    "group_unassigned_name": "Unassigned",
+    "group_no_source": "No source",
+    "group_done_summary": "{done}/{total} done",
     "time_off_covers": "Covers <privateName>{name}</privateName>",
+    "time_off_cover_title": "{count, plural, one {You're covering # report in {department}} other {You're covering # reports in {department}}}",
+    "time_off_cover_body": "{count, plural, one {Assigned for <privateName>{name}</privateName> (Out of office). Open {department} to review and complete it.} other {Assigned for <privateName>{name}</privateName> (Out of office). Open {department} to review and complete them.}}",
+    "time_off_cover_open": "Open {department}",
     "finding_responsible": "Responsible",
     "task_created_by": "Created by <privateName>{name}</privateName>",
     "edit_task": "Edit task",
@@ -1542,7 +1553,9 @@
     "events": {
       "responsible": "You were assigned as Responsible in Action Tracker.",
       "mention": "You were mentioned in a Finding.",
-      "handoff": "You received a Handoff request."
+      "handoff": "You received a Handoff request.",
+      "time_off_cover": "Your Time Off Cover report assignments were updated.",
+      "time_off_cover_cancelled": "Your Time Off Cover report assignments were cancelled."
     }
   }
 }

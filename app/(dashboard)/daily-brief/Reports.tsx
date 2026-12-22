@@ -2,6 +2,7 @@ import { BriefIcon, ReportMark, RoundCheck } from "./BriefIcon";
 import icons from "./briefIcons.module.css";
 import ImageUploader from "@/app/src/components/ImageUploader";
 import UserCircle from "@/app/src/components/UserCircle";
+import { Badge } from "@/app/src/ui";
 import isBlobLink, { getImageUrl } from "@/lib/img";
 import capitalize from "@/lib/text";
 import { Report, SavedBrief, User } from "@/lib/types";
@@ -28,6 +29,94 @@ interface ReportsProps {
     updateReports: (b: SavedBrief, r: Report, checked: boolean, send?: boolean) => Promise<void>;
     noAccessEdit: (b: SavedBrief) => boolean;
     openInvenassetStepModal: (b: SavedBrief, r: Report) => void;
+    groupBy?: ReportGroupBy;
+    isOverdue?: (r: Report) => boolean;
+}
+
+export type ReportGroupBy = 'status' | 'assignee' | 'day_time' | 'source';
+
+export type ReportStatusKey = 'deadline' | 'pending' | 'unassigned' | 'done';
+
+const statusOrder: Record<ReportStatusKey, number> = {
+    deadline: 0,
+    pending: 1,
+    unassigned: 2,
+    done: 3,
+};
+
+const statusBadgeTone: Record<ReportStatusKey, 'danger' | 'neutral' | 'warning' | 'success'> = {
+    deadline: 'danger',
+    pending: 'neutral',
+    unassigned: 'warning',
+    done: 'success',
+};
+
+export function getReportStatusKey(report: Report, overdue: (report: Report) => boolean): ReportStatusKey {
+    if (report.checked) return 'done';
+    if (!report.holder_id) return 'unassigned';
+    if (overdue(report)) return 'deadline';
+    return 'pending';
+}
+
+export function groupReportsBy(
+    reports: Report[],
+    mode: ReportGroupBy,
+    visible: (report: Report) => boolean,
+    overdue: (report: Report) => boolean,
+    leadsById: Map<string, User>,
+    labels: { unassigned: string; noSource: string; you: string; currentUserId: string }
+): { key: string; label: string; reports: Report[]; done: number; overdueCount: number }[] {
+    const filtered = reports.filter(report => visible(report));
+    const buckets = new Map<string, { key: string; label: string; order: number; reports: Report[] }>();
+    for (const r of filtered) {
+        let key = '';
+        let label = '';
+        let order = 1;
+        if (mode === 'assignee') {
+            if (!r.holder_id) {
+                key = '__unassigned__';
+                label = labels.unassigned;
+                order = 2;
+            } else {
+                const name = leadsById.get(r.holder_id)?.name || labels.unassigned;
+                key = r.holder_id;
+                label = r.holder_id === labels.currentUserId ? `${name} (${labels.you})` : name;
+                order = r.holder_id === labels.currentUserId ? 0 : 1;
+            }
+        } else if (mode === 'day_time') {
+            const raw = (r.day_time || '').toLowerCase();
+            key = raw || '__other__';
+            label = raw ? capitalize(raw) : '—';
+            const idx = dayTimes.indexOf(raw);
+            order = idx >= 0 ? idx : dayTimes.length;
+        } else if (mode === 'source') {
+            const raw = (r.source || '').trim();
+            key = raw ? raw.toLowerCase() : '__none__';
+            label = raw || labels.noSource;
+            order = raw ? 0 : 1;
+        }
+        const existing = buckets.get(key);
+        if (existing) existing.reports.push(r);
+        else buckets.set(key, { key, label, order, reports: [r] });
+    }
+    return [...buckets.values()]
+        .sort((a, b) => a.order - b.order || a.label.localeCompare(b.label))
+        .map(bucket => {
+            const sorted = [...bucket.reports].sort((a, b) => {
+                const stDiff = statusOrder[getReportStatusKey(a, overdue)] - statusOrder[getReportStatusKey(b, overdue)];
+                if (stDiff) return stDiff;
+                const dtDiff = dayTimes.indexOf(a.day_time) - dayTimes.indexOf(b.day_time);
+                if (dtDiff || !a.check_before || !b.check_before) return dtDiff;
+                return checkHour(a.check_before) - checkHour(b.check_before);
+            });
+            return {
+                key: bucket.key,
+                label: bucket.label,
+                reports: sorted,
+                done: sorted.filter(r => r.checked).length,
+                overdueCount: sorted.filter(r => !r.checked && r.holder_id && overdue(r)).length,
+            };
+        });
 }
 
 const privateName = (name: React.ReactNode) => <span className="rr-mask">{name}</span>;
@@ -111,9 +200,29 @@ function NumericResult({ report, disabled, saving, onChange }: {
 const Reports = ({ reports, b, leads, manager, readOnly, renderReportDeadline,
     renderReportTitle, renderReportSource, renderReportActions, renderReportStatus,
     getReportMetricLabel, onCallout, user, savingReports, noAccessReport, updateReports,
-    noAccessEdit, openInvenassetStepModal }: ReportsProps) => {
+    noAccessEdit, openInvenassetStepModal, groupBy = 'status', isOverdue }: ReportsProps) => {
     const translation = useTranslations('DailyBrief');
     const leadsById = useMemo(() => new Map(leads.map(lead => [lead.id, lead])), [leads]);
+    const renderStatusBadge = (r: Report) => {
+        const key = getReportStatusKey(r, report => isOverdue ? isOverdue(report) : false);
+        return <Badge tone={statusBadgeTone[key]}>{translation(`group_${key}`)}</Badge>;
+    };
+    const renderWhenCell = (r: Report) => (
+        <div>
+            <div>{capitalize(r.day_time)}</div>
+            {r.shift_name && <div style={{fontSize: 10}}>{r.shift_name}</div>}
+            {renderReportDeadline(r, b.date)}
+        </div>
+    );
+    const renderAssigneeCell = (r: Report, isMe: boolean) => r.holder_id ? (
+        <div>
+            <div style={{display: 'flex', gap: '5px'}}>
+                <UserCircle round user_name={leadsById.get(r.holder_id)?.name || 'A'} size={25}></UserCircle>
+                <span>{privateName(leadsById.get(r.holder_id)?.name)}{isMe ? ' (You)' : ''}</span>
+            </div>
+            {r.is_time_off_cover && r.planned_holder_name && <div className="time-off-assignment">{translation.rich('time_off_covers', { name: r.planned_holder_name, privateName })}</div>}
+        </div>
+    ) : (<div>—</div>);
     return (
         <div>
             {reports.length > 0 ?
@@ -144,16 +253,9 @@ const Reports = ({ reports, b, leads, manager, readOnly, renderReportDeadline,
                               }} />
                               </label>
                               {renderReportTitle(r, b)}
-                              <div>
-                                <div>{capitalize(r.day_time)}</div>
-                                {r.shift_name && <div style={{fontSize: 10}}>{r.shift_name}</div>}
-                                {renderReportDeadline(r, b.date)}
-                              </div>
-                              <div>{renderReportSource(r)}</div>
-                              <div>
-                                <div style={{display: 'flex', gap: '5px'}}><UserCircle round user_name={(r.holder_id && leadsById.get(r.holder_id)?.name) || 'A'} size={25}></UserCircle><span>{privateName(r.holder_id ? leadsById.get(r.holder_id)?.name : undefined)} (You)</span></div>
-                                {r.is_time_off_cover && r.planned_holder_name && <div className="time-off-assignment">{translation.rich('time_off_covers', { name: r.planned_holder_name, privateName })}</div>}
-                              </div>
+                              {groupBy === 'day_time' ? <div>{renderStatusBadge(r)}</div> : renderWhenCell(r)}
+                              <div>{groupBy === 'source' ? renderStatusBadge(r) : renderReportSource(r)}</div>
+                              {groupBy === 'assignee' ? <div>{renderStatusBadge(r)}</div> : renderAssigneeCell(r, true)}
                               <div>
                               <div style={{ display: 'flex', flexDirection: 'column', color: '#000000', fontSize: 14, fontFamily: 'inherit', margin: "auto 0" }}>
                                 <div className="flex metric-container" style={{ gap: 5, marginBottom: 5 }}>
@@ -272,13 +374,9 @@ const Reports = ({ reports, b, leads, manager, readOnly, renderReportDeadline,
                     <div key={`${r.id}-1`} className="report">
                         <div key={`${r.id}-10`}><ReportMark checked={!!r.checked} unassigned={!r.holder_id} /></div>
                         {renderReportTitle(r, b)}
-                        <div>
-                            <div>{capitalize(r.day_time)}</div>
-                            {r.shift_name && <div style={{fontSize: 10}}>{r.shift_name}</div>}
-                            {renderReportDeadline(r, b.date)}
-                        </div>
-                        <div>{renderReportSource(r)}</div>
-                        {r.holder_id ? (<div><div className='' style={{display: 'flex', gap: '5px'}}><UserCircle round user_name={leadsById.get(r.holder_id)?.name || 'A'} size={25}></UserCircle><span>{privateName(leadsById.get(r.holder_id)?.name)}</span></div>{r.is_time_off_cover && r.planned_holder_name && <div className="time-off-assignment">{translation.rich('time_off_covers', { name: r.planned_holder_name, privateName })}</div>}</div>) : (<div>—</div>)}
+                        {groupBy === 'day_time' ? <div>{renderStatusBadge(r)}</div> : renderWhenCell(r)}
+                        <div>{groupBy === 'source' ? renderStatusBadge(r) : renderReportSource(r)}</div>
+                        {groupBy === 'assignee' ? <div>{renderStatusBadge(r)}</div> : renderAssigneeCell(r, false)}
                         <div>
                         <div style={{ display: 'flex', flexDirection: 'column', color: '#000000', fontSize: 14, fontFamily: 'inherit' }}>
                         <div className="metric-container">

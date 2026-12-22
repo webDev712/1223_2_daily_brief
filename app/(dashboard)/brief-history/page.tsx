@@ -405,10 +405,8 @@ function BriefHistoryContent() {
         const carriedCount = (b.tasks || []).filter(
           (task) => task.roll_to_next_brief && !task.checked
         ).length;
-        const missedReportsCount = Math.max(
-          0,
-          totalReports - doneReports
-        );
+        const missedReports = b.reports.filter((r) => !r.checked);
+        const missedReportsCount = missedReports.length;
         const briefUrl = `/daily-brief?brief_id=${b.id}${
           parsedDay
             ? `&date=${format(parsedDay, "dd-MM-yyyy")}`
@@ -427,7 +425,7 @@ function BriefHistoryContent() {
             : b.shift || "-";
         return {
           b, st, timeValue, people, doneReports, totalReports, pct, allDone,
-          findingsCount, tasksCount, carriedCount, missedReportsCount, briefUrl, shiftSummary,
+          findingsCount, tasksCount, carriedCount, missedReports, missedReportsCount, briefUrl, shiftSummary,
         };
       });
       const dayInProgress = rows.filter((row) => row.st === "progress").length;
@@ -821,7 +819,7 @@ function BriefHistoryContent() {
 
                   {rows.map(({
                     b, st, timeValue, people, doneReports, totalReports, pct, allDone,
-                    findingsCount, tasksCount, carriedCount, missedReportsCount, briefUrl, shiftSummary,
+                    findingsCount, tasksCount, carriedCount, missedReports, missedReportsCount, briefUrl, shiftSummary,
                   }) => {
                     const isExpanded = Boolean(expandedIds[String(b.id)]);
 
@@ -1030,20 +1028,35 @@ function BriefHistoryContent() {
                             {!b.freezed && missedReportsCount > 0 && (
                               <div className={styles.previewSection}>
                                 <span className={styles.overline}>
-                                  {t("v2.whatWasMissed")}
+                                  {t("v2.whatWasMissed")} · {missedReportsCount}
                                 </span>
-                                <div className={styles.previewLine}>
-                                  <span className={styles.previewIconWarn}>
-                                    <AlertIcon size={14} />
-                                  </span>
-                                  <div className={styles.previewTextBlock}>
-                                    <span className={styles.previewTitle}>
-                                      {t("v2.missedReports", {
-                                        count: missedReportsCount,
-                                      })}
-                                    </span>
-                                  </div>
-                                </div>
+                                {missedReports.map((report) => {
+                                  const meta = [
+                                    report.day_time,
+                                    report.shift_name,
+                                    report.holder_name || report.planned_holder_name,
+                                  ].filter(Boolean).join(" · ");
+                                  return (
+                                    <div
+                                      key={`preview-missed-${b.id}-${report.id}`}
+                                      className={styles.previewLine}
+                                    >
+                                      <span className={styles.previewIconWarn}>
+                                        <AlertIcon size={14} />
+                                      </span>
+                                      <div className={styles.previewTextBlock}>
+                                        <span className={styles.previewTitle}>
+                                          {report.name}
+                                        </span>
+                                        {meta && (
+                                          <span className={styles.previewMeta}>
+                                            {meta}
+                                          </span>
+                                        )}
+                                      </div>
+                                    </div>
+                                  );
+                                })}
                               </div>
                             )}
 

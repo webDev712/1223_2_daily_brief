@@ -369,7 +369,11 @@ export const departmentReportCandidates = `
             s.slot_key::text, s.position AS slot_position, s.day_time,
             COALESCE(dept_sh.id, s.shift_id) AS shift_id, COALESCE(dept_sh.name, sh.name) AS shift_name,
             s.holder_id AS planned_holder, s.check_before,
-            COALESCE(cover.replacement_user_id, s.holder_id) AS holder_id,
+            CASE
+                WHEN cover.replacement_user_id IS NOT NULL THEN cover.replacement_user_id
+                WHEN time_off.on_time_off THEN NULL
+                ELSE s.holder_id
+            END AS holder_id,
             ''::text AS text, false AS assignment_overridden,
             cover.replacement_user_id IS NOT NULL AS is_time_off_cover
         FROM saved_brief b
@@ -382,6 +386,13 @@ export const departmentReportCandidates = `
             AND dept_sh.department_id = b.department_id
             AND dept_sh.archived IS NOT TRUE
             AND LOWER(TRIM(dept_sh.name)) = LOWER(TRIM(sh.name))
+        LEFT JOIN LATERAL (
+            SELECT true AS on_time_off
+            FROM time_off_period tp
+            WHERE tp.company_id = b.company_id AND tp.employee_id = s.holder_id
+                AND b.date BETWEEN tp.start_date AND tp.end_date
+            LIMIT 1
+        ) time_off ON true
         LEFT JOIN LATERAL (
             SELECT tr.replacement_user_id
             FROM time_off_period tp
