@@ -37,5 +37,5 @@ export function escapeHtmlText(value: string): string {
 }
 
 export function getAppBaseUrl(): string {
-    return (process.env.AUTH_URL || process.env.NEXTAUTH_URL || "https://dytabrief.com").replace(/\/+$/, "");
+    return (process.env.AUTH_URL || process.env.NEXTAUTH_URL || "https://daytabrief.com").replace(/\/+$/, "");
 }

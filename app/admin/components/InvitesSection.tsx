@@ -147,7 +147,7 @@ export default function InvitesSection({
     };
 
     const previewVars = {
-        invite_link: targetUrl || "https://dailybrief-web.vercel.app/landing",
+        invite_link: targetUrl || "https://daytabrief.com/landing",
         recipient_email:
             (mode === "single" ? singleEmail.trim() : parsedBulkList[0]) || "owner@company.com",
         company_name: companyName.trim() || "Acme Cleaners",

@@ -33,7 +33,7 @@ export interface ResolvedPushState {
     source: "db" | "env" | "none";
 }
 
-const DEFAULT_VAPID_SUBJECT = "mailto:noreply@dailybrief.app";
+const DEFAULT_VAPID_SUBJECT = "mailto:noreply@daytabrief.com";
 
 let pushSchemaPromise: Promise<void> | null = null;
 

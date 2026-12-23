@@ -45,7 +45,7 @@ export default function NotificationsSection() {
 
     const [pushEnabled, setPushEnabled] = useState(false);
     const [pushConfigured, setPushConfigured] = useState(false);
-    const [pushSubject, setPushSubject] = useState("mailto:noreply@dailybrief.app");
+    const [pushSubject, setPushSubject] = useState("mailto:noreply@daytabrief.com");
     const [pushSource, setPushSource] = useState<"db" | "env" | "none">("none");
     const [pushSaving, setPushSaving] = useState(false);
 
@@ -106,7 +106,7 @@ export default function NotificationsSection() {
         if (data.push) {
             setPushEnabled(Boolean(data.push.enabled));
             setPushConfigured(Boolean(data.push.configured));
-            setPushSubject(data.push.subject || "mailto:noreply@dailybrief.app");
+            setPushSubject(data.push.subject || "mailto:noreply@daytabrief.com");
             setPushSource(data.push.source || "none");
         }
         setEventLog(data.eventLog || []);
@@ -213,7 +213,7 @@ export default function NotificationsSection() {
             if (payload.push) {
                 setPushEnabled(Boolean(payload.push.enabled));
                 setPushConfigured(Boolean(payload.push.configured));
-                setPushSubject(payload.push.subject || "mailto:noreply@dailybrief.app");
+                setPushSubject(payload.push.subject || "mailto:noreply@daytabrief.com");
                 setPushSource(payload.push.source || "none");
             }
             toast.success(nextEnabled ? "Web Push enabled" : "Web Push disabled");
@@ -348,7 +348,7 @@ export default function NotificationsSection() {
                                 className="pa-input"
                                 value={fromEmail}
                                 onChange={(e) => setFromEmail(e.target.value)}
-                                placeholder="noreply@dailybrief.app"
+                                placeholder="noreply@daytabrief.com"
                             />
                         </div>
                     </div>
@@ -360,7 +360,7 @@ export default function NotificationsSection() {
                             className="pa-input"
                             value={replyTo}
                             onChange={(e) => setReplyTo(e.target.value)}
-                            placeholder="support@dailybrief.app"
+                            placeholder="support@daytabrief.com"
                         />
                     </div>
 
@@ -518,7 +518,7 @@ export default function NotificationsSection() {
                         className="pa-input"
                         value={pushSubject}
                         onChange={(e) => setPushSubject(e.target.value)}
-                        placeholder="mailto:noreply@dailybrief.app"
+                        placeholder="mailto:noreply@daytabrief.com"
                     />
                 </div>
             </div>
