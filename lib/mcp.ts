@@ -403,9 +403,6 @@ export async function requireCompanyOwner(): Promise<
 > {
   const user = await getCurrentUser();
   if (!user) return { status: 401, error: "Unauthorized" };
-  if (Array.isArray(user.demoUsers) && user.demoUsers.length > 0) {
-    return { status: 403, error: "Forbidden" };
-  }
   const rows = await sql(
     `
       SELECT c.id AS company_id, c.name AS company_name, c.timezone, w.id, w.name, w.email

@@ -114,7 +114,7 @@ export default function TeamsAndRoles() {
 
   const assignableRoles = roles.filter(r=>r.name.trim().toLowerCase() !== "owner");
   const isOwner = !!meUser && meUser.id === meUser.main_admin_id;
-  const canManageBots = isOwner && !(Array.isArray(meUser?.demoUsers) && meUser.demoUsers.length > 0);
+  const canManageBots = isOwner;
   const canEditUsers = isOwner || !!meUser?.permissions.add_users;
 
   const triggerReload = () => {
