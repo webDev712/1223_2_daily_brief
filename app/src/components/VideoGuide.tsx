@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { createPortal } from "react-dom";
 import GuidePlayer from "./GuidePlayer";
-import { guides, sectionGuides } from "@/lib/videoGuides";
+import { guides, sectionGuides, type Guide } from "@/lib/videoGuides";
 import { Button } from "../ui/Button";
 import styles from "./css/VideoGuide.module.css";
 
@@ -18,7 +18,7 @@ function PlayIcon() {
   );
 }
 
-export default function VideoGuide({ welcome }: { welcome?: string }) {
+export default function VideoGuide({ welcome, initialTopic }: { welcome?: string; initialTopic?: Guide }) {
   const path = usePathname();
   const label = useTranslations("DailyBrief")("video_guide");
   const [open, setOpen] = useState(false);
@@ -45,19 +45,23 @@ export default function VideoGuide({ welcome }: { welcome?: string }) {
         <PlayIcon />
       </Button>
       {open && createPortal(
-        <GuideDialog label={label} section={path.split("/")[1]} close={() => setOpen(false)} />,
+        <GuideDialog label={label} section={path.split("/")[1]} initialTopic={initialTopic} close={() => setOpen(false)} />,
         document.body,
       )}
     </>
   );
 }
 
-function GuideDialog({ label, section, close }: { label: string; section: string; close: () => void }) {
+function GuideDialog({ label, section, initialTopic, close }: { label: string; section: string; initialTopic?: Guide; close: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const listId = useId();
   const lang = useLocale().startsWith("es") ? 1 : 0;
   const topics = sectionGuides(section);
-  const [index, setIndex] = useState(0);
+  const [index, setIndex] = useState(() => {
+    if (!initialTopic) return 0;
+    const found = topics.indexOf(initialTopic);
+    return found >= 0 ? found : 0;
+  });
   const [expanded, setExpanded] = useState(() => !window.matchMedia("(max-width: 850px)").matches);
   const [failed, setFailed] = useState(false);
   const current = topics[index];

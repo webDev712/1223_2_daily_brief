@@ -18,6 +18,7 @@ import {
   StatusLabel,
   Switch,
 } from "@/app/src/ui";
+import VideoGuide from "@/app/src/components/VideoGuide";
 import type { Department } from "@/lib/types";
 
 export type BotPreset = "read_only" | "analyst_alerts" | "ops_copilot" | "full_assistant";
@@ -552,6 +553,7 @@ export default function BotConnectTab({
             <span style={S.mono}>{endpointUrl}</span>
             <Button variant="ghost" size="sm" onClick={() => copyText(endpointUrl)}>{t("copy")}</Button>
             <Button variant="secondary" size="sm" onClick={() => setShowGuideModal(true)}>{t("howToConnect")}</Button>
+            <VideoGuide initialTopic="bot-connect" />
           </div>
         </div>
 

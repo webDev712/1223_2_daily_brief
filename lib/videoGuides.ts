@@ -1,6 +1,7 @@
 export const guides = {
   "get-started": ["Get Started & User Roles", "Primeros pasos y roles", "3:02"],
   "teams-roles": ["Teams & Roles", "Equipos y roles", "0:42"],
+  "bot-connect": ["Bot Connect", "Bot Connect", "1:31"],
   "daily-brief": ["Daily Brief", "Resumen diario", "3:27"],
   findings: ["Findings", "Hallazgos", "0:58"],
   tasks: ["Brief Tasks", "Tareas", "0:34"],
@@ -23,7 +24,7 @@ export function sectionGuides(section: string): Guide[] {
     case "reports":
       return ["reports", "get-started"];
     case "teams-and-roles":
-      return ["teams-roles", "get-started"];
+      return ["teams-roles", "bot-connect", "get-started"];
     case "settings":
       return ["settings", "departments"];
     default:
