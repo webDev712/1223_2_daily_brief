@@ -152,7 +152,7 @@ function AuthorizeContent() {
   };
 
   return (
-    <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: "24px 16px", backgroundColor: "var(--db-bg-page)" }}>
+    <div style={{ width: "100%", flex: 1, minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: "24px 16px", backgroundColor: "var(--db-bg-page)", boxSizing: "border-box" }}>
       <Card style={{ width: "100%", maxWidth: 460, padding: 28, display: "flex", flexDirection: "column", gap: 20 }}>
         {view === "loading" && <BrandLoader label="Connecting…" />}
         {view === "connecting" && <BrandLoader label={`Connected to ${clientName}. Redirecting…`} />}
@@ -234,7 +234,7 @@ export default function OAuthAuthorizePage() {
   return (
     <Suspense
       fallback={
-        <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: "24px 16px", backgroundColor: "var(--db-bg-page)" }}>
+        <div style={{ width: "100%", flex: 1, minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: "24px 16px", backgroundColor: "var(--db-bg-page)", boxSizing: "border-box" }}>
           <Card style={{ width: "100%", maxWidth: 460, padding: 28 }}>
             <BrandLoader label="Connecting…" />
           </Card>
