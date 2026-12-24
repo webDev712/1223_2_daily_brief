@@ -12,10 +12,35 @@ import {
   PRESET_PERMISSIONS,
 } from "@/app/(dashboard)/teams-and-roles/BotConnectTab";
 
+function BrandLoader({ label }: { label: string }) {
+  return (
+    <div style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 16, padding: "28px 0", textAlign: "center" }}>
+      <style>{`@keyframes dbOauthSpin { to { transform: rotate(360deg); } }`}</style>
+      <div style={{ position: "relative", width: 64, height: 64, display: "flex", alignItems: "center", justifyContent: "center" }}>
+        <div
+          style={{
+            position: "absolute",
+            inset: 0,
+            borderRadius: "9999px",
+            border: "2.5px solid var(--db-border-subtle)",
+            borderTopColor: "var(--db-brand)",
+            animation: "dbOauthSpin 0.85s linear infinite",
+          }}
+        />
+        <Image src="/landing_logo.svg" alt="DaytaBrief" width={36} height={36} style={{ borderRadius: 8 }} />
+      </div>
+      <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+        <span style={{ fontSize: 15, fontWeight: 700, color: "var(--db-text-primary)" }}>DaytaBrief</span>
+        <span style={{ fontSize: 13, color: "var(--db-text-secondary)" }}>{label}</span>
+      </div>
+    </div>
+  );
+}
+
 function AuthorizeContent() {
   const sp = useSearchParams();
   const qs = sp.toString();
-  const [view, setView] = useState<"loading" | "error" | "unauthenticated" | "forbidden" | "limit" | "ready">("loading");
+  const [view, setView] = useState<"loading" | "connecting" | "error" | "unauthenticated" | "forbidden" | "limit" | "ready">("loading");
   const [errorMsg, setErrorMsg] = useState("");
   const [clientName, setClientName] = useState("AI Assistant");
   const [companyName, setCompanyName] = useState("");
@@ -93,6 +118,7 @@ function AuthorizeContent() {
     }
     setBusy(true);
     setErrorMsg("");
+    setView("connecting");
     try {
       const res = await fetch("/api/oauth/authorize", {
         method: "POST",
@@ -114,25 +140,32 @@ function AuthorizeContent() {
       if (!res.ok || !data.redirect_url) {
         setErrorMsg(data.error || "Could not authorize connection");
         setBusy(false);
+        setView("ready");
         return;
       }
       window.location.assign(String(data.redirect_url));
     } catch {
       setErrorMsg("Network error");
       setBusy(false);
+      setView("ready");
     }
   };
 
   return (
     <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: "24px 16px", backgroundColor: "var(--db-bg-page)" }}>
       <Card style={{ width: "100%", maxWidth: 460, padding: 28, display: "flex", flexDirection: "column", gap: 20 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <Image src="/landing_logo.svg" alt="DaytaBrief" width={28} height={28} style={{ borderRadius: 7 }} />
-          <span style={{ fontSize: 15, fontWeight: 700, color: "var(--db-text-primary)" }}>
-            DaytaBrief
-          </span>
-        </div>
-        {view === "loading" && <p style={{ margin: 0, fontSize: 13.5, color: "var(--db-text-secondary)" }}>Loading…</p>}
+        {view === "loading" && <BrandLoader label="Connecting…" />}
+        {view === "connecting" && <BrandLoader label={`Connected to ${clientName}. Redirecting…`} />}
+
+        {view !== "loading" && view !== "connecting" && (
+          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            <Image src="/landing_logo.svg" alt="DaytaBrief" width={28} height={28} style={{ borderRadius: 7 }} />
+            <span style={{ fontSize: 15, fontWeight: 700, color: "var(--db-text-primary)" }}>
+              DaytaBrief
+            </span>
+          </div>
+        )}
+
         {view === "error" && (
           <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
             <h1 style={{ margin: 0, fontSize: 20, fontWeight: 700 }}>Cannot connect</h1>
@@ -203,7 +236,7 @@ export default function OAuthAuthorizePage() {
       fallback={
         <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: "24px 16px", backgroundColor: "var(--db-bg-page)" }}>
           <Card style={{ width: "100%", maxWidth: 460, padding: 28 }}>
-            <p style={{ margin: 0, fontSize: 13.5, color: "var(--db-text-secondary)" }}>Loading…</p>
+            <BrandLoader label="Connecting…" />
           </Card>
         </div>
       }
