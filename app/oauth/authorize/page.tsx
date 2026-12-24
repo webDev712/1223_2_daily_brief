@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { signIn } from "next-auth/react";
@@ -125,8 +126,11 @@ function AuthorizeContent() {
   return (
     <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: "24px 16px", backgroundColor: "var(--db-bg-page)" }}>
       <Card style={{ width: "100%", maxWidth: 460, padding: 28, display: "flex", flexDirection: "column", gap: 20 }}>
-        <div style={{ fontSize: 13, fontWeight: 700, letterSpacing: "0.04em", textTransform: "uppercase", color: "var(--db-brand)" }}>
-          DaytaBrief
+        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          <Image src="/landing_logo.svg" alt="DaytaBrief" width={28} height={28} style={{ borderRadius: 7 }} />
+          <span style={{ fontSize: 15, fontWeight: 700, color: "var(--db-text-primary)" }}>
+            DaytaBrief
+          </span>
         </div>
         {view === "loading" && <p style={{ margin: 0, fontSize: 13.5, color: "var(--db-text-secondary)" }}>Loading…</p>}
         {view === "error" && (

@@ -197,6 +197,8 @@ export function getProtectedResourceMetadata() {
   const issuer = getOAuthIssuer();
   return {
     resource: `${issuer}/mcp`,
+    resource_name: "DaytaBrief",
+    logo_uri: `${issuer}/landing_logo.svg`,
     authorization_servers: [issuer],
     bearer_methods_supported: ["header"],
     scopes_supported: ["mcp"],
@@ -207,6 +209,7 @@ export function getAuthorizationServerMetadata() {
   const issuer = getOAuthIssuer();
   return {
     issuer,
+    logo_uri: `${issuer}/landing_logo.svg`,
     authorization_endpoint: `${issuer}/oauth/authorize`,
     token_endpoint: `${issuer}/api/oauth/token`,
     registration_endpoint: `${issuer}/api/oauth/register`,
@@ -1249,7 +1252,19 @@ async function handleSingleRpc(ctx: BotAuthContext, raw: unknown): Promise<Recor
       result: {
         protocolVersion: typeof params.protocolVersion === "string" ? params.protocolVersion : MCP_PROTOCOL_VERSION,
         capabilities: { tools: {} },
-        serverInfo: { name: "daily-brief-mcp", version: "2.0.0" },
+        serverInfo: {
+          name: "daily-brief-mcp",
+          title: "DaytaBrief",
+          version: "2.0.0",
+          websiteUrl: getOAuthIssuer(),
+          icons: [
+            {
+              src: `${getOAuthIssuer()}/landing_logo.svg`,
+              mimeType: "image/svg+xml",
+              sizes: ["any"],
+            },
+          ],
+        },
       },
       id,
     };
