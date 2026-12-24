@@ -87,7 +87,7 @@ export default function InvenassetSupplyPicker({
     };
   }, [openIndex]);
 
-  const unitFor = (p?: InvenassetSupplyProductOption) => (p?.unit || '').trim() || 'pcs';
+  const unitFor = (p?: InvenassetSupplyProductOption) => (p?.unit || '').trim() || t('unit_pcs');
 
   const stockFor = (p: InvenassetSupplyProductOption) => {
     const raw = warehouseId ? p.stock_by_warehouse?.[warehouseId] : undefined;

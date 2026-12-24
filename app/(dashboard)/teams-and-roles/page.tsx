@@ -33,9 +33,10 @@ import {
 import generatePhoneNumber from "@/lib/phone";
 import { getPermissions } from "@/lib/config";
 import capitalize, { randomEmployeeID } from "@/lib/text";
+import BotConnectTab from "./BotConnectTab";
 import styles from "./teamsAndRoles.module.css";
 
-type ActiveTab = "team" | "roles";
+type ActiveTab = "team" | "roles" | "bots";
 type StatusFilter = "active" | "all" | "archived";
 
 interface UserFormState {
@@ -69,6 +70,10 @@ function getRoleBadgeTone(roleName: string): "brand" | "purple" | "neutral" {
 
 export default function TeamsAndRoles() {
   const t = useTranslations("TeamsAndRoles");
+  const permissionLabel = (permission: { js_name: string | number | symbol; name: string }) => {
+    const key = `permissions.${String(permission.js_name)}`;
+    return t.has(key) ? t(key) : permission.name;
+  };
   const searchParams = useSearchParams();
   const scrollToId = searchParams.get("scroll_to_id");
 
@@ -105,9 +110,11 @@ export default function TeamsAndRoles() {
   const [showConfirmDelete, setShowConfirmDelete] = useState(false);
   const [showConfirmGiveAccess, setShowConfirmGiveAccess] = useState(false);
   const [highlightedUserId, setHighlightedUserId] = useState<string | null>(null);
+  const [botCreateSignal, setBotCreateSignal] = useState(0);
 
   const assignableRoles = roles.filter(r=>r.name.trim().toLowerCase() !== "owner");
   const isOwner = !!meUser && meUser.id === meUser.main_admin_id;
+  const canManageBots = isOwner && !(Array.isArray(meUser?.demoUsers) && meUser.demoUsers.length > 0);
   const canEditUsers = isOwner || !!meUser?.permissions.add_users;
 
   const triggerReload = () => {
@@ -544,6 +551,15 @@ export default function TeamsAndRoles() {
                 + {t("rolePermissions.addRole")}
               </Button>
             )}
+            {activeTab === "bots" && canManageBots && (
+              <Button
+                variant="primary"
+                size="md"
+                onClick={() => setBotCreateSignal((prev) => prev + 1)}
+              >
+                + {t("botConnect.connectButton")}
+              </Button>
+            )}
           </div>
         }
       />
@@ -555,6 +571,7 @@ export default function TeamsAndRoles() {
           options={[
             { value: "team", label: t("v2.tabTeam", { count: users.length }) },
             { value: "roles", label: t("v2.tabRoles", { count: roles.length }) },
+            ...(canManageBots ? [{ value: "bots" as ActiveTab, label: t("botConnect.tabLabel") }] : []),
           ]}
         />
 
@@ -862,7 +879,7 @@ export default function TeamsAndRoles() {
                           key={`role_${role.id}_permission_${permission.id}`}
                           className={styles.permissionChip}
                         >
-                          {permission.name}
+                          {permissionLabel(permission)}
                         </span>
                       ))}
                     </div>
@@ -872,6 +889,13 @@ export default function TeamsAndRoles() {
             })}
           </div>
         </>
+      )}
+
+      {activeTab === "bots" && canManageBots && (
+        <BotConnectTab
+          departments={departments}
+          openCreateSignal={botCreateSignal}
+        />
       )}
 
       <Modal
@@ -1152,11 +1176,11 @@ export default function TeamsAndRoles() {
                 className={styles.permissionToggleRow}
               >
                 <span className={styles.permissionToggleLabel}>
-                  {permission.name}
+                  {permissionLabel(permission)}
                 </span>
                 <Switch
                   checked={permission.selected ?? false}
-                  ariaLabel={permission.name}
+                  ariaLabel={permissionLabel(permission)}
                   onChange={(checked) =>
                     changePermissions({ ...permission, selected: checked })
                   }
@@ -1220,11 +1244,11 @@ export default function TeamsAndRoles() {
                 className={styles.permissionToggleRow}
               >
                 <span className={styles.permissionToggleLabel}>
-                  {permission.name}
+                  {permissionLabel(permission)}
                 </span>
                 <Switch
                   checked={permission.selected ?? false}
-                  ariaLabel={permission.name}
+                  ariaLabel={permissionLabel(permission)}
                   onChange={(checked) =>
                     changePermissions({ ...permission, selected: checked })
                   }

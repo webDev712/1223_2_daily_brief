@@ -305,7 +305,7 @@ function ProductionContent() {
       if (signal?.aborted || (error instanceof DOMException && error.name === "AbortError")) {
         return;
       }
-      toast.error("Failed to load dashboard data");
+      toast.error(t("toasts.loadFailed"));
     } finally {
       if (!signal?.aborted) setLoading(false);
     }
@@ -573,7 +573,7 @@ function ProductionContent() {
         body: JSON.stringify({ id: row.id, notes: draft }),
       });
       if (!res.ok) {
-        toast.error("Failed to save notes");
+        toast.error(t("toasts.saveNotesFailed"));
         return;
       }
 
@@ -622,16 +622,16 @@ function ProductionContent() {
     if (activeTab === "departments") {
       const dateHeaders = currentWindowDates.map((d) => format(d, "yyyy-MM-dd"));
       const headers = [
-        "Department",
+        t("csv.department"),
         ...dateHeaders,
-        `${periodInt}-Day Avg (%)`,
-        "Vs Prev (pts)",
-        "Not Closed",
+        t("csv.avgPct", { period: periodInt }),
+        t("csv.vsPrevPts"),
+        t("csv.notClosed"),
       ];
       const lines = displayedDepartmentRows.map((row) => [
         csvCell(row.department.name),
         ...row.cells.map((cell) =>
-          csvCell(cell.state === "off" ? "Off" : cell.pct !== null ? `${cell.pct}%` : "—")
+          csvCell(cell.state === "off" ? t("csv.off") : cell.pct !== null ? `${cell.pct}%` : "—")
         ),
         csvCell(row.avgPct !== null ? `${row.avgPct}%` : "—"),
         csvCell(row.deltaPts !== null ? row.deltaPts : "—"),
@@ -649,17 +649,17 @@ function ProductionContent() {
     }
 
     const headers = [
-      "Date",
-      "Employee",
-      "Department",
-      "Pieces",
-      "Value",
-      "Hours",
-      "PPOH",
-      "Target PPOH",
-      "Delta vs Target",
-      "Efficiency (%)",
-      "Notes",
+      t("table.date"),
+      t("table.employee"),
+      t("table.department"),
+      t("table.pieces"),
+      t("table.value"),
+      t("table.hours"),
+      t("table.ppoh"),
+      t("table.targetPpoh"),
+      t("table.deltaVsTarget"),
+      t("table.efficiency"),
+      t("table.notes"),
     ];
     const lines = filteredRows.map((row) =>
       [
@@ -1577,7 +1577,7 @@ function ProductionContent() {
                     className={styles.infoBadgeBtn}
                     onClick={() => setShowPpohInfo((prev) => !prev)}
                     onBlur={() => setShowPpohInfo(false)}
-                    aria-label="PPOH Info"
+                    aria-label={t("v2.employees.infoAriaLabel")}
                   >
                     <InfoCircleIcon />
                     {showPpohInfo && (

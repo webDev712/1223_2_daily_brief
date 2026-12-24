@@ -164,9 +164,50 @@
   position: relative;
 }
 
+.triggerUnread {
+  animation: pulseUnreadChat 1.2s infinite;
+}
+
+.triggerUnread:hover {
+  background-color: var(--db-danger);
+  color: var(--db-text-inverse);
+}
+
+.triggerUnread .unreadCountBadge {
+  background-color: var(--db-text-inverse);
+  color: var(--db-danger);
+}
+
+@keyframes pulseUnreadChat {
+  0%,
+  100% {
+    background-color: transparent;
+    color: var(--db-text-muted);
+  }
+
+  50% {
+    background-color: var(--db-danger);
+    color: var(--db-text-inverse);
+  }
+}
+
 .floatingUnread {
   background-color: var(--db-danger);
   border-color: var(--db-danger-border);
+  animation: pulseFloatingUnreadChat 1.2s infinite;
+}
+
+@keyframes pulseFloatingUnreadChat {
+  0%,
+  100% {
+    background-color: var(--db-brand);
+    border-color: var(--db-brand-border);
+  }
+
+  50% {
+    background-color: var(--db-danger);
+    border-color: var(--db-danger-border);
+  }
 }
 
 .backdrop {

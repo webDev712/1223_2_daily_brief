@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useTranslations } from "next-intl";
 import styles from "./SearchSelect.module.css";
 
 export interface SearchSelectOption {
@@ -15,7 +16,7 @@ export function SearchSelect({
   options,
   allLabel,
   searchPlaceholder,
-  emptyLabel = "No matches",
+  emptyLabel,
   ariaLabel,
   alignRight = false,
   className = "",
@@ -30,6 +31,8 @@ export function SearchSelect({
   alignRight?: boolean;
   className?: string;
 }) {
+  const t = useTranslations("Common");
+  const resolvedEmptyLabel = emptyLabel ?? t("noMatches");
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const rootRef = useRef<HTMLDivElement>(null);
@@ -143,7 +146,7 @@ export function SearchSelect({
                 type="button"
                 className={styles.clearBtn}
                 onClick={() => setQuery("")}
-                aria-label="Clear search"
+                aria-label={t("clearSearch")}
               >
                 <svg width="11" height="11" viewBox="0 0 18 18" fill="none" aria-hidden="true">
                   <path
@@ -230,7 +233,7 @@ export function SearchSelect({
             })}
 
             {!showAllOption && filteredOptions.length === 0 && (
-              <div className={styles.emptyState}>{emptyLabel}</div>
+              <div className={styles.emptyState}>{resolvedEmptyLabel}</div>
             )}
           </div>
         </div>

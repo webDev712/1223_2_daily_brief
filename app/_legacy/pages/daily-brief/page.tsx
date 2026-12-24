@@ -47,8 +47,8 @@ export default function DailyBrief() {
     const noAccessHandoff = (b: SavedBrief) => readOnly(b) || !user
         || (manager ? false : (!b.duties.some(d => d.user_id === user.id && !d.ended_at)
             || b.handoffs.some(h => h.from_user_id === user.id) || !user.permissions.handoff_brief));
-    const noAccessReport = (b: SavedBrief, r: Report) => noAccessEditShort(b) || !user || !!r.transfer_at
-        || (!manager && !(user.permissions.update_brief && (user.department_id === b.department_id || r.holder_id === user.id)));
+    const noAccessReport = (b: SavedBrief, r: Report) => readOnly(b) || !user || !!r.transfer_at
+        || (!manager && (noAccessEditShort(b) || !(user.permissions.update_brief && (user.department_id === b.department_id || r.holder_id === user.id))));
     const [submitErrors, setSubmitErrors] = useState<{
         pending: Report[];
         overdue: Report[];
@@ -510,6 +510,13 @@ export default function DailyBrief() {
     };
     const renderReportTitle = (r: Report, b: SavedBrief) => {
         const dueInfo = getInvenassetDueInfo(r, b.date);
+        const completedBy = r.checked
+            ? (r.completed_by_name
+                || (r.completed_by ? leads.find(u => u.id === r.completed_by)?.name : null)
+                || r.holder_name
+                || (r.holder_id ? leads.find(u => u.id === r.holder_id)?.name : null))
+            : null;
+        const completedAt = r.checked && r.timestamp ? briefTime.format(new Date(r.timestamp)) : null;
         return (<div>
         <div className={"report-name"}>{r.name}
           {r.description && <details className={"report-description"} onPointerEnter={event => {
@@ -528,6 +535,13 @@ export default function DailyBrief() {
           <span className={"invenasset-due-date"}>{translation('invenasset_due_date', { date: dueInfo.formattedDate })}</span>
           {dueInfo.overdueDays > 0 && (<span className={"invenasset-overdue-badge"}>{translation('invenasset_overdue_days', { days: dueInfo.overdueDays })}</span>)}
         </div>}
+        {(completedBy || completedAt) && (
+          <div className={"report-completed-meta"}>
+            {completedBy && translation.rich('report_completed_by', { name: completedBy, privateName })}
+            {completedBy && completedAt ? ' · ' : ''}
+            {completedAt}
+          </div>
+        )}
       </div>);
     };
     const canRescheduleReport = (r: Report, b: SavedBrief) => !r.external_source && !r.checked
@@ -1483,8 +1497,8 @@ export default function DailyBrief() {
                               <div style={{ color: '#000000', fontSize: 14, fontFamily: 'inherit' }}>{getReportMetricLabel(r)}</div>
                               {renderReportActions(r, b)}
                               {renderReportStatus(r, b)}
-                              <div className={r.checked || r.transfer_at || noAccessEdit(b) || (!manager && user.department_id !== b.department_id) ? 'button-d-bl-sm d' : 'button-d-bl-sm'} onClick={() => {
-                                        if (!r.checked && !r.transfer_at && !noAccessEdit(b) && (manager || user.department_id === b.department_id))
+                              <div className={r.checked || r.transfer_at || (manager ? readOnly(b) : noAccessEdit(b)) || (!manager && user.department_id !== b.department_id) ? 'button-d-bl-sm d' : 'button-d-bl-sm'} onClick={() => {
+                                        if (!r.checked && !r.transfer_at && !(manager ? readOnly(b) : noAccessEdit(b)) && (manager || user.department_id === b.department_id))
                                             updateReports(b, { ...r, holder_id: user.id }, r.checked);
                                     }}>{translation('take')}</div>
 

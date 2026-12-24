@@ -458,7 +458,7 @@ export default function Below90Report({ onSaved }: { onSaved: () => void }) {
                                 variant="secondary"
                                 size="sm"
                                 aria-label={t("openReview", {
-                                  date: day.date,
+                                  date: dateFormat.format(new Date(`${day.date}T00:00:00Z`)),
                                   operation: day.department || "",
                                 })}
                                 onClick={() => setReviewDay(day)}

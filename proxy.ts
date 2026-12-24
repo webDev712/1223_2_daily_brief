@@ -4,7 +4,13 @@ export function proxy(request: NextRequest) {
     const { pathname } = request.nextUrl;
 
     // API не блокируем — Stripe и остальные API работают
-    if (pathname.startsWith("/api/")) {
+    if (
+        pathname.startsWith("/api/") ||
+        pathname === "/mcp" ||
+        pathname.startsWith("/mcp/") ||
+        pathname.startsWith("/.well-known/") ||
+        pathname.startsWith("/oauth/")
+    ) {
         return NextResponse.next();
     }
 

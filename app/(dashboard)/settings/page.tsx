@@ -6,7 +6,7 @@ import { interfaceFetch as fetch } from "@/lib/interfaceRequests";
 
 import { useState, useEffect, useMemo } from "react";
 import { useRouter } from "next/navigation";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { User, CompanyToDisplay, Department, Shift, CompanyDayOff, DayOffRepeat } from "@/lib/types";
 import { maskToWorkingDays } from "@/lib/date";
 import Loader from "@/app/src/components/Loader";
@@ -16,6 +16,7 @@ import generatePhoneNumber from "@/lib/phone";
 import { toast } from "sonner";
 import capitalize from "@/lib/text";
 import { format } from "date-fns";
+import { enUS, es } from "date-fns/locale";
 import Link from "next/link";
 import formatTime12Hour from "@/lib/time";
 import {
@@ -55,8 +56,7 @@ export function sortShifts(shifts: Shift[]): Shift[] {
 
 type SettingsTab = "departments" | "days_off" | "my" | "company" | "data";
 
-const DAY_LETTERS = ["M", "T", "W", "T", "F", "S", "S"];
-const DAY_SHORT_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
 const DEFAULT_WORKING_DAYS = [true, true, true, true, true, true, false];
 
 function getInitials(name?: string | null): string {
@@ -97,6 +97,7 @@ function getLatestShiftAutoCloseTime(shifts: Shift[]): string | null {
 
 function formatDayRangeSummary(
   days: boolean[],
+  dayShortNames: string[],
   allLabel: string,
   noneLabel: string,
   template: (days: string) => string
@@ -104,7 +105,7 @@ function formatDayRangeSummary(
   const activeIndices = days.map((on, i) => (on ? i : -1)).filter((i) => i >= 0);
   if (activeIndices.length === 7) return allLabel;
   if (activeIndices.length === 0) return noneLabel;
-  const names = activeIndices.map((i) => DAY_SHORT_NAMES[i]);
+  const names = activeIndices.map((i) => dayShortNames[i]);
   return template(names.join(", "));
 }
 
@@ -217,6 +218,10 @@ function AlertIcon() {
 export default function Settings() {
   const router = useRouter();
   const t = useTranslations("settings");
+  const locale = useLocale();
+  const dateLocale = locale.startsWith("es") ? es : enUS;
+  const dayLetters = DAY_KEYS.map((key) => t(`v2.dayLetter.${key}`));
+  const dayShortNames = DAY_KEYS.map((key) => t(`v2.dayShort.${key}`));
   const strong = (chunks: React.ReactNode) => <strong>{chunks}</strong>;
 
   const initialUser = useUser();
@@ -1013,7 +1018,7 @@ export default function Settings() {
                           </span>
                           <span className={styles.rowText}>{shift.name}</span>
                           <div className={styles.daysRow}>
-                            {DAY_LETTERS.map((letter, idx) => (
+                            {dayLetters.map((letter, idx) => (
                               <button
                                 key={`${shift.id}-day-${idx}`}
                                 type="button"
@@ -1022,7 +1027,7 @@ export default function Settings() {
                                 className={`${styles.dayPill} ${
                                   shiftDays[idx] ? styles.dayPillActive : ""
                                 }`}
-                                aria-label={DAY_SHORT_NAMES[idx]}
+                                aria-label={dayShortNames[idx]}
                                 aria-pressed={shiftDays[idx]}
                               >
                                 {letter}
@@ -1089,7 +1094,7 @@ export default function Settings() {
 
                 <div className={styles.workingDaysRow}>
                   <div className={styles.daysRow}>
-                    {DAY_LETTERS.map((letter, idx) => (
+                    {dayLetters.map((letter, idx) => (
                       <button
                         key={`working-day-${idx}`}
                         type="button"
@@ -1098,7 +1103,7 @@ export default function Settings() {
                         className={`${styles.dayPill} ${styles.dayPillLg} ${
                           selectedWorkingDays[idx] ? styles.dayPillActive : ""
                         }`}
-                        aria-label={DAY_SHORT_NAMES[idx]}
+                        aria-label={dayShortNames[idx]}
                         aria-pressed={selectedWorkingDays[idx]}
                       >
                         {letter}
@@ -1108,6 +1113,7 @@ export default function Settings() {
                   <p className={styles.captionSecondary}>
                     {formatDayRangeSummary(
                       selectedWorkingDays,
+                      dayShortNames,
                       t("v2.workingDaysAll"),
                       t("v2.workingDaysNone"),
                       (days) => t("v2.workingDaysSummary", { days })
@@ -1231,7 +1237,7 @@ export default function Settings() {
                 const parsedDate = new Date(`${entry.date}T12:00:00`);
                 const displayDate = Number.isNaN(parsedDate.getTime())
                   ? entry.date
-                  : format(parsedDate, "EEE, MMM d, yyyy");
+                  : format(parsedDate, "EEE, MMM d, yyyy", { locale: dateLocale });
 
                 let scopeText = t("v2.wholeCompany");
                 let scopeTone: "success" | "warning" = "success";
@@ -1479,7 +1485,7 @@ export default function Settings() {
                 </Field>
                 <Field label={t("v2.companyCreatedAt")}>
                   <Input
-                    value={format(new Date(company.created_at), "MMM d, yyyy")}
+                    value={format(new Date(company.created_at), "MMM d, yyyy", { locale: dateLocale })}
                     disabled
                   />
                 </Field>
@@ -1819,7 +1825,7 @@ export default function Settings() {
           <div className={styles.sectionCard}>
             <p className={styles.captionSecondary}>{t("v2.editShiftDaysSubtitle")}</p>
             <div className={styles.daysRow}>
-              {DAY_LETTERS.map((letter, idx) => {
+              {dayLetters.map((letter, idx) => {
                 const days = getShiftDays(editingShiftDays.id);
                 return (
                   <button
@@ -1829,6 +1835,8 @@ export default function Settings() {
                     className={`${styles.dayPill} ${styles.dayPillLg} ${
                       days[idx] ? styles.dayPillActive : ""
                     }`}
+                    aria-label={dayShortNames[idx]}
+                    aria-pressed={days[idx]}
                   >
                     {letter}
                   </button>

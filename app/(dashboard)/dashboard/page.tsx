@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { useUser } from "../../src/components/UserProvider";
 import { useDate } from "../../src/components/DateContext";
 import Loader from "@/app/src/components/Loader";
@@ -17,6 +17,7 @@ import "./page.css";
 export default function Dashboard() {
   const user = useUser();
   const { today, timezone } = useDate();
+  const locale = useLocale();
   const t = useTranslations("Dashboard");
   const [month, setMonth] = useState(() => new Date(`${today}T12:00:00`));
   const [selected, setSelected] = useState(() => new Date(`${today}T12:00:00`));
@@ -46,6 +47,7 @@ export default function Dashboard() {
             departments={kpis.departments}
             user={user}
             t={t}
+            locale={locale}
             reload={reload}
             briefs={kpis.briefs}
             fs={fs}

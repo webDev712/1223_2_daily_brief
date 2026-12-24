@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import Loader from '@/app/src/components/Loader';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import './css/DepartmentPerformance.css';
 import { differenceInCalendarDays, format, isToday, parse, subDays } from 'date-fns';
+import { enUS, es } from 'date-fns/locale';
 import { Report, SavedBrief } from '@/lib/types';
 
 interface BriefExtended extends SavedBrief{
@@ -37,6 +38,8 @@ const Delta = ({ cur, prev }: { cur: number; prev?: number | null }) => {
 };
 const DepartmentPerformance = ({refreshKey = 0}: {refreshKey?: number}) => {
     const t = useTranslations('Dashboard');
+    const locale = useLocale();
+    const dateLocale = locale.startsWith('es') ? es : enUS;
     const [loading, setLoading] = useState(true);
     const [briefs, setBriefs] = useState<SavedBrief[]>();
     const days = Array.from({ length: 7 }, (_, i) => subDays(new Date(), 6 - i));
@@ -55,12 +58,15 @@ const DepartmentPerformance = ({refreshKey = 0}: {refreshKey?: number}) => {
             if (!active) return;
             setBriefs(briefsData);
             const briefsByDepLocal: typeof briefsByDep = {};
+            const isBriefStarted = (b: SavedBrief) => b.freezed || b.is_department_journal === false
+                || (b.duty_count ?? b.duties?.length ?? 0) > 0
+                || (b.reports ?? []).some((rep: Report) => rep.checked);
             briefsData.forEach((b: SavedBrief) => {
                 if (differenceInCalendarDays(today, parse(b.date, 'yyyy-MM-dd', new Date())) <= 6) {
                     if (!briefsByDepLocal[b.department_name]){
                         briefsByDepLocal[b.department_name] = {doneReportsPercent: 0, briefs: []}
                     }
-                    if ((b.duty_count ?? b.duties?.length ?? 0) > 0) briefsByDepLocal[b.department_name].briefs.push({...b, doneReportsPercent: Math.round((b.reports.length > 0 ? b.reports.filter((rep: Report) => rep.checked).length / b.reports.length : 0) * 100)});
+                    if (isBriefStarted(b)) briefsByDepLocal[b.department_name].briefs.push({...b, doneReportsPercent: Math.round((b.reports.length > 0 ? b.reports.filter((rep: Report) => rep.checked).length / b.reports.length : 0) * 100)});
                 }
             })
             
@@ -76,7 +82,7 @@ const DepartmentPerformance = ({refreshKey = 0}: {refreshKey?: number}) => {
             Object.keys(briefsByDepLocal).forEach((dep: string) => {
                 const prev = briefsData.filter((b: SavedBrief) => {
                     const diff = differenceInCalendarDays(today, parse(b.date, 'yyyy-MM-dd', new Date()));
-                    return b.department_name === dep && diff >= 7 && diff <= 13 && (b.duty_count ?? b.duties?.length ?? 0) > 0;
+                    return b.department_name === dep && diff >= 7 && diff <= 13 && isBriefStarted(b);
                 });
                 briefsByDepLocal[dep].prevDoneReportsPercent = prev.length
                     ? Math.round((prev.reduce((acc: number, b: SavedBrief) => acc + pct(b), 0) / prev.length) * 100)
@@ -89,7 +95,7 @@ const DepartmentPerformance = ({refreshKey = 0}: {refreshKey?: number}) => {
 
                 briefsData.forEach((b: SavedBrief) => {
                     if (b.department_name !== dep || b.date >= todayKey
-                        || (b.duty_count ?? b.duties?.length ?? 0) === 0) return;
+                        || !isBriefStarted(b)) return;
                     b.reports.forEach((r: Report) => {
                         if (!r.checked && !r.cancelled_at && !r.archived) {
                             counts[r.name] = (counts[r.name] ?? 0) + 1;
@@ -113,22 +119,22 @@ const DepartmentPerformance = ({refreshKey = 0}: {refreshKey?: number}) => {
             {briefs && briefsByDep ? (
                 <div className="department-performance input">
                     <div className='department-performance-header'>
-                        <b>Department Performance</b>
-                        <p>Board completion · last 7 closed days</p>
+                        <b>{t('performance.title')}</b>
+                        <p>{t('performance.subtitle')}</p>
                     </div>
                     <table>
                         <thead>
                             <tr>
-                                <th>DEPARTMENT</th>
+                                <th>{t('col_department')}</th>
                                 {days.map((d) => (
                                     <th key={format(d, 'yyyy-MM-dd')}>
-                                        <div>{isToday(d) ? `Today` : format(d, 'EEE')}</div>
-                                        <div>{isToday(d) ? `${format(d, 'dd')}` : format(d, 'dd')}</div>
+                                        <div>{isToday(d) ? t('activity.today') : format(d, 'EEE', { locale: dateLocale })}</div>
+                                        <div>{format(d, 'dd')}</div>
 
                                         </th>
                                 ))}
-                                <th>7-DAY AVG</th>
-                                <th>VS PREV 7D</th>
+                                <th>{t('performance.col_avg')}</th>
+                                <th>{t('performance.col_vs_prev')}</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -161,8 +167,8 @@ const DepartmentPerformance = ({refreshKey = 0}: {refreshKey?: number}) => {
                     </table>
                     <div className="missed-reports">
                         <div className='missed-reports-header'>
-                            <b>Frequently missed board items</b>
-                            <p>Last 14 days</p>
+                            <b>{t('performance.missed_title')}</b>
+                            <p>{t('performance.missed_subtitle')}</p>
                         </div>
                         {Object.keys(briefsByDep).map((dep) => {
                             const missed = Object.entries(briefsByDep[dep].missedReports ?? {}).sort((a, b) => b[1] - a[1]);
@@ -173,7 +179,7 @@ const DepartmentPerformance = ({refreshKey = 0}: {refreshKey?: number}) => {
                                         <b>{dep}</b>
                                         <div>{name}</div>
                                     </div>
-                                    <div className={n > 3 ? 'red red-background' : 'orange orange-background'}>Missed {n} times</div>
+                                    <div className={n > 3 ? 'red red-background' : 'orange orange-background'}>{t('performance.missed_times', { count: n })}</div>
                                 </div>
                             ));
                         })}
@@ -185,11 +191,11 @@ const DepartmentPerformance = ({refreshKey = 0}: {refreshKey?: number}) => {
                                 <span><i className="dp-green" />≥ 90%</span>
                                 <span><i className="dp-yellow" />70–89%</span>
                                 <span><i className="dp-red" />&lt; 70%</span>
-                                <span><i className="dp-gray" />Day off</span>
+                                <span><i className="dp-gray" />{t('activity.status_off')}</span>
                             </div></div>
-                            <p style={{textAlign: 'right'}}>Hover a day for details · dots mark call-outs, unassigned or manager-covered work</p>
+                            <p style={{textAlign: 'right'}}>{t('performance.footer_hover')}</p>
                         </div>
-                        <p>Average uses working days with a closed shift · today and days off are excluded · one target for all departments (pending approval)</p>
+                        <p>{t('performance.footer_average')}</p>
                     </div>
                 </div>
             ) : loading ? <Loader block className="dashboard-history-skeleton" /> : <p role="alert">{t('load_failed')}</p>}

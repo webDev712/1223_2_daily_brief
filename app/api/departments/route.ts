@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import sql, { pool } from "@/lib/db";
-import { auth } from "@/auth";
+import { getAuthSession } from "@/lib/auth";
 import { getCurrentUser } from "@/lib/auth";
 import {
     companyDate,
@@ -179,7 +179,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
     try {
-        const session = await auth();
+        const session = await getAuthSession();
 
         if (!session?.user) {
             return NextResponse.json(
@@ -267,7 +267,7 @@ export async function POST(request: Request) {
 
 export async function PATCH(request: Request) {
     try {
-        const session = await auth();
+        const session = await getAuthSession();
 
         if (!session?.user) {
             return NextResponse.json(

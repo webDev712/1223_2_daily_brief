@@ -144,8 +144,8 @@ export default function Dashboard() {
                 findings,
                 covered,
             };
-        }).sort((a, b) => (b.freezed || !b.is_department_journal || b.duty_count > 0 ? 2 : b.reports?.length ? 1 : 0)
-            - (a.freezed || !a.is_department_journal || a.duty_count > 0 ? 2 : a.reports?.length ? 1 : 0) || a.department_name.localeCompare(b.department_name));
+        }).sort((a, b) => (b.freezed || !b.is_department_journal || b.duty_count > 0 || (b.reports?.some((r: Report) => r.checked) ?? false) ? 2 : b.reports?.length ? 1 : 0)
+            - (a.freezed || !a.is_department_journal || a.duty_count > 0 || (a.reports?.some((r: Report) => r.checked) ?? false) ? 2 : a.reports?.length ? 1 : 0) || a.department_name.localeCompare(b.department_name));
         if (canViewProduction(user)) {
             const ppoh_master_res = await fetch(`/api/ppohMaster?page=${1}&page_size=${1000000}&from_date=${format(dateRefCurrent, 'yyyy-MM-dd')}&to_date=${format(dateRefCurrent, 'yyyy-MM-dd')}`);
             if (!ppoh_master_res.ok) {
@@ -195,9 +195,10 @@ export default function Dashboard() {
         }
         return null;
     };
+    const isBriefStarted = (b: SavedBrief) => b.freezed || !b.is_department_journal || b.duty_count > 0 || (b.reports?.some((r: Report) => r.checked) ?? false);
     const briefs_filtered = briefs.filter((b: SavedBrief) => (filters.department === "" || b.department_id === filters.department));
     const briefs_count = briefs_filtered.length;
-    const active_briefs = briefs_filtered.filter((b: SavedBrief) => b.freezed || !b.is_department_journal || b.duty_count > 0);
+    const active_briefs = briefs_filtered.filter((b: SavedBrief) => isBriefStarted(b));
     const submitted_count = active_briefs.filter((b: SavedBrief) => b.freezed).length;
     const in_progress_count = active_briefs.filter((b: SavedBrief) => !b.freezed && b.date === todayString).length;
     const not_started_count = briefs_filtered.length - active_briefs.length;
@@ -223,7 +224,7 @@ export default function Dashboard() {
     const attentionCount = briefs_filtered.reduce((sum: number, b: SavedBrief) => sum +
         (b.findings?.filter((f: Finding) => f.type === "high").length ?? 0) +
         (b.tasks?.filter((t: Task) => !t.checked).length ?? 0) +
-        ((!b.is_department_journal || b.duty_count > 0) && (b.reports?.filter((r: Report) => !r.checked).length ?? 0) > 0 ? 1 : 0) +
+        (isBriefStarted(b) && (b.reports?.filter((r: Report) => !r.checked).length ?? 0) > 0 ? 1 : 0) +
         (handoffPair(b, false) ? 1 : 0), 0);
     const dutiesCount = briefs_filtered.reduce((sum: number, b: SavedBrief) => sum +
         (b.findings?.filter((f: Finding) => f.type === "info").length ?? 0) +
@@ -308,7 +309,7 @@ export default function Dashboard() {
               {briefs_filtered.map((b: SavedBrief) => {
                     const b_reports_done = b.reports?.reduce((a_r, r: Report) => a_r + (r.checked ? 1 : 0), 0) ?? 0;
                     const b_all_reports = b.reports?.length ?? 0;
-                    const notStarted = !b.freezed && b.is_department_journal && b.duty_count === 0;
+                    const notStarted = !isBriefStarted(b);
                     const b_reports_done_perc = b_all_reports > 0 ? (b_reports_done / b_all_reports * 100).toFixed() : (notStarted ? '0' : '100');
                     const isAllDone = !notStarted && (b_reports_done_perc === '100' || b_all_reports === 0);
                     const isToday = b.date === todayString;
@@ -403,7 +404,7 @@ export default function Dashboard() {
 
               {briefs_filtered.map((b: SavedBrief) => {
                 const isToday = b.date === todayString;
-                const notStarted = !b.freezed && b.is_department_journal && b.duty_count === 0;
+                const notStarted = !isBriefStarted(b);
                 return b.covered?.map((route: Covered, route_i: number) => {
                     const driverName = route.driver_name || leads.find((e: User) => e.id === route.driver_id)?.name || currentLeadName(b) || b.department_name;
                     return (<div className={"covered"} key={`${b.department_id}_${b.id}_route_${route_i}`}>
@@ -518,7 +519,7 @@ export default function Dashboard() {
                 const reports_pending_length = b.reports.filter((report: Report) => report.checked === false).length;
                 const leadName = currentLeadName(b);
                 const href = `/daily-brief?date=${format(parse(b.date, "yyyy-MM-dd", new Date()), "d-M-yyyy")}&department_id=${b.department_id}`;
-                if ((!b.is_department_journal || b.duty_count > 0) && reports_pending_length > 0)
+                if (isBriefStarted(b) && reports_pending_length > 0)
                     return (<div className={"attention attention_report"} key={`${b.department_id}_${b.id}_attention_reports`} style={{ cursor: "pointer" }} onClick={() => { window.location.href = href; }}>
                       <div>
                         <div>

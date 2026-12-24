@@ -1,8 +1,11 @@
-export default function UnderDevelopment() {
+import { getTranslations } from "next-intl/server";
+
+export default async function UnderDevelopment() {
+    const t = await getTranslations("Common");
     return (
         <main style={{textAlign: 'center', paddingTop: '40vh', width: '100vw', backgroundColor: 'black', color: 'white', height: '100vh', fontStyle: 'italic'}}>
-            <h1>Site is under development</h1>
-            <h1>You will be able to reach it in a couple of hours</h1>
+            <h1>{t("underDevelopmentTitle")}</h1>
+            <h1>{t("underDevelopmentSubtitle")}</h1>
         </main>
     );
 }

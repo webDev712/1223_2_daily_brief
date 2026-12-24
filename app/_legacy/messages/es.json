@@ -251,7 +251,8 @@
     },
     "mentionedNotification": "INFO: Te mencionaron en un hallazgo del departamento {department} el {date}: \"{action}...\"",
     "add_finding_modal": "Agregar hallazgo relacionado con el reporte \"{name}\"",
-    "past_deadline_by": "Plazo vencido ({delay} tarde)."
+    "past_deadline_by": "Plazo vencido ({delay} tarde).",
+    "report_completed_by": "Completado por <privateName>{name}</privateName>"
   },
   "Sidebar": {
     "dashboard": "Panel",

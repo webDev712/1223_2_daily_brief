@@ -83,11 +83,12 @@ export function generateEmailHTML(b: SavedBrief | undefined) {
 
         <div style="padding:30px;">
 
-            ${b.is_department_journal && b.duties && b.duties.length > 0 ? `
+            ${b.is_department_journal ? `
             <h2 style="margin-top:0;">
                 ${departmentName ? `${departmentName} Department` : "Team"}
             </h2>
 
+            ${b.duties && b.duties.length > 0 ? `
             <table style="width:100%;border-collapse:collapse;margin-bottom:15px;font-size:14px;">
                 <thead>
                     <tr style="border-bottom:2px solid #eee;text-align:left;color:#666;">
@@ -117,6 +118,7 @@ export function generateEmailHTML(b: SavedBrief | undefined) {
                     }).join("")}
                 </tbody>
             </table>
+            ` : ""}
 
             <div style="margin-bottom:25px;font-size:14px;color:#555;">
                 <b>Total Reports Reviewed:</b> ${reviewed.length} / ${total}
@@ -681,7 +683,7 @@ function DailyBriefDocument({ brief }: { brief: any }) {
           <Text style={pdfStyles.subtitle}>{subtitleDate}</Text>
         </View>
 
-        {brief.is_department_journal && brief.duties && brief.duties.length > 0 ? (
+        {brief.is_department_journal ? (
           <PdfSectionCard eyebrow="DEPARTMENT TEAM" title={departmentName || "Daily Brief"}>
             <View style={pdfStyles.metaRow}>
               <Text style={pdfStyles.metaText}>
@@ -696,6 +698,7 @@ function DailyBriefDocument({ brief }: { brief: any }) {
               </Text>
             </View>
 
+            {brief.duties && brief.duties.length > 0 ? (
             <View style={{ marginTop: 4 }}>
               <View style={pdfStyles.tableHeader}>
                 <Text style={[pdfStyles.tableHeaderCol, { width: "26%" }]}>EMPLOYEE</Text>
@@ -720,6 +723,7 @@ function DailyBriefDocument({ brief }: { brief: any }) {
                 );
               })}
             </View>
+            ) : null}
           </PdfSectionCard>
         ) : (
           <PdfSectionCard eyebrow={`EMPLOYEE ${brief.letter ?? ""}`} title={brief.lead_name}>

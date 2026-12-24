@@ -3,12 +3,15 @@
 import { Bar, BarChart, Cell, LabelList, ReferenceLine, ResponsiveContainer, XAxis, YAxis } from "recharts";
 import { ProductionRow } from "@/lib/types";
 import { addDays, format, isToday, isYesterday, parse, subDays } from "date-fns";
+import { enUS, es } from "date-fns/locale";
 import './css/ProductionPPOH.css';
 import { Dispatch, SetStateAction, useState } from "react";
-import DatePicker from "react-datepicker";
+import DatePicker, { registerLocale } from "react-datepicker";
 import UserCircle from "@/app/src/components/UserCircle";
-import { useFormatter, useTranslations } from "next-intl";
+import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { Button } from "@/app/src/ui";
+
+registerLocale("es", es);
 
 interface Props {
     data: ProductionRow[];
@@ -18,6 +21,9 @@ interface Props {
 
 const ProductionPPOH = ({ data, date, setDate }: Props) => {
     const t = useTranslations('Dashboard');
+    const locale = useLocale();
+    const isEs = locale.startsWith('es');
+    const dateLocale = isEs ? es : enUS;
     const formatter = useFormatter();
     const selectedRows = data.filter(row => row.date === format(date, 'MM-dd-yyyy'));
     const latestDate = data.reduce<Date | null>((latest, row) => {
@@ -84,7 +90,7 @@ const ProductionPPOH = ({ data, date, setDate }: Props) => {
     const chartData = [...previousSevenDays].reverse().map((d, i) => ({
         date: d.date,
         avgPPOH: d.avgPPOH,
-        label: format(subDays(date, 7 - i), "EEE"),
+        label: format(subDays(date, 7 - i), "EEE", { locale: dateLocale }),
     }));
 
     const usersLen = usersDayBefore.length;
@@ -92,30 +98,37 @@ const ProductionPPOH = ({ data, date, setDate }: Props) => {
     const usersNoDataLen = usersDayBefore.filter((user) => user.avgPPOH === 0 || user.avgTarget === 0).length;
 
     const [filter, setFilter] = useState('');
+    const pickerDatePattern = isEs ? "EEE, dd MMM" : "EEE, MMM dd";
+    const pickerPrefix = isToday(date)
+        ? `'${t('production.today').replace(/'/g, "''")}' · `
+        : isYesterday(date)
+            ? `'${t('production.yesterday').replace(/'/g, "''")}' · `
+            : "";
+
     return (
         <div className="production-ppoh-container">
             <div>
                 <div>
-                    <b>Production & Employee KPI</b>
-                    <p>{format(date, 'EEEE, MMMM d')} · from SMRT</p>
+                    <b>{t('production.title')}</b>
+                    <p>{t('production.subtitle', { date: format(date, isEs ? "EEEE, d 'de' MMMM" : 'EEEE, MMMM d', { locale: dateLocale }) })}</p>
                 </div>
                 <div className="button-w left" onClick={() => {setDate(prev => addDays(prev, -1))}}></div>
-                <DatePicker className="picker input" locale={false ? 'es' : undefined} selected={date} onChange={(d: Date | null) => d && setDate(d)} dateFormat={`${isToday(date) ? "'Today' · " : isYesterday(date) ? "'Yesterday' · " : ""}EEE, MMM dd`} maxDate={new Date()}></DatePicker>
+                <DatePicker className="picker input" locale={isEs ? 'es' : undefined} selected={date} onChange={(d: Date | null) => d && setDate(d)} dateFormat={`${pickerPrefix}${pickerDatePattern}`} maxDate={new Date()}></DatePicker>
                 <div className={(isToday(date) ? "d " : "") + 'button-w right'} onClick={() => {if(!isToday(date)) setDate(prev => addDays(prev, 1))}}></div>
-                <div className="button-w go" onClick={() => { window.location.href = '/production-dashboard' }}>View all employees</div>
+                <div className="button-w go" onClick={() => { window.location.href = '/production-dashboard' }}>{t('production.view_all_employees')}</div>
             </div>
             <div>
                 <div>
                     <div>
                         <div>
-                            <p>Average PPOH</p>
+                            <p>{t('production.average_ppoh')}</p>
                             <div>
                                 <div></div>
-                                <div>Target</div>
+                                <div>{t('production.target')}</div>
                             </div>
                         </div>
                         <h1>{avgPPOHTotal}</h1>
-                        <div>Average Target PPOH - {avgTargetTotal}</div>
+                        <div>{t('production.average_target_ppoh', { value: avgTargetTotal })}</div>
                     </div>
                     <div style={{height: 200}}>
                         <ResponsiveContainer width="100%" height="100%">
@@ -164,8 +177,8 @@ const ProductionPPOH = ({ data, date, setDate }: Props) => {
                 </div>
                 <div className="by-departments">
                     <div>
-                        <b>Output vs target by department</b>
-                        <div>actual / target</div>
+                        <b>{t('production.output_vs_target')}</b>
+                        <div>{t('production.actual_target')}</div>
                         <div>%</div>
                     </div>
                     {selectedRows.length === 0 && (
@@ -199,22 +212,22 @@ const ProductionPPOH = ({ data, date, setDate }: Props) => {
             <div>
                 <div className="ppoh-employees-header">
                     <div>
-                        <b>Employee Performance</b>
-                        <p>Actual PPOH vs each person’s own target in SMRT · lowest first</p>
+                        <b>{t('production.employee_performance')}</b>
+                        <p>{t('production.employee_performance_subtitle')}</p>
                     </div>
                     <div className="buttons">
-                        <div className={filter === "" ? "selected" : ""} onClick={() => {setFilter('')}}>All · {usersLen}</div>
-                        <div className={filter === "below" ? "selected" : ""} onClick={() => {setFilter('below')}}>Below · {usersBelowLen}</div>
-                        <div className={filter === "no-data" ? "selected" : ""} onClick={() => {setFilter('no-data')}}>No data · {usersNoDataLen}</div>
+                        <div className={filter === "" ? "selected" : ""} onClick={() => {setFilter('')}}>{t('production.filter_all', { count: usersLen })}</div>
+                        <div className={filter === "below" ? "selected" : ""} onClick={() => {setFilter('below')}}>{t('production.filter_below', { count: usersBelowLen })}</div>
+                        <div className={filter === "no-data" ? "selected" : ""} onClick={() => {setFilter('no-data')}}>{t('production.filter_no_data', { count: usersNoDataLen })}</div>
                     </div>
                 </div>
                 <div className="ppoh-employees">
                     <div>
                         <div className="flex ppoh-employee">
-                            <div>EMPLOYEE</div>
-                            <div>ACTUAL</div>
-                            <div>TARGET</div>
-                            <div>% OF TARGET</div>
+                            <div>{t('col_employee')}</div>
+                            <div>{t('production.col_actual')}</div>
+                            <div>{t('production.col_target')}</div>
+                            <div>{t('production.col_pct_target')}</div>
                         </div>
                     </div>
                     {selectedRows.length === 0 && (
@@ -242,7 +255,7 @@ const ProductionPPOH = ({ data, date, setDate }: Props) => {
                                     <div>{user.avgPPOH > 0 ? user.avgPPOH : "-"}</div>
                                     <div>{user.avgTarget > 0 ? user.avgTarget : "-"}</div>
                                     <div className="progress-bar"><span style={{width: `${width}%`, backgroundColor: width < 100 ? "#F04438" : "#12B76A"}}></span></div>
-                                    <div className={width > 0 ? (width < 100 ? 'red b' : 'green b') : ""}>{width === 0 ? "No data" : `${width}%`}</div>
+                                    <div className={width > 0 ? (width < 100 ? 'red b' : 'green b') : ""}>{width === 0 ? t('activity.status_no_data') : `${width}%`}</div>
                                 </div>)
                         })}
                 </div>

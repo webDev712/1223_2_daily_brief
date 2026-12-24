@@ -251,7 +251,8 @@
     },
     "mentionedNotification": "INFO: You were mentioned in a finding in the {department} department on {date}: \"{action}...\"",
     "add_finding_modal": "Add finding related to report \"{name}\"",
-    "past_deadline_by": "Past Deadline ({delay} late)."
+    "past_deadline_by": "Past Deadline ({delay} late).",
+    "report_completed_by": "Completed by <privateName>{name}</privateName>"
   },
   "Sidebar": {
     "dashboard": "Dashboard",

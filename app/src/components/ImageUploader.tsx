@@ -3,6 +3,7 @@
 import { interfaceFetch as fetch } from "@/lib/interfaceRequests";
 
 import imageCompression from "browser-image-compression";
+import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import './css/ImageUploader.css'
 
@@ -13,6 +14,7 @@ type ImageUploaderProps = {
 
 
 export default function ImageUploader({send_url_to, disabled=false}: ImageUploaderProps) {
+const t = useTranslations("Common");
 
 async function upload(file: File) {
   const compressed = await imageCompression(file, {
@@ -36,13 +38,13 @@ async function upload(file: File) {
 
   const { url } = await response.json();
 
-  if (!url) throw new Error("Server did not return an image URL");
+  if (!url) throw new Error(t("noImageUrl"));
 
   send_url_to(url);
   return url;
 }  return (
     <label className="image-uploader-wrapper">
-      <span className="image-uploader-label">Add image</span>
+      <span className="image-uploader-label">{t("addImage")}</span>
 
       <input
         type="file"
@@ -68,9 +70,9 @@ async function upload(file: File) {
           if (!file) return;
           try {
             const url = await upload(file);
-            toast.success('Added image!');
+            toast.success(t("addedImage"));
           } catch (error) {
-            toast.error(`Error while uploading an image: ${error}`);
+            toast.error(t("uploadImageError", { error: String(error) }));
           }
         }}
       />

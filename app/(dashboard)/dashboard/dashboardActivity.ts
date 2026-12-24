@@ -83,7 +83,7 @@ export function getDepartmentActivities(
     const openFindings = briefs.reduce((sum, brief) => sum + brief.open_findings_count, 0);
     const highFindings = briefs.reduce((sum, brief) => sum + brief.high_findings_count, 0);
     const submitted = briefs.length > 0 && briefs.every(brief => brief.freezed);
-    const started = briefs.some(brief => brief.freezed || !brief.is_department_journal || brief.duty_count > 0);
+    const started = briefs.some(brief => brief.freezed || !brief.is_department_journal || brief.duty_count > 0 || brief.reports_done > 0);
     const working = isDepartmentWorkingOn(date, department, daysOff, shifts);
     let status: DepartmentActivityStatus;
     if (date > today) status = "future";

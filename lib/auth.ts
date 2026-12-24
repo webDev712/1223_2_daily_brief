@@ -1,8 +1,34 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { auth } from "@/auth";
 import sql from "@/lib/db";
 import { DBPermissions, User } from "./types";
 
+const botStore = new AsyncLocalStorage<User>();
+
+export function runAsBot<T>(botUser: User, fn: () => Promise<T>): Promise<T> {
+    return botStore.run(botUser, fn);
+}
+
+export async function getAuthSession() {
+    const bot = botStore.getStore();
+    if (bot) {
+        return {
+            user: {
+                id: bot.id,
+                email: bot.email,
+                name: bot.name,
+                company_id: bot.company_id,
+                permissions: bot.permissions,
+            },
+        };
+    }
+    return auth();
+}
+
 export async function getCurrentUser(): Promise<User | null> {
+    const bot = botStore.getStore();
+    if (bot) return bot;
+
     const session = await auth();
 
     if (!session?.user?.id && !session?.user?.email) {

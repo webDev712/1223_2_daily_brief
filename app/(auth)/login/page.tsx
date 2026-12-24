@@ -1,10 +1,12 @@
 'use client';
 
+import { useTranslations } from "next-intl";
 import { useGoogleStart } from "../../landing/Purchase";
 import { LoginButton } from "../../src/components/LoginButton";
 import './page.css'
 
 export default function Login() {
+  const t = useTranslations("Auth");
   const { startGoogle, loginGoogle, progress } = useGoogleStart();
   return (
     <div className="login">
@@ -15,16 +17,16 @@ export default function Login() {
         </div>
         <div></div>
         <div>
-          <h1>Keep Every Route on Track</h1>
-          <p>Monitor driver activity, review reports and findings, manage shift handoffs, and complete daily briefs—all in one place.</p>
+          <h1>{t("heroTitle")}</h1>
+          <p>{t("heroSubtitle")}</p>
         </div>
       </div>
       <div>
-        <div>Welcome!</div>
-        <p>Sign in to your account with Google</p>
+        <div>{t("welcome")}</div>
+        <p>{t("signInGoogle")}</p>
         <LoginButton onClick={loginGoogle} />
-        <span>Can&apos;t log in? Contact your manager</span>
-        <div onClick={() => startGoogle()}>Sign Up!</div>
+        <span>{t("cantLogIn")}</span>
+        <div onClick={() => startGoogle()}>{t("signUp")}</div>
       </div>
       {progress}
     </div>

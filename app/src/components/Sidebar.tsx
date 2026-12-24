@@ -111,13 +111,13 @@ export default function Sidebar({ user }: { user: User }) {
       window.location.replace("/");
     } catch {
       setSwitching(null);
-      toast.error("Couldn’t switch users. Please try again.");
+      toast.error(translation("switch_user_error"));
     }
   }
 
   const demoMenu = user.demoUsers && (
     <div className={styles.demoMenu}>
-      <span>Switch user</span>
+      <span>{translation("switch_user")}</span>
       {user.demoUsers.filter(member => member.id !== user.id).map(member => (
         <button
           key={member.id}
@@ -127,7 +127,7 @@ export default function Sidebar({ user }: { user: User }) {
           onClick={() => void switchUser(member.id)}
         >
           <strong>{member.name}</strong>
-          <span>{switching === member.id ? "Switching…" : member.role}</span>
+          <span>{switching === member.id ? translation("switching") : member.role}</span>
         </button>
       ))}
     </div>
@@ -201,7 +201,7 @@ export default function Sidebar({ user }: { user: User }) {
     <>
       <aside
         className={`${styles.sidebar} ${expanded ? styles.sidebarExpanded : ""} ${allowExpandTransition ? styles.sidebarAnimate : ""}`}
-        aria-label="Primary navigation"
+        aria-label={translation("primary_navigation")}
       >
         <Link href={homeHref} className={styles.brandLink} title={displayBrandName}>
           <span className={styles.logoTile}>{brandLetter}</span>
@@ -297,7 +297,7 @@ export default function Sidebar({ user }: { user: User }) {
               className={styles.avatarBtn}
               aria-haspopup="menu"
               aria-expanded={avatarMenuOpen}
-              aria-label={user?.name || "Account"}
+              aria-label={user?.name || translation("account")}
             >
               <span className={styles.avatarCircle}>{userInitials}</span>
               {expanded && (
@@ -341,7 +341,7 @@ export default function Sidebar({ user }: { user: User }) {
         <InterfaceSwitcher className={styles.mobileIconBtn} iconClassName={styles.navIcon} />
 
         {SIDEBAR_LEGACY_UI.showMobileNotificationsSlot && (
-          <button type="button" className={styles.mobileIconBtn} aria-label="Notifications">
+          <button type="button" className={styles.mobileIconBtn} aria-label={translation("notifications")}>
             <SidebarNavIcon name="notifications" className={styles.navIcon} />
           </button>
         )}
@@ -354,7 +354,7 @@ export default function Sidebar({ user }: { user: User }) {
               setAvatarMenuOpen((prev) => !prev);
             }}
             className={styles.mobileAvatarBtn}
-            aria-label={user?.name || "Account"}
+            aria-label={user?.name || translation("account")}
           >
             {userInitials}
           </button>
@@ -387,14 +387,14 @@ export default function Sidebar({ user }: { user: User }) {
           }}
           className={styles.mobileIconBtn}
           aria-expanded={mobileMenuOpen}
-          aria-label="Menu"
+          aria-label={translation("menu")}
         >
           <SidebarNavIcon name={mobileMenuOpen ? "close" : "menu"} className={styles.navIcon} />
         </button>
       </header>
 
       {mobileMenuOpen && (
-        <nav className={styles.mobileDrawer} aria-label="Mobile navigation">
+        <nav className={styles.mobileDrawer} aria-label={translation("mobile_navigation")}>
           {visiblePrimaryPages.map((page) => {
             const label = translation(page.text);
             const isSelected = selected === page.href;

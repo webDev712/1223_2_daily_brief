@@ -1,4 +1,9 @@
+"use client";
+
+import { useTranslations } from "next-intl";
+
 export default function SmallLoader() {
+    const t = useTranslations("Common");
     return (
         <div style={{
             position: 'absolute',
@@ -18,7 +23,7 @@ export default function SmallLoader() {
                 maxHeight: 20,
                 minHeight: 20,
             }}>
-                <span className="sr-only">Loading...</span>
+                <span className="sr-only">{t("loading")}</span>
             </div>
         </div>
     )

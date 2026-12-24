@@ -235,6 +235,7 @@ export async function getBriefPerformanceSummary(user: User, filters: {
 }) {
     return sql(`
         SELECT b.id, b.date::text AS date, b.department_id, d.name AS department_name,
+            b.freezed, b.is_department_journal,
             (SELECT count(*)::integer FROM brief_duty bd WHERE bd.saved_brief_id = b.id) AS duty_count,
             COALESCE((
                 SELECT json_agg(json_build_object(

@@ -3,6 +3,7 @@
 import { interfaceFetch as fetch } from "@/lib/interfaceRequests";
 
 import { useRef, useState } from "react";
+import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import "./css/ImageUploader.css";
 
@@ -19,18 +20,19 @@ export default function FileUploader({
   send_url_to,
   disabled = false,
 }: FileUploaderProps) {
+  const t = useTranslations("Common");
   const inputRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
 
   async function upload(file: File) {
     if (file.size > MAX_FILE_SIZE) {
-      throw new Error("Maximum file size is 10 MB");
+      throw new Error(t("maxFileSize"));
     }
 
     const extension = file.name.split(".").pop()?.toLowerCase();
 
     if (!extension || !ALLOWED_EXTENSIONS.includes(extension)) {
-      throw new Error("This file type is not supported");
+      throw new Error(t("unsupportedFileType"));
     }
 
     const formData = new FormData();
@@ -43,13 +45,13 @@ export default function FileUploader({
 
     if (!response.ok) {
       const result = await response.json().catch(() => null);
-      throw new Error(result?.error ?? "Upload failed");
+      throw new Error(result?.error ?? t("uploadFailed"));
     }
 
     const result = await response.json();
 
     if (!result.url) {
-      throw new Error("Server did not return a file URL");
+      throw new Error(t("noFileUrl"));
     }
 
     send_url_to(result.url, file.name);
@@ -66,10 +68,10 @@ export default function FileUploader({
 
     try {
       await upload(file);
-      toast.success("File uploaded successfully");
+      toast.success(t("fileUploaded"));
     } catch (error) {
       toast.error(
-        error instanceof Error ? error.message : "Upload failed"
+        error instanceof Error ? error.message : t("uploadFailed")
       );
     } finally {
       setUploading(false);
@@ -83,7 +85,7 @@ export default function FileUploader({
   return (
     <label className="image-uploader-wrapper file-uploader-wrapper">
       <span className="image-uploader-label file-uploader-label">
-        {uploading ? "Uploading..." : "Add File (up to 10 MB)"}
+        {uploading ? t("uploading") : t("addFile")}
       </span>
 
       <input

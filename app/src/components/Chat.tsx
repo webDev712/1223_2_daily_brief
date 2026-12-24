@@ -12,8 +12,9 @@ import {
   useRef,
   useState,
 } from "react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { format } from "date-fns";
+import { enUS, es } from "date-fns/locale";
 import { toast } from "sonner";
 import { Message, NewMessage, User, UserForChat } from "@/lib/types";
 import isBlobLink, { getImageUrl } from "@/lib/img";
@@ -204,6 +205,10 @@ const Chat = ({
   variant?: "sidebar" | "drawer" | "floating";
 }) => {
   const t = useTranslations("chat");
+  const locale = useLocale();
+  const isEs = locale.startsWith("es");
+  const dateLocale = isEs ? es : enUS;
+  const chatTimeFormat = isEs ? "HH:mm, dd-MM-yyyy" : "hh:mm aa, MM-dd-yyyy";
   const strong = (chunks: ReactNode) => <strong>{chunks}</strong>;
 
   const isFloating =
@@ -255,7 +260,7 @@ const Chat = ({
       body: JSON.stringify(message),
     });
     if (!chatRes.ok) {
-      toast.error("Error while sending message");
+      toast.error(t("toast.sendError"));
       return;
     }
     setMessageText("");
@@ -529,7 +534,7 @@ const Chat = ({
           type="button"
           onClick={() => setOpenChat((prev) => !prev)}
           className={`${styles.floatingBtn} ${
-            unreadCount > 0 ? styles.floatingUnread : ""
+            unreadCount > 0 && !openChat ? styles.floatingUnread : ""
           }`}
           aria-label={t("header.messages")}
         >
@@ -540,7 +545,7 @@ const Chat = ({
           type="button"
           onClick={() => setOpenChat((prev) => !prev)}
           className={`${styles.drawerTrigger} ${
-            openChat ? styles.drawerTriggerActive : ""
+            openChat ? styles.drawerTriggerActive : unreadCount > 0 ? styles.triggerUnread : ""
           }`}
         >
           <ChatBubbleIcon />
@@ -557,10 +562,9 @@ const Chat = ({
           aria-expanded={openChat}
           className={`${styles.sidebarTrigger} ${
             expanded ? styles.sidebarTriggerExpanded : ""
-          } ${openChat ? styles.sidebarTriggerActive : ""}`}
+          } ${openChat ? styles.sidebarTriggerActive : unreadCount > 0 ? styles.triggerUnread : ""}`}
         >
           <ChatBubbleIcon />
-          {!expanded && unreadCount > 0 && <span className={styles.unreadDot} />}
           {expanded ? (
             <>
               <span className={styles.triggerLabel}>{t("header.messages")}</span>
@@ -675,7 +679,7 @@ const Chat = ({
                   type="button"
                   className={styles.iconBtn}
                   onClick={() => setOpenChat(false)}
-                  aria-label="Close"
+                  aria-label={t("header.close")}
                 >
                   <CloseIcon />
                 </button>
@@ -787,7 +791,7 @@ const Chat = ({
                                     }
                                   }}
                                 >
-                                  Open Brief ➯
+                                  {t("messages.openBrief")} ➯
                                 </button>
                               </div>
                             ) : (
@@ -798,7 +802,8 @@ const Chat = ({
                             <span className={styles.messageTime}>
                               {format(
                                 new Date(message.timestamp),
-                                "hh:mm aa, MM-dd-yyyy"
+                                chatTimeFormat,
+                                { locale: dateLocale }
                               )}
                             </span>
                           </div>
@@ -935,8 +940,8 @@ const Chat = ({
                                 <button
                                   type="button"
                                   className={styles.inspectBtn}
-                                  title="See employee's chats"
-                                  aria-label="See employee's chats"
+                                  title={t("list.inspectTitle")}
+                                  aria-label={t("list.inspectTitle")}
                                   onClick={() => {
                                     setLoading(true);
                                     setSeeUserMessageAs(u);
@@ -967,7 +972,8 @@ const Chat = ({
                                     <span className={styles.chatTimestamp}>
                                       {format(
                                         new Date(lastMessage.timestamp),
-                                        "hh:mm a, MM-dd-yyyy"
+                                        chatTimeFormat,
+                                        { locale: dateLocale }
                                       )}
                                     </span>
                                   )}

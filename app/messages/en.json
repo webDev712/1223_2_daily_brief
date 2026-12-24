@@ -5,7 +5,12 @@
     "busy": "Wait for the current action to finish",
     "loadError": "Could not load settings. Try again.",
     "saveError": "Could not save changes. Try again.",
-    "accessDenied": "Your role does not have access to this section."
+    "accessDenied": "Your role does not have access to this section.",
+    "subscriptionInactiveTitle": "Subscription inactive",
+    "planFallback": "Plan",
+    "statusInactive": "inactive",
+    "contactAdmin": "Contact your company administrator.",
+    "openSettings": "Open Settings"
   },
   "DailyBrief": {
     "my_shift": "My shift",
@@ -268,6 +273,7 @@
     "time_off_cover_open": "Open {department}",
     "finding_responsible": "Responsible",
     "task_created_by": "Created by <privateName>{name}</privateName>",
+    "report_completed_by": "Completed by <privateName>{name}</privateName>",
     "edit_task": "Edit task",
     "save_task": "Save",
     "delete_task": "Delete task",
@@ -275,7 +281,34 @@
     "report_finding_tooltip": "Add a finding related to this report",
     "report_description": "Report description",
     "join_shift_title": "Join today's shift",
-    "join_shift_note": "You'll be able to take reports once you join. You can switch shifts later from My shift."
+    "join_shift_note": "You'll be able to take reports once you join. You can switch shifts later from My shift.",
+    "daily_work": "Daily work",
+    "mentioned_users_notified": "Mentioned users were notified!",
+    "added_new_finding": "Added new finding!",
+    "duty_closed": "Closed",
+    "duty_open": "Open",
+    "all_shifts": "All shifts",
+    "duty_opened_at": "Opened at {time} by {name} · auto-closes at midnight",
+    "finding_related_to_report": "Finding related to report \"{name}\": ",
+    "metric_range_placeholder": "From {from} to {to}",
+    "metric_value_placeholder": "Value",
+    "image_alt": "Report image",
+    "no_reports": "No reports",
+    "my_work": "My work",
+    "inactive": "inactive",
+    "all_work": "All work",
+    "my_work_today": "My work today",
+    "taken_done_counts": "Taken {taken} · Done {done}",
+    "progress_unassigned_counts": "· {inProgress} in progress · {unassigned} not assigned",
+    "any_time": "Any time",
+    "col_when": "WHEN",
+    "col_result": "RESULT",
+    "unit_pcs": "pcs",
+    "handoff_reports_count": "{count, plural, one {{name} (# report)} other {{name} (# reports)}}",
+    "before_submit_title": "Before your brief is submitted",
+    "reports_still_to_do": "{count, plural, one {# report still to do} other {# reports still to do}}",
+    "auto_submit_note": "Your brief submits automatically when your last report is done · the shift auto-closes at midnight",
+    "carry_over_note": "Hand it off, or carry it over to tomorrow with a reason — your manager is notified. (pending confirmation)"
   },
   "Sidebar": {
     "dashboard": "Dashboard",
@@ -289,7 +322,15 @@
     "language": "Language",
     "expand": "Expand",
     "collapse": "Collapse",
-    "sign_out": "Sign out"
+    "sign_out": "Sign out",
+    "switch_user": "Switch user",
+    "switching": "Switching…",
+    "switch_user_error": "Couldn’t switch users. Please try again.",
+    "primary_navigation": "Primary navigation",
+    "mobile_navigation": "Mobile navigation",
+    "account": "Account",
+    "notifications": "Notifications",
+    "menu": "Menu"
   },
   "Header": {
     "today": "Today",
@@ -539,7 +580,54 @@
     "pending_handoff": "Pending Handoff",
     "production_dashboard_notes": "Production Dashboard Note",
     "employee": "Employee",
-    "notes": "Notes"
+    "notes": "Notes",
+    "header": {
+      "title": "Director Dashboard",
+      "all_departments": "All departments",
+      "departments_count": "{count, plural, one {# department} other {# departments}}",
+      "no_departments": "No departments",
+      "search_departments": "Search departments",
+      "needs_attention_count": "NEEDS ATTENTION · {count}",
+      "alerts_count": "{count, plural, one {# alert} other {# alerts}}",
+      "all_on_track": "Every department is on track",
+      "on_track_count": "ON TRACK · {count}",
+      "on_track": "On track",
+      "all_need_attention": "Every department needs attention",
+      "cancel": "Cancel",
+      "apply_count": "Apply · {count}",
+      "owner": "Owner"
+    },
+    "performance": {
+      "title": "Department Performance",
+      "subtitle": "Board completion · last 7 closed days",
+      "col_avg": "7-DAY AVG",
+      "col_vs_prev": "VS PREV 7D",
+      "missed_title": "Frequently missed board items",
+      "missed_subtitle": "Last 14 days",
+      "missed_times": "{count, plural, one {Missed # time} other {Missed # times}}",
+      "footer_hover": "Hover a day for details · dots mark call-outs, unassigned or manager-covered work",
+      "footer_average": "Average uses working days with a closed shift · today and days off are excluded · one target for all departments (pending approval)"
+    },
+    "production": {
+      "today": "Today",
+      "yesterday": "Yesterday",
+      "title": "Production & Employee KPI",
+      "subtitle": "{date} · from SMRT",
+      "view_all_employees": "View all employees",
+      "average_ppoh": "Average PPOH",
+      "target": "Target",
+      "average_target_ppoh": "Average Target PPOH - {value}",
+      "output_vs_target": "Output vs target by department",
+      "actual_target": "actual / target",
+      "employee_performance": "Employee Performance",
+      "employee_performance_subtitle": "Actual PPOH vs each person’s own target in SMRT · lowest first",
+      "filter_all": "All · {count}",
+      "filter_below": "Below · {count}",
+      "filter_no_data": "No data · {count}",
+      "col_actual": "ACTUAL",
+      "col_target": "TARGET",
+      "col_pct_target": "% OF TARGET"
+    }
   },
   "BriefHistory": {
     "calendar_departments": "Selected departments ({count})",
@@ -621,6 +709,14 @@
       "filterPeriod": "Period",
       "filterLead": "Lead",
       "filterStatus": "Status"
+    },
+    "lead_fallback": "Lead",
+    "user_fallback": "user",
+    "csv": {
+      "people": "People",
+      "reports_done": "Reports Done",
+      "reports_total": "Reports Total",
+      "carried_over": "Carried Over"
     }
   },
   "Reports": {
@@ -643,7 +739,11 @@
     "field_day_time": "Time of day",
     "field_shift": "Shift (optional)",
     "field_employee": "Employee",
-    "errors": {"invalid_schedule":"Choose at least one slot with valid days, shift and deadline.","invalid_assignment":"Choose an active employee from the assigned department, or Any employee.","metric_conflict":"A report has an entered result. Its metric cannot be changed. Nothing was saved."},
+    "errors": {
+      "invalid_schedule": "Choose at least one slot with valid days, shift and deadline.",
+      "invalid_assignment": "Choose an active employee from the assigned department, or Any employee.",
+      "metric_conflict": "A report has an entered result. Its metric cannot be changed. Nothing was saved."
+    },
     "confirm_delete_title": "Confirm Deleting this Report?",
     "delete_warning": "After deleting <strong>you will not be able to restore it.</strong>",
     "delete_hidden": "It won't display in leads' Daily Briefs.",
@@ -771,7 +871,15 @@
       "save_success": "Setup complete: {departments, plural, one {# department} other {# departments}} and {reports, plural, one {# report} other {# reports}} ready.",
       "save_error": "Could not save starter setup. Please try again.",
       "empty_company_readonly": "No departments or reports are configured yet."
-    }
+    },
+    "page_title": "Reports",
+    "page_subtitle": "Choose which reports appear on each department’s Daily Brief",
+    "summary_counts": "{departments, plural, one {# department} other {# departments}} · {reports, plural, one {# report} other {# reports}}",
+    "any_source": "Any source",
+    "any_result_type": "Any result type",
+    "any_schedule": "Any schedule",
+    "col_result": "RESULT",
+    "col_when": "WHEN"
   },
   "TeamsAndRoles": {
     "toasts": {
@@ -863,6 +971,126 @@
       "archivedTag": "Archived",
       "roleManager": "Manager",
       "noPermissions": "No permissions enabled"
+    },
+    "permissions": {
+      "see_brief": "Daily Brief: See their brief",
+      "update_brief": "Daily Brief: Update their brief",
+      "handoff_brief": "Daily Brief: Handoff their brief",
+      "see_all_briefs": "Daily Brief: See all briefs",
+      "reasign_reports": "Daily Brief: Reassign other users’ reports on Daily Brief page",
+      "see_dashboard": "Dashboard: See Dashboard page",
+      "see_briefs_history": "Brief History: See Brief History page",
+      "see_reports_page": "Reports: See Reports page",
+      "edit_reports": "Reports: Edit reports",
+      "see_team_roles": "Teams & Roles: See Teams & Roles page",
+      "archive_give_access_users": "Teams & Roles: Archive and restore users",
+      "add_users": "Teams & Roles: Add users",
+      "add_roles": "Teams & Roles: Add roles",
+      "see_production_dashboard": "Production Dashboard: See Production Dashboard",
+      "send_messages_to_all": "Chat: Send messages to all employees at once",
+      "see_other_employees_messages": "Chat: See other employees’ messages",
+      "edit_action_tracker": "Action Tracker: Edit Action Tracker data",
+      "add_actions_to_io": "Action Tracker: Add actions to Issues / Observations",
+      "see_profile_settings": "Settings: See Profile settings page",
+      "edit_profile_settings": "Settings: Edit Profile settings",
+      "see_app_settings": "Settings: See Application settings page",
+      "edit_app_settings": "Settings: Edit Application settings",
+      "manage_configuration": "Settings: Manage Company Configuration"
+    },
+    "botConnect": {
+      "tabLabel": "Bot Connect",
+      "connectButton": "Connect Bot",
+      "tokensTitle": "MCP Bots",
+      "activityTitle": "Activity Log",
+      "loading": "Loading...",
+      "emptyTokens": "No bots connected yet.",
+      "emptyLogs": "No bot activity yet.",
+      "copy": "Copy",
+      "copied": "Copied",
+      "copyError": "Copy failed",
+      "connect": "Connect",
+      "edit": "Edit",
+      "pause": "Pause",
+      "resume": "Resume",
+      "regenerate": "Regenerate",
+      "delete": "Delete",
+      "cancel": "Cancel",
+      "save": "Save",
+      "done": "Done",
+      "refresh": "Refresh",
+      "loadMore": "Load more",
+      "createTitle": "Connect Bot",
+      "editTitle": "Edit Bot",
+      "createSubmit": "Create Token",
+      "connectTitle": "MCP Connection",
+      "endpointLabel": "MCP Endpoint",
+      "tokenLabel": "Bearer Token",
+      "tokenShownOnce": "Copy this token now — it will not be shown again.",
+      "botName": "Bot Name",
+      "botNamePlaceholder": "Operations Assistant",
+      "expires": "Expires",
+      "keepExpiry": "Keep current",
+      "never": "Never",
+      "lastUsed": "Last used",
+      "departmentScope": "All Departments",
+      "allDepartments": "All departments",
+      "selectDepartmentError": "Select at least one department",
+      "maxTokensError": "Maximum 5 bot tokens allowed",
+      "saveError": "Failed to save bot token",
+      "createdToast": "Bot token created",
+      "updatedToast": "Bot updated",
+      "pausedToast": "Bot paused",
+      "resumedToast": "Bot resumed",
+      "regeneratedToast": "Token regenerated",
+      "deletedToast": "Bot deleted",
+      "regenerateTitle": "Regenerate Token",
+      "regenerateConfirm": "The previous token stops working immediately.",
+      "deleteTitle": "Delete Bot",
+      "deleteConfirm": "This revokes bot access permanently.",
+      "allBots": "All bots",
+      "colTime": "Time",
+      "colBot": "Bot",
+      "colAction": "Action",
+      "colSummary": "Summary",
+      "colStatus": "Status",
+      "status": {
+        "active": "Active",
+        "paused": "Paused",
+        "expired": "Expired"
+      },
+      "logStatus": {
+        "ok": "OK",
+        "denied": "Denied",
+        "error": "Error"
+      },
+      "actions": {
+        "created": "Created",
+        "updated": "Updated",
+        "paused": "Paused",
+        "resumed": "Resumed",
+        "regenerated": "Regenerated",
+        "deleted": "Deleted"
+      },
+      "presets": {
+        "read_only": "View Only",
+        "analyst_alerts": "View & Alert",
+        "ops_copilot": "Assistant",
+        "full_assistant": "Full Access"
+      },
+      "presetDesc": {
+        "read_only": "Read data, no changes",
+        "analyst_alerts": "Read data + email & chat",
+        "ops_copilot": "Edit briefs, reports & shifts",
+        "full_assistant": "All edits except users"
+      },
+      "accessLevelLabel": "Access level",
+      "howToConnect": "How to connect",
+      "oauthGuideTitle": "Quick connect (OAuth — no token needed)",
+      "manualTokenToggle": "Manual token / JSON",
+      "comm": {
+        "sendEmail": "Send Email",
+        "sendChat": "Send Chat"
+      }
     }
   },
   "ProductionDashboard": {
@@ -932,7 +1160,9 @@
     },
     "toasts": {
       "notesUpdated": "Notes Updated!",
-      "invalidRange": "Please select a start date before the end date"
+      "invalidRange": "Please select a start date before the end date",
+      "loadFailed": "Failed to load dashboard data",
+      "saveNotesFailed": "Failed to save notes"
     },
     "dateFormat": "MMMM d, yyyy",
     "presets": {
@@ -1127,8 +1357,16 @@
         "noNotesYet": "No notes yet. Type @ to mention a teammate.",
         "dailyBreakdown": "SMRT breakdown",
         "allNotesTitle": "Production notes",
-        "allNotesEmpty": "No production notes found."
+        "allNotesEmpty": "No production notes found.",
+        "infoAriaLabel": "PPOH info"
       }
+    },
+    "csv": {
+      "department": "Department",
+      "avgPct": "{period}-Day Avg (%)",
+      "vsPrevPts": "Vs Prev (pts)",
+      "notClosed": "Not Closed",
+      "off": "Off"
     }
   },
   "actionTracker": {
@@ -1229,8 +1467,11 @@
       "notification": "INFO: Added new action by this User to the Issue / Observation, you've added ({issue}...): {action}",
       "mentionedNotification": "INFO: You were mentioned in an action: \"{action}...\" Open Action Tracker to see it.",
       "youAreActionOwner": "INFO: You was selected as an Issue / Observation owner \"{action}...\" Open Action Tracker to see it.",
-      "addedImage": "Added image"
-      },
+      "addedImage": "Added image",
+      "close": "Close",
+      "attachmentAlt": "Attachment",
+      "noDescription": "No description"
+    },
     "confirm": {
       "deleteTitle": "Confirm Deleting this Issue / Observation?",
       "statusTitle": "Confirm changing status of this Issue / Observation?",
@@ -1240,7 +1481,10 @@
     },
     "toast": {
       "updated": "Successfully updated Action Tracker row!",
-      "deleted": "Deleted Action Tracker row."
+      "deleted": "Deleted Action Tracker row.",
+      "sendRowError": "Error while sending Action Tracker row.",
+      "deleteRowError": "Failed to delete Action Tracker row.",
+      "ownerNotified": "Issue / Observation owner was notified about the new action!"
     }
   },
   "settings": {
@@ -1363,7 +1607,25 @@
       "dataReadonlyNote": "Read-only access",
       "invenassetManagerOnly": "Managing the InvenAsset connection requires manager or app settings edit permission",
       "noAccessTitle": "Access restricted",
-      "noAccessDescription": "Your role does not have permission to view Settings. Contact your company administrator if you need access."
+      "noAccessDescription": "Your role does not have permission to view Settings. Contact your company administrator if you need access.",
+      "dayLetter": {
+        "mon": "M",
+        "tue": "T",
+        "wed": "W",
+        "thu": "T",
+        "fri": "F",
+        "sat": "S",
+        "sun": "S"
+      },
+      "dayShort": {
+        "mon": "Mon",
+        "tue": "Tue",
+        "wed": "Wed",
+        "thu": "Thu",
+        "fri": "Fri",
+        "sat": "Sat",
+        "sun": "Sun"
+      }
     },
     "common": {
       "cancel": "Cancel",
@@ -1476,7 +1738,8 @@
       "viewingAs": "Viewing as",
       "exit": "Exit",
       "allMessages": "All Messages",
-      "back": "< Back"
+      "back": "< Back",
+      "close": "Close"
     },
     "messages": {
       "empty": "Send first message in this chat!",
@@ -1484,10 +1747,12 @@
       "download": "📥 Download",
       "image": "Image",
       "inputPlaceholder": "Message text...",
-      "send": "Send"
+      "send": "Send",
+      "openBrief": "Open Brief"
     },
     "list": {
-      "filterPlaceholder": "Input user name to filter here..."
+      "filterPlaceholder": "Input user name to filter here...",
+      "inspectTitle": "See employee’s chats"
     },
     "group": {
       "title": "Type in message to send <strong>to all employees:</strong>",
@@ -1500,7 +1765,8 @@
     },
     "toast": {
       "groupError": "Error while sending message to all employees. Refresh the page and try once more",
-      "groupSuccess": "Success! Message sent to {count, plural, one {# user} other {# users}}!"
+      "groupSuccess": "Success! Message sent to {count, plural, one {# user} other {# users}}!",
+      "sendError": "Error while sending message"
     }
   },
   "TimeOff": {
@@ -1557,5 +1823,45 @@
       "time_off_cover": "Your Time Off Cover report assignments were updated.",
       "time_off_cover_cancelled": "Your Time Off Cover report assignments were cancelled."
     }
+  },
+  "Common": {
+    "close": "Close",
+    "clearSearch": "Clear search",
+    "noMatches": "No matches",
+    "loading": "Loading…",
+    "photoAlt": "Photo",
+    "addFile": "Add File (up to 10 MB)",
+    "uploading": "Uploading…",
+    "maxFileSize": "Maximum file size is 10 MB",
+    "unsupportedFileType": "This file type is not supported",
+    "uploadFailed": "Upload failed",
+    "noFileUrl": "Server did not return a file URL",
+    "fileUploaded": "File uploaded successfully",
+    "addImage": "Add image",
+    "noImageUrl": "Server did not return an image URL",
+    "addedImage": "Added image!",
+    "uploadImageError": "Error while uploading an image: {error}",
+    "signIn": "Sign In!",
+    "logOut": "Log out",
+    "underDevelopmentTitle": "Site is under development",
+    "underDevelopmentSubtitle": "You will be able to reach it in a couple of hours"
+  },
+  "Auth": {
+    "heroTitle": "Keep Every Route on Track",
+    "heroSubtitle": "Monitor driver activity, review reports and findings, manage shift handoffs, and complete daily briefs—all in one place.",
+    "welcome": "Welcome!",
+    "signInGoogle": "Sign in to your account with Google",
+    "cantLogIn": "Can’t log in? Contact your manager",
+    "signUp": "Sign Up!",
+    "roleUser": "User",
+    "roleManager": "Manager",
+    "roleLead": "Lead",
+    "demoBrandFallback": "Daily Brief Demo",
+    "demoAllDepartments": "All Departments (Company-Wide)",
+    "demoSelectUser": "Select a user to enter the demo",
+    "demoSelectAccount": "-- Select Account --",
+    "demoOwnerManager": "Owner / Manager",
+    "demoSignIn": "Sign In →",
+    "demoFooter": "Demo environment · Test Manager, Department Lead, and Lead roles"
   }
 }

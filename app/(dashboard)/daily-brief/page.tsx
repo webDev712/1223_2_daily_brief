@@ -9,6 +9,7 @@ import Loader from '../../src/components/Loader';
 import { fetchCachedJson, getCachedJson, invalidateClientCache } from '@/lib/clientCache';
 import { useEffect, useMemo, useState, useRef } from 'react';
 import { addDays, format, isToday, isYesterday, parse } from "date-fns";
+import { enUS, es } from "date-fns/locale";
 import { toast } from 'sonner';
 import { Covered, Report, SavedBrief, Shift, User, IdName, Finding, Duty, Task } from '@/lib/types';
 import { isDepartmentWorkingOn } from '@/lib/date';
@@ -46,11 +47,13 @@ import InvenassetSupplyPicker, {
 import formatTime12Hour from '@/lib/time';
 import { sortShifts } from '../settings/page';
 import Gallery from '@/app/src/components/Gallery';
-import DatePicker from 'react-datepicker';
+import DatePicker, { registerLocale } from 'react-datepicker';
 import Reports, { groupReports, groupReportsBy, type ReportGroupBy } from './Reports';
 import { useBriefData } from './useBriefData';
 import ShiftDialogs from './ShiftDialogs';
 import { canCreateShift } from '@/lib/permissions';
+
+registerLocale('es', es);
 
 
 export default function DailyBrief() {
@@ -70,8 +73,8 @@ export default function DailyBrief() {
     [timezone]
   );
   const dueDateFormatter = useMemo(
-    () => new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric', year: 'numeric' }),
-    []
+    () => new Intl.DateTimeFormat(locale, { timeZone: 'UTC', month: 'short', day: 'numeric', year: 'numeric' }),
+    [locale]
   );
   const manager = !!user && (user.id === user.main_admin_id || user.permissions.reasign_reports === true
     || (user.permissions.see_all_briefs === true && user.permissions.update_brief === true));
@@ -82,8 +85,8 @@ export default function DailyBrief() {
   const noAccessHandoff = (b: SavedBrief) => readOnly(b) || !user
     || (manager ? false : (!b.duties.some(d => d.user_id === user.id && !d.ended_at)
       || b.handoffs.some(h => h.from_user_id === user.id) || !user.permissions.handoff_brief));
-  const noAccessReport = (b: SavedBrief, r: Report) => noAccessEditShort(b) || !user || !!r.transfer_at
-    || (!manager && !(user.permissions.update_brief && (user.department_id === b.department_id || r.holder_id === user.id)));
+  const noAccessReport = (b: SavedBrief, r: Report) => readOnly(b) || !user || !!r.transfer_at
+    || (!manager && (noAccessEditShort(b) || !(user.permissions.update_brief && (user.department_id === b.department_id || r.holder_id === user.id))));
   const {
     allBriefs, briefs, leads, company, shifts, setShifts, daysOff, departments, departmentsLoading,
     selectedDepartment, setSelectedDepartment, activeBriefId, setActiveBriefId, param_finding_id,
@@ -185,8 +188,8 @@ export default function DailyBrief() {
           user!,
           leads.find((a: User) => a.id === user_id));
         });
-      if (mentionedUsers.length > 0) toast.success('Mentioned users was notified!')
-      toast.success('Added new finding!')
+      if (mentionedUsers.length > 0) toast.success(translation('mentioned_users_notified'))
+      toast.success(translation('added_new_finding'))
       findingDraftId.current = null;
       setShowAddFinding(false);
       setShowAddReportFinding(false);
@@ -418,6 +421,21 @@ export default function DailyBrief() {
   const [calloutHolderId, setCalloutHolderId] = useState<string>('NULL')
   const privateName = (name: React.ReactNode) => <span className="rr-mask">{name}</span>;
   const translation = useTranslations('DailyBrief');
+  const tDashboard = useTranslations('Dashboard');
+  const tReports = useTranslations('Reports');
+  const tSidebar = useTranslations('Sidebar');
+  const isEs = locale.startsWith('es');
+  const dateLocale = isEs ? es : enUS;
+  const taskTypeLabel = (raw?: string | null) => {
+    switch (raw) {
+      case 'Report follow-up': return translation('report_follow_up');
+      case 'Site visit': return translation('site_visit');
+      case 'Shop / vehicle': return translation('shop_vehicle');
+      case 'Admin': return translation('admin');
+      case 'Other': return translation('other');
+      default: return raw || '';
+    }
+  };
   const reportDelay = (r: Report, date: string) => r.transfer_at ? 0 :
     getDeadlineDelayMinutes(r.check_before, timezone, r.timestamp ? new Date(r.timestamp) : now, date);
 
@@ -452,6 +470,13 @@ export default function DailyBrief() {
   };
   const renderReportTitle = (r: Report, b: SavedBrief) => {
     const dueInfo = getInvenassetDueInfo(r, b.date);
+    const completedBy = r.checked
+      ? (r.completed_by_name
+        || (r.completed_by ? leads.find(u => u.id === r.completed_by)?.name : null)
+        || r.holder_name
+        || (r.holder_id ? leads.find(u => u.id === r.holder_id)?.name : null))
+      : null;
+    const completedAt = r.checked && r.timestamp ? briefTime.format(new Date(r.timestamp)) : null;
     return (
       <div className="report-name" key={`invenasset_info_${r.id}`}>
         <div>
@@ -473,6 +498,13 @@ export default function DailyBrief() {
             <span className="invenasset-overdue-badge">{translation('invenasset_overdue_days', { days: dueInfo.overdueDays })}</span>
           )}
         </div>}
+        {(completedBy || completedAt) && (
+          <div className="report-completed-meta">
+            {completedBy && translation.rich('report_completed_by', { name: completedBy, privateName })}
+            {completedBy && completedAt ? ' · ' : ''}
+            {completedAt}
+          </div>
+        )}
       </div>
     );
   };
@@ -510,10 +542,10 @@ export default function DailyBrief() {
           : translation('invenasset_steps_summary', { steps: steps.length });
       }
       if (steps.length === 1 && meterSteps.length === 1) {
-        return meterSteps[0].meter_name || r.metric || 'Metric';
+        return meterSteps[0].meter_name || r.metric || tReports('metric_metric');
       }
     }
-    return r.metric ?? 'No Metric';
+    return r.metric ?? tReports('metric_none');
   };
   const openInvenassetStepModal = (b: SavedBrief, r: Report) => {
     const steps = r.external_payload?.steps ?? [];
@@ -631,10 +663,10 @@ export default function DailyBrief() {
   function getGreeting() {
     const hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: timezone, hour: '2-digit', hourCycle: 'h23' }).format(now));
 
-    if (hour >= 5 && hour < 12) return 'Good morning'
-    if (hour >= 12 && hour < 18) return 'Good afternoon'
-    if (hour >= 18 && hour < 22) return 'Good evening'
-    return 'Good night'
+    if (hour >= 5 && hour < 12) return tDashboard('good_morning')
+    if (hour >= 12 && hour < 18) return tDashboard('good_afternoon')
+    if (hour >= 18 && hour < 22) return tDashboard('good_evening')
+    return tDashboard('good_night')
   }
 
   const resetFindingForm = () => {
@@ -868,13 +900,13 @@ export default function DailyBrief() {
       <div className='db-header flex _1'>
         <div>
           <div className='flex _2'>
-            <h1>{departments.find((dep) => dep.id === selectedDepartment)?.name ?? (selectedDepartment === user.department_id ? user.department : null) ?? "Daily work"} <span style={{ color: '#98A2B3' }}>— Daily Brief</span></h1>
+            <h1>{departments.find((dep) => dep.id === selectedDepartment)?.name ?? (selectedDepartment === user.department_id ? user.department : null) ?? translation('daily_work')} <span style={{ color: '#98A2B3' }}>— {tSidebar('daily_brief')}</span></h1>
             <div className='role'>{user?.role && capitalize(user?.role)}</div>
           </div>
-          <div className='time'>{format(date, 'EEEE, MMMM dd, yyyy')} · {getGreeting()}, {user?.name}{updating && <span className='spinner-border brief-updating' role='status' aria-label={translation('updating')} />}</div>
+          <div className='time'>{format(date, isEs ? "EEEE, d 'de' MMMM 'de' yyyy" : 'EEEE, MMMM dd, yyyy', { locale: dateLocale })} · {getGreeting()}, {user?.name}{updating && <span className='spinner-border brief-updating' role='status' aria-label={translation('updating')} />}</div>
         </div>
         <div className='flex _3'>
-          <DatePicker className="picker input button-w" locale={false ? 'es' : undefined} selected={date} onChange={(d: Date | null) => d && setDate(d)} dateFormat={`${isToday(date) ? "'Today' · " : isYesterday(date) ? "'Yesterday' · " : ""}EEE, MMM dd`} maxDate={new Date()}></DatePicker>
+          <DatePicker className="picker input button-w" locale={isEs ? 'es' : undefined} selected={date} onChange={(d: Date | null) => d && setDate(d)} dateFormat={`${isToday(date) ? `'${tDashboard('production.today').replace(/'/g, "''")}' · ` : isYesterday(date) ? `'${tDashboard('production.yesterday').replace(/'/g, "''")}' · ` : ""}${isEs ? 'EEE, dd MMM' : 'EEE, MMM dd'}`} maxDate={new Date()}></DatePicker>
           <VideoGuide />
           {user && <TimeOffCover userId={user.id} onSaved={reloadBriefs} />}
           <div className='button-w email' onClick={() => {generateEmailHTML(briefs.find((b) => b.department_id === selectedDepartment))}} ><BriefIcon name="mail" /> {translation('copy_for_email')}</div>
@@ -947,12 +979,12 @@ export default function DailyBrief() {
                   className={'duty-filter' + (filters.duty && filters.duty.user_id === duty.user_id ? " selected" : "")} 
                   key={`duty-filter-${duty.user_id}-${duty.shift_id}`} 
                   onClick={() => (setFilters(prev => {return {...prev, duty: duty}}))}
-                >{duty.shift} · {!isToday(date) || duty.ended_at ? 'Closed' : 'Open'}</div>
+                >{duty.shift} · {!isToday(date) || duty.ended_at ? translation('duty_closed') : translation('duty_open')}</div>
               )})}
-              <div className={!filters.duty ? " selected" : ""} onClick={() => { setFilters(prev => {return {...prev, duty: null}}) }} >All shifts</div>
+              <div className={!filters.duty ? " selected" : ""} onClick={() => { setFilters(prev => {return {...prev, duty: null}}) }} >{translation('all_shifts')}</div>
           </div>
           <div className='opened-at'>
-            {filters.duty && `Opened at ${format(new Date(filters.duty.started_at), 'hh:mm aa')} by ${leads && leads.find((user: User) => filters.duty && user.id === filters.duty.user_id)?.name} · auto-closes at midnight`}
+            {filters.duty && translation('duty_opened_at', { time: briefTime.format(new Date(filters.duty.started_at)), name: leads?.find((user: User) => filters.duty && user.id === filters.duty.user_id)?.name ?? '' })}
           </div>
         </div>)}
         {timeOffCoverNotices.map(notice => (
@@ -1062,7 +1094,7 @@ export default function DailyBrief() {
                             variant="primary"
                             size="md"
                             disabled={disabled}
-                            onClick={() => submitFindingForm(findingBrief, 'modal', `Finding related to report "${findingReport?.name?.trim()}": `)}
+                            onClick={() => submitFindingForm(findingBrief, 'modal', translation('finding_related_to_report', { name: findingReport?.name?.trim() || '' }))}
                           >
                             {translation('add_finding')}
                           </Button>
@@ -1093,6 +1125,12 @@ export default function DailyBrief() {
                     noSource: translation('group_no_source'),
                     you: translation('shift_you'),
                     currentUserId: user.id,
+                    dayTimes: {
+                      opening: tReports('day_time_opening'),
+                      midday: tReports('day_time_midday'),
+                      closing: tReports('day_time_closing'),
+                      ongoing: tReports('day_time_ongoing'),
+                    },
                   }
                 );
                 const renderReportsList = (list: Report[]) => (
@@ -1306,7 +1344,7 @@ export default function DailyBrief() {
                                   }
                                 }
                                 const summary = meterSteps
-                                  .map(s => `${s.meter_name || 'Metric'}: ${(modal.values[String(s.step_id)] ?? '').trim()}`)
+                                  .map(s => `${s.meter_name || tReports('metric_metric')}: ${(modal.values[String(s.step_id)] ?? '').trim()}`)
                                   .join(', ');
                                 const ok = await changeBrief(modal.brief, 'complete', {
                                   report_id: modal.report.id,
@@ -1337,11 +1375,11 @@ export default function DailyBrief() {
                                   </label>
                                   {hasMeter && (
                                     <div className={modalStyles.stepMetric}>
-                                      <span className={modalStyles.stepMetricLabel}>{step.meter_name || 'Metric'}:</span>
+                                      <span className={modalStyles.stepMetricLabel}>{step.meter_name || tReports('metric_metric')}:</span>
                                       <Input
                                         type='number'
                                         step='any'
-                                        placeholder='Value'
+                                        placeholder={translation('metric_value_placeholder')}
                                         value={invenassetStepModal.values[sid] ?? ''}
                                         onChange={(e) => {
                                           const val = e.target.value;
@@ -1368,16 +1406,16 @@ export default function DailyBrief() {
                           {[...leads].sort((a: User, b: User) => a.name.localeCompare(b.name)).filter((a: User) => a.department_id === b.department_id || b.reports.find((report_local: Report) => report_local.holder_id === a.id)).sort((a: User, b: User) => (b.id === user.id ? 1 : 0) - (a.id === user.id ? 1 : 0)).map((user_local: User) => {
                             if (user.archived !== true)
                             return (
-                              <div className={filters.user_id === user_local.id ? "selected" : ""} key={`daily-brief-filters-filter-user-${user_local.id}`} onClick={() => {setFilters(prev => {return {...prev, user_id: user_local.id}})}}>{user_local.id === user.id ? 'My work' : user_local.name}{duties.find((d) => d.user_id === user_local.id) ? "" : " (inactive)"} · {briefs.flatMap((b) => b.reports.filter((r) => reportPassesFilter(r, undefined, undefined, user_local.id))).length}</div>
+                              <div className={filters.user_id === user_local.id ? "selected" : ""} key={`daily-brief-filters-filter-user-${user_local.id}`} onClick={() => {setFilters(prev => {return {...prev, user_id: user_local.id}})}}>{user_local.id === user.id ? translation('my_work') : user_local.name}{duties.find((d) => d.user_id === user_local.id) ? "" : ` (${translation('inactive')})`} · {briefs.flatMap((b) => b.reports.filter((r) => reportPassesFilter(r, undefined, undefined, user_local.id))).length}</div>
                             )})}
-                          <div className={filters.user_id === '' ? "selected" : ""} onClick={() => {setFilters(prev => {return {...prev, user_id: ''}})}}>All work · {briefs.flatMap((b) => b.reports.filter((r) => reportPassesFilter(r, undefined, undefined, ''))).length}</div>
+                          <div className={filters.user_id === '' ? "selected" : ""} onClick={() => {setFilters(prev => {return {...prev, user_id: ''}})}}>{translation('all_work')} · {briefs.flatMap((b) => b.reports.filter((r) => reportPassesFilter(r, undefined, undefined, ''))).length}</div>
                         </div>
                       </div>
                       <div className='progress-container'>
-                        <p>My work today</p>
+                        <p>{translation('my_work_today')}</p>
                         <div className='info-count'>
-                          <h1>Taken {b.reports.filter((r) => reportPassesFilter(r) && r.holder_id).length} · Done {b.reports.filter((r) => reportPassesFilter(r) && r.checked).length}</h1>
-                          <div>· {b.reports.filter((r) => reportPassesFilter(r) && r.holder_id && !r.checked).length} in progress · {b.reports.filter((r) => reportPassesFilter(r) && !r.holder_id).length} not assigned</div>
+                          <h1>{translation('taken_done_counts', { taken: b.reports.filter((r) => reportPassesFilter(r) && r.holder_id).length, done: b.reports.filter((r) => reportPassesFilter(r) && r.checked).length })}</h1>
+                          <div>{translation('progress_unassigned_counts', { inProgress: b.reports.filter((r) => reportPassesFilter(r) && r.holder_id && !r.checked).length, unassigned: b.reports.filter((r) => reportPassesFilter(r) && !r.holder_id).length })}</div>
                         </div>
                         <div className='progress-bar'>
                           {(() => {
@@ -1392,12 +1430,12 @@ export default function DailyBrief() {
                       <div>
                         <div className={groupByStyles.controlsRow}>
                           <div className='choose leads day-time'>
-                            <span>DAY TIME</span>
-                            <div className={'lead' + (filters.day_time === '' ? ' selected' : '')} onClick={() => setFilters((prev) => {return {...prev, day_time: ''}})} >Any time {briefs.flatMap((b) => b.reports.filter((r) => reportPassesFilter(r, ''))).length}</div>
-                            <div className={'lead' + (filters.day_time === 'Ongoing' ? ' selected' : '')} onClick={() => setFilters((prev) => {return {...prev, day_time: 'Ongoing'}})}>Ongoing {briefs.flatMap((b) => b.reports.filter((r) => reportPassesFilter(r, 'ongoing'))).length}</div>
-                            <div className={'lead' + (filters.day_time === 'Opening' ? ' selected' : '')} onClick={() => setFilters((prev) => {return {...prev, day_time: 'Opening'}})}>Opening {briefs.flatMap((b) => b.reports.filter((r) => reportPassesFilter(r, 'opening'))).length}</div>
-                            <div className={'lead' + (filters.day_time === 'Midday' ? ' selected' : '')} onClick={() => setFilters((prev) => {return {...prev, day_time: 'Midday'}})}>Midday {briefs.flatMap((b) => b.reports.filter((r) => reportPassesFilter(r, 'midday'))).length}</div>
-                            <div className={'lead' + (filters.day_time === 'Closing' ? ' selected' : '')} onClick={() => setFilters((prev) => {return {...prev, day_time: 'Closing'}})}>Closing {briefs.flatMap((b) => b.reports.filter((r) => reportPassesFilter(r, 'closing'))).length}</div>
+                            <span>{tReports('col_day_time').toUpperCase()}</span>
+                            <div className={'lead' + (filters.day_time === '' ? ' selected' : '')} onClick={() => setFilters((prev) => {return {...prev, day_time: ''}})} >{translation('any_time')} {briefs.flatMap((b) => b.reports.filter((r) => reportPassesFilter(r, ''))).length}</div>
+                            <div className={'lead' + (filters.day_time === 'Ongoing' ? ' selected' : '')} onClick={() => setFilters((prev) => {return {...prev, day_time: 'Ongoing'}})}>{tReports('day_time_ongoing')} {briefs.flatMap((b) => b.reports.filter((r) => reportPassesFilter(r, 'ongoing'))).length}</div>
+                            <div className={'lead' + (filters.day_time === 'Opening' ? ' selected' : '')} onClick={() => setFilters((prev) => {return {...prev, day_time: 'Opening'}})}>{tReports('day_time_opening')} {briefs.flatMap((b) => b.reports.filter((r) => reportPassesFilter(r, 'opening'))).length}</div>
+                            <div className={'lead' + (filters.day_time === 'Midday' ? ' selected' : '')} onClick={() => setFilters((prev) => {return {...prev, day_time: 'Midday'}})}>{tReports('day_time_midday')} {briefs.flatMap((b) => b.reports.filter((r) => reportPassesFilter(r, 'midday'))).length}</div>
+                            <div className={'lead' + (filters.day_time === 'Closing' ? ' selected' : '')} onClick={() => setFilters((prev) => {return {...prev, day_time: 'Closing'}})}>{tReports('day_time_closing')} {briefs.flatMap((b) => b.reports.filter((r) => reportPassesFilter(r, 'closing'))).length}</div>
                           </div>
                           <GroupBySelect
                             id={`group-by-${b.id}`}
@@ -1414,11 +1452,11 @@ export default function DailyBrief() {
                         </div>
                         <div className='reports-type-container-header'>
                           <div></div>
-                          <div>REPORT</div>
-                          <div>{groupBy === 'day_time' ? 'STATUS' : 'WHEN'}</div>
-                          <div>{groupBy === 'source' ? 'STATUS' : 'SOURCE'}</div>
-                          <div>{groupBy === 'assignee' ? 'STATUS' : 'ASSIGNEE'}</div>
-                          <div>RESULT</div>
+                          <div>{tReports('col_report').toUpperCase()}</div>
+                          <div>{groupBy === 'day_time' ? tDashboard('col_status').toUpperCase() : translation('col_when')}</div>
+                          <div>{groupBy === 'source' ? tDashboard('col_status').toUpperCase() : tReports('col_source').toUpperCase()}</div>
+                          <div>{groupBy === 'assignee' ? tDashboard('col_status').toUpperCase() : translation('assignee').toUpperCase()}</div>
+                          <div>{translation('col_result')}</div>
                         </div>
                         {groupBy === 'status'
                           ? renderGroup('deadline')
@@ -1556,7 +1594,7 @@ export default function DailyBrief() {
                                         </div>
                                         {supplyRequests.map(rq => (
                                           <div key={rq.request_id} style={{ fontSize: 13, color: '#374151' }}>
-                                            • {rq.product_name} — {rq.qty} {(rq.unit || '').trim() || 'pcs'}
+                                            • {rq.product_name} — {rq.qty} {(rq.unit || '').trim() || translation('unit_pcs')}
                                           </div>
                                         ))}
                                       </>
@@ -1707,7 +1745,7 @@ export default function DailyBrief() {
                               <div key={`${t.id}-task-text`}>{t.text}</div>
                               <div key={`${t.id}-task-type`} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
                                 <span>
-                                  {t.task_type}
+                                  {taskTypeLabel(t.task_type)}
                                   {t.author_name ? <> · {translation.rich('task_created_by', { name: t.author_name, privateName })}</> : null}
                                 </span>
                                 {!readOnly(b) && (manager || (!noAccessEdit(b) && t.user_id === user.id)) && (
@@ -1840,7 +1878,7 @@ export default function DailyBrief() {
                                       const count = b.reports.filter(r => r.holder_id === uid && !r.checked && !r.transfer_at).length;
                                       return (
                                         <option value={uid} key={uid}>
-                                          {uid === user.id ? `${name} (${translation('myself')})` : `${name} (${count} reports)`}
+                                          {uid === user.id ? `${name} (${translation('myself')})` : translation('handoff_reports_count', { name, count })}
                                         </option>
                                       );
                                     })}
@@ -1927,12 +1965,12 @@ export default function DailyBrief() {
                       if (userReports.filter((r) => !r.checked).length > 0)
                         return (
                           <div className='handoff cant-submit-shift'>
-                            <h1>Before your brief is submitted</h1>
+                            <h1>{translation('before_submit_title')}</h1>
                             <div>
-                              <p className='round-red'>{userReports.filter((r) => !r.checked).length} reports still to do</p>
-                              <p className='round-orange'>Your brief submits automatically when your last report is done · the shift auto-closes at midnight</p>
+                              <p className='round-red'>{translation('reports_still_to_do', { count: userReports.filter((r) => !r.checked).length })}</p>
+                              <p className='round-orange'>{translation('auto_submit_note')}</p>
                             </div>
-                            <span>Hand it off, or carry it over to tomorrow with a reason — your manager is notified. (pending confirmation)</span>
+                            <span>{translation('carry_over_note')}</span>
                           </div>
                         )
                       return null;

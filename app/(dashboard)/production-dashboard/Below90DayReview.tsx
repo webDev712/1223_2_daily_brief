@@ -641,7 +641,7 @@ export default function Below90DayReview({
         >
           <div className={styles.fieldGroup}>
             <label className={styles.fieldLabel}>
-              {t("reviewFor", { date: day.date, operation: day.department || "" })}
+              {t("reviewFor", { date, operation: day.department || "" })}
             </label>
             <select
               className={styles.selectInput}

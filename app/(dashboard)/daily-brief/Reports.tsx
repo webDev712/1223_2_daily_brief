@@ -64,7 +64,7 @@ export function groupReportsBy(
     visible: (report: Report) => boolean,
     overdue: (report: Report) => boolean,
     leadsById: Map<string, User>,
-    labels: { unassigned: string; noSource: string; you: string; currentUserId: string }
+    labels: { unassigned: string; noSource: string; you: string; currentUserId: string; dayTimes?: Record<string, string> }
 ): { key: string; label: string; reports: Report[]; done: number; overdueCount: number }[] {
     const filtered = reports.filter(report => visible(report));
     const buckets = new Map<string, { key: string; label: string; order: number; reports: Report[] }>();
@@ -86,7 +86,7 @@ export function groupReportsBy(
         } else if (mode === 'day_time') {
             const raw = (r.day_time || '').toLowerCase();
             key = raw || '__other__';
-            label = raw ? capitalize(raw) : '—';
+            label = raw ? (labels.dayTimes?.[raw] || capitalize(raw)) : '—';
             const idx = dayTimes.indexOf(raw);
             order = idx >= 0 ? idx : dayTimes.length;
         } else if (mode === 'source') {
@@ -185,7 +185,7 @@ function NumericResult({ report, disabled, saving, onChange }: {
         }}
         onChange={event => onChange(event.currentTarget.value, false)}
         onBlur={event => save(event.currentTarget.value)}
-        placeholder={metric === 'Metric' ? `From ${min} to ${max}` : 'Value'}
+        placeholder={metric === 'Metric' ? t('metric_range_placeholder', { from: min ?? '', to: max ?? '' }) : t('metric_value_placeholder')}
       />
       {!disabled && (
         <button type="button" tabIndex={-1} aria-label={t("save_value")} title={t("save_value")}
@@ -202,14 +202,23 @@ const Reports = ({ reports, b, leads, manager, readOnly, renderReportDeadline,
     getReportMetricLabel, onCallout, user, savingReports, noAccessReport, updateReports,
     noAccessEdit, openInvenassetStepModal, groupBy = 'status', isOverdue }: ReportsProps) => {
     const translation = useTranslations('DailyBrief');
+    const tReports = useTranslations('Reports');
     const leadsById = useMemo(() => new Map(leads.map(lead => [lead.id, lead])), [leads]);
+    const dayTimeLabel = (raw?: string | null) => {
+        const key = (raw || '').toLowerCase();
+        if (key === 'opening') return tReports('day_time_opening');
+        if (key === 'midday') return tReports('day_time_midday');
+        if (key === 'closing') return tReports('day_time_closing');
+        if (key === 'ongoing') return tReports('day_time_ongoing');
+        return capitalize(raw || '');
+    };
     const renderStatusBadge = (r: Report) => {
         const key = getReportStatusKey(r, report => isOverdue ? isOverdue(report) : false);
         return <Badge tone={statusBadgeTone[key]}>{translation(`group_${key}`)}</Badge>;
     };
     const renderWhenCell = (r: Report) => (
         <div>
-            <div>{capitalize(r.day_time)}</div>
+            <div>{dayTimeLabel(r.day_time)}</div>
             {r.shift_name && <div style={{fontSize: 10}}>{r.shift_name}</div>}
             {renderReportDeadline(r, b.date)}
         </div>
@@ -218,7 +227,7 @@ const Reports = ({ reports, b, leads, manager, readOnly, renderReportDeadline,
         <div>
             <div style={{display: 'flex', gap: '5px'}}>
                 <UserCircle round user_name={leadsById.get(r.holder_id)?.name || 'A'} size={25}></UserCircle>
-                <span>{privateName(leadsById.get(r.holder_id)?.name)}{isMe ? ' (You)' : ''}</span>
+                <span>{privateName(leadsById.get(r.holder_id)?.name)}{isMe ? ` (${translation('shift_you')})` : ''}</span>
             </div>
             {r.is_time_off_cover && r.planned_holder_name && <div className="time-off-assignment">{translation.rich('time_off_covers', { name: r.planned_holder_name, privateName })}</div>}
         </div>
@@ -259,7 +268,7 @@ const Reports = ({ reports, b, leads, manager, readOnly, renderReportDeadline,
                               <div>
                               <div style={{ display: 'flex', flexDirection: 'column', color: '#000000', fontSize: 14, fontFamily: 'inherit', margin: "auto 0" }}>
                                 <div className="flex metric-container" style={{ gap: 5, marginBottom: 5 }}>
-                                  {r.external_source === 'invenasset' || r.metric ? (<div style={{ margin: 'auto 0' }}>{getReportMetricLabel(r)}</div>) : 'No Metric'}
+                                  {r.external_source === 'invenasset' || r.metric ? (<div style={{ margin: 'auto 0' }}>{getReportMetricLabel(r)}</div>) : tReports('metric_none')}
                                   {(r.metric === 'Image') && r.checked !== true && (
                                     <ImageUploader disabled={(r.checked ?? false) || noAccessReport(b, r)} send_url_to={(url) => {
                                       if (!r.checked && !noAccessReport(b, r)) {
@@ -337,7 +346,7 @@ const Reports = ({ reports, b, leads, manager, readOnly, renderReportDeadline,
                                       <label>
                                         <input type="checkbox" style={{ display: 'none' }} />
 
-                                        <img src={getImageUrl(r.text)}  alt='Image' className='input' />
+                                        <img src={getImageUrl(r.text)}  alt={translation('image_alt')} className='input' />
                                         <div style={{position: 'relative'}}>
                                           <div className="x" style={{ position: 'absolute', right: 5, top: 5 }}   onClick={(e) => {
                                               e.preventDefault();
@@ -349,7 +358,7 @@ const Reports = ({ reports, b, leads, manager, readOnly, renderReportDeadline,
 
                                               if (checkbox) checkbox.checked = false;
                                             }}>x</div>
-                                          <img className='img-fullscreen input ' src={getImageUrl(r.text)} alt='Image' />
+                                          <img className='img-fullscreen input ' src={getImageUrl(r.text)} alt={translation('image_alt')} />
                                         </div>
 
                                       </label>
@@ -389,7 +398,7 @@ const Reports = ({ reports, b, leads, manager, readOnly, renderReportDeadline,
                                 <label>
                                 <input type="checkbox" style={{ display: 'none' }} />
 
-                                <img src={getImageUrl(r.text)}  alt='Image' />
+                                <img src={getImageUrl(r.text)}  alt={translation('image_alt')} />
                                 <div style={{position: 'relative'}}>
                                     <div className="x" style={{ position: 'absolute', right: 5, top: 5 }}   onClick={(e) => {
                                         e.preventDefault();
@@ -401,7 +410,7 @@ const Reports = ({ reports, b, leads, manager, readOnly, renderReportDeadline,
 
                                         if (checkbox) checkbox.checked = false;
                                     }}>x</div>
-                                    <img className='img-fullscreen input ' src={getImageUrl(r.text)} alt='Image' />
+                                    <img className='img-fullscreen input ' src={getImageUrl(r.text)} alt={translation('image_alt')} />
                                 </div>
 
                                 </label>
@@ -413,8 +422,8 @@ const Reports = ({ reports, b, leads, manager, readOnly, renderReportDeadline,
                         {renderReportStatus(r, b)}
                         {renderReportActions(r, b)}
                         {!r.holder_id ? (
-                            <div className={r.checked || r.transfer_at || noAccessEdit(b) || (!manager && user.department_id !== b.department_id) || savingReports.includes(r.id) ? 'button-w d' : 'button-w'}
-                            onClick={() => {if (!r.checked && !r.transfer_at && !noAccessEdit(b) && (manager || user.department_id === b.department_id) && !savingReports.includes(r.id)) updateReports(b, {...r, holder_id: user.id}, r.checked)}}
+                            <div className={r.checked || r.transfer_at || (manager ? readOnly(b) : noAccessEdit(b)) || (!manager && user.department_id !== b.department_id) || savingReports.includes(r.id) ? 'button-w d' : 'button-w'}
+                            onClick={() => {if (!r.checked && !r.transfer_at && !(manager ? readOnly(b) : noAccessEdit(b)) && (manager || user.department_id === b.department_id) && !savingReports.includes(r.id)) updateReports(b, {...r, holder_id: user.id}, r.checked)}}
                             >{translation('take')}</div>
                         ) : manager && !readOnly(b) && !r.checked && !r.transfer_at ? (
                             <div className={readOnly(b) ? 'button-w d' : 'button-w'}
@@ -425,7 +434,7 @@ const Reports = ({ reports, b, leads, manager, readOnly, renderReportDeadline,
                     </div>)}
                 )
              : (
-                <i>No reports</i>
+                <i>{translation('no_reports')}</i>
             )}
             
         </div>

@@ -1,6 +1,7 @@
 "use client";
 
 import { ReactNode, useEffect } from "react";
+import { useTranslations } from "next-intl";
 import styles from "./Modal.module.css";
 
 export function Modal({
@@ -20,6 +21,7 @@ export function Modal({
   footer?: ReactNode;
   mobileSheet?: boolean;
 }) {
+  const t = useTranslations("Common");
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -52,7 +54,7 @@ export function Modal({
             type="button"
             onClick={onClose}
             className={styles.closeBtn}
-            aria-label="Close"
+            aria-label={t("close")}
           >
             <svg width="16" height="16" viewBox="0 0 18 18" fill="none" aria-hidden="true">
               <path

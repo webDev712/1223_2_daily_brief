@@ -1,13 +1,13 @@
 import { NextResponse } from "next/server";
 import sql from "@/lib/db";
-import { auth } from "@/auth";
+import { getAuthSession } from "@/lib/auth";
 import { maskToWorkingDays } from "@/lib/date";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export async function GET(request: Request) {
     try {
-        const session = await auth();
+        const session = await getAuthSession();
 
         if (!session?.user) {
             return NextResponse.json(

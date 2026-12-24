@@ -3,18 +3,20 @@ import { signIn } from "@/auth";
 import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
+import { getTranslations } from "next-intl/server";
 import "./page.css";
 
 export const dynamic = "force-dynamic";
 
-function formatRoleLabel(role: string | null) {
-    if (!role) return "User";
-    if (role.toLowerCase() === "manager") return "Manager";
-    if (role.toLowerCase() === "lead") return "Lead";
+function formatRoleLabel(role: string | null, t: (key: string) => string) {
+    if (!role) return t("roleUser");
+    if (role.toLowerCase() === "manager") return t("roleManager");
+    if (role.toLowerCase() === "lead") return t("roleLead");
     return role;
 }
 
 export default async function DemoLoginPage() {
+    const t = await getTranslations("Auth");
     const h = await headers();
     const host = (h.get("x-forwarded-host") || h.get("host") || "").toLowerCase().split(":")[0];
     const isDemoHost = host.startsWith("demo.");
@@ -60,12 +62,12 @@ export default async function DemoLoginPage() {
         `,
     ]);
 
-    const companyName = companies[0]?.name || "Daily Brief Demo";
+    const companyName = companies[0]?.name || t("demoBrandFallback");
 
     const groups: { label: string; users: any[] }[] = [];
     const groupMap = new Map<string, any[]>();
     for (const u of users) {
-        const label = u.department || "All Departments (Company-Wide)";
+        const label = u.department || t("demoAllDepartments");
         let list = groupMap.get(label);
         if (!list) {
             list = [];
@@ -100,31 +102,31 @@ export default async function DemoLoginPage() {
                 </div>
                 <div></div>
                 <div>
-                    <h1>Keep Every Route on Track</h1>
-                    <p>Monitor driver activity, review reports and findings, manage shift handoffs, and complete daily briefs—all in one place.</p>
+                    <h1>{t("heroTitle")}</h1>
+                    <p>{t("heroSubtitle")}</p>
                 </div>
             </div>
             <div>
-                <div>Welcome!</div>
-                <p>Select a user to enter the demo</p>
+                <div>{t("welcome")}</div>
+                <p>{t("demoSelectUser")}</p>
                 <form action={loginAction} className="demo-form">
                     <select name="user" className="demo-select" required defaultValue="">
-                        <option value="" disabled>-- Select Account --</option>
+                        <option value="" disabled>{t("demoSelectAccount")}</option>
                         {groups.map((group) => (
                             <optgroup key={group.label} label={group.label}>
                                 {group.users.map((u: any) => (
                                     <option key={u.id} value={u.id}>
-                                        {u.name} — {u.is_owner ? "Owner / Manager" : formatRoleLabel(u.role)}
+                                        {u.name} — {u.is_owner ? t("demoOwnerManager") : formatRoleLabel(u.role, t)}
                                     </option>
                                 ))}
                             </optgroup>
                         ))}
                     </select>
                     <button type="submit" className="demo-submit">
-                        Sign In →
+                        {t("demoSignIn")}
                     </button>
                 </form>
-                <span>Demo environment · Test Manager, Department Lead, and Lead roles</span>
+                <span>{t("demoFooter")}</span>
             </div>
         </div>
     );

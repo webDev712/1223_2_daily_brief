@@ -74,9 +74,10 @@ export default function BriefHistory() {
                 return true;
             });
             setAllBriefs(briefs_data);
+            const hasCompletedReport = (b: SavedBrief) => (b.reports ?? []).some((r) => r.checked && !r.archived && !r.cancelled_at);
             briefs_data = briefs_data.filter((b: SavedBrief) => {
                 const isToday = b.date === todayString;
-                const notStarted = !b.freezed && b.is_department_journal && b.duty_count === 0;
+                const notStarted = !b.freezed && b.is_department_journal && b.duty_count === 0 && !hasCompletedReport(b);
                 if (status !== '') {
                     if (status === 'progress') {
                         if (!isToday || b.freezed || notStarted)
@@ -111,14 +112,15 @@ export default function BriefHistory() {
         }
         load();
     }, [status, days, selectedLead, selectedDepartment, todayString]);
+    const hasCompletedReport = (b: SavedBrief) => (b.reports ?? []).some((r) => r.checked && !r.archived && !r.cancelled_at);
     const briefs_submitted = briefs.filter((b: SavedBrief) => { return b.freezed === true; }).length;
     const briefs_incomplete = briefs.filter((b: SavedBrief) => {
         return b.freezed === false && b.date && b.date < todayString
-            && (!b.is_department_journal || b.duty_count > 0);
+            && (!b.is_department_journal || b.duty_count > 0 || hasCompletedReport(b));
     }).length;
     const briefs_in_progress = briefs.filter(b => !b.freezed && b.date === todayString
-        && (!b.is_department_journal || b.duty_count > 0)).length;
-    const startedBriefs = allBriefs.filter(b => b.freezed || !b.is_department_journal || b.duty_count > 0);
+        && (!b.is_department_journal || b.duty_count > 0 || hasCompletedReport(b))).length;
+    const startedBriefs = allBriefs.filter(b => b.freezed || !b.is_department_journal || b.duty_count > 0 || hasCompletedReport(b));
     const completionRate = startedBriefs.length
         ? (startedBriefs.filter(b => b.freezed).length / startedBriefs.length * 100).toFixed(0) : '0';
     return (<div className={"brief-history"}>
@@ -240,7 +242,7 @@ export default function BriefHistory() {
                   {briefs.map((b: SavedBrief) => {
                 const briefDate = b.date ? parse(b.date, "yyyy-MM-dd", new Date()) : null;
                 const isToday = b.date === todayString;
-                const notStarted = !b.freezed && b.is_department_journal && b.duty_count === 0;
+                const notStarted = !b.freezed && b.is_department_journal && b.duty_count === 0 && !hasCompletedReport(b);
                 const reportsPercentage = b.reports.length === 0 ? '100%' : b.reports.filter((r) => r.checked === true).length / b.reports.length * 100;
                 const timeValue = notStarted ? null : b.started_at || b.created_at;
                 const departmentName = b.department_name

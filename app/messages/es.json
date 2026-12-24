@@ -5,7 +5,12 @@
     "busy": "Espera a que termine la acción actual",
     "loadError": "No se pudo cargar la configuración. Inténtalo de nuevo.",
     "saveError": "No se pudieron guardar los cambios. Inténtalo de nuevo.",
-    "accessDenied": "Tu rol no tiene acceso a esta sección."
+    "accessDenied": "Tu rol no tiene acceso a esta sección.",
+    "subscriptionInactiveTitle": "Suscripción inactiva",
+    "planFallback": "Plan",
+    "statusInactive": "inactiva",
+    "contactAdmin": "Comunícate con el administrador de tu empresa.",
+    "openSettings": "Abrir configuración"
   },
   "DailyBrief": {
     "my_shift": "Mi turno",
@@ -126,7 +131,7 @@
     "invenasset_complete_description": "Todos los pasos de mantenimiento se marcarán como completados en InvenAsset.",
     "invenasset_steps_summary": "{steps} pasos",
     "invenasset_steps_metrics_summary": "{steps} pasos · {metrics} métricas",
-    "invenasset_enter_all_metrics": "Ingrese todos los valores de métricas requeridos antes de completar.",
+    "invenasset_enter_all_metrics": "Ingresa todos los valores de métricas requeridos antes de completar.",
     "invenasset_confirm_complete": "Completar tarea",
     "invenasset_due_date": "Programada {date}",
     "invenasset_overdue_days": "Vencida {days}d",
@@ -182,7 +187,7 @@
     "own_brief_not_started": "Aún no has iniciado tu propio informe diario",
     "start_my_brief": "Iniciar mi informe",
     "input_report_value_first": "Por favor, ingresa primero el valor del reporte",
-    "select_shift_reminder": "No olvides seleccionar tu turno",
+    "select_shift_reminder": "No olvides seleccionar tu turno. No podrás ingresar datos en tu resumen diario hasta seleccionar tu turno.",
     "select_shift_to_submit_brief": "Selecciona un turno para enviar tu informe diario",
     "choose_lead": "Seleccionar líder",
     "select_your_shift_first": "Por favor, selecciona tu turno primero.",
@@ -229,7 +234,7 @@
     "errors": {
       "invalid_transfer_date": "Elige una fecha posterior a la de este informe.",
       "invenasset_not_connected": "Conecte InvenAsset primero en Configuración de la empresa.",
-      "invenasset_unavailable": "No se pudo conectar con InvenAsset. Revise la conexión e inténtelo de nuevo. El hallazgo no se ha guardado.",
+      "invenasset_unavailable": "No se pudo conectar con InvenAsset. Revisa la conexión e inténtalo de nuevo. El hallazgo no se ha guardado.",
       "invenasset_task_deleted": "Esta tarea de mantenimiento se eliminó en InvenAsset y se retiró del brief.",
       "handoff_pending": "Ya tienes un traspaso pendiente de aceptación.",
       "handoff_changed": "Este traspaso ya se ha procesado o no está disponible. El brief se actualizará.",
@@ -245,7 +250,7 @@
       "finding_description_required": "Por favor, ingresa una descripción para este hallazgo.",
       "input_report_value_first": "Ingresa el resultado antes de completar el reporte.",
       "invalid_recipient": "Selecciona un empleado activo autorizado de la empresa y un turno.",
-      "shift_required": "Por favor, seleccione un turno para el destinatario.",
+      "shift_required": "Por favor, selecciona un turno para el destinatario.",
       "nothing_to_transfer": "No hay reportes sin completar ni turno activo para transferir de este usuario.",
       "invalid_action": "Esta acción no está disponible.",
       "Forbidden": "No tienes permiso para realizar esta acción."
@@ -264,10 +269,11 @@
     "group_done_summary": "{done}/{total} listos",
     "time_off_covers": "Sustituye a <privateName>{name}</privateName>",
     "time_off_cover_title": "{count, plural, one {Estás cubriendo # informe en {department}} other {Estás cubriendo # informes en {department}}}",
-    "time_off_cover_body": "{count, plural, one {Asignado por <privateName>{name}</privateName> (fuera de oficina). Abre {department} para revisarlo y completarlo.} other {Asignados por <privateName>{name}</privateName> (fuera de oficina). Abre {department} para revisarlos y completarlos.}}",
+    "time_off_cover_body": "{count, plural, one {Asignado en lugar de <privateName>{name}</privateName> (fuera de oficina). Abre {department} para revisarlo y completarlo.} other {Asignados en lugar de <privateName>{name}</privateName> (fuera de oficina). Abre {department} para revisarlos y completarlos.}}",
     "time_off_cover_open": "Abrir {department}",
     "finding_responsible": "Responsable",
     "task_created_by": "Creada por <privateName>{name}</privateName>",
+    "report_completed_by": "Completado por <privateName>{name}</privateName>",
     "edit_task": "Editar tarea",
     "save_task": "Guardar",
     "delete_task": "Eliminar tarea",
@@ -275,7 +281,34 @@
     "report_finding_tooltip": "Añadir un hallazgo relacionado con este reporte",
     "report_description": "Descripción del reporte",
     "join_shift_title": "Unirse al turno de hoy",
-    "join_shift_note": "Podrás tomar reportes cuando te unas. Luego puedes cambiar de turno desde Mi turno."
+    "join_shift_note": "Podrás tomar reportes cuando te unas. Luego puedes cambiar de turno desde Mi turno.",
+    "daily_work": "Trabajo diario",
+    "mentioned_users_notified": "¡Se notificó a los usuarios mencionados!",
+    "added_new_finding": "¡Nuevo hallazgo agregado!",
+    "duty_closed": "Cerrado",
+    "duty_open": "Abierto",
+    "all_shifts": "Todos los turnos",
+    "duty_opened_at": "Abierto a las {time} por {name} · se cierra automáticamente a medianoche",
+    "finding_related_to_report": "Hallazgo relacionado con el reporte \"{name}\": ",
+    "metric_range_placeholder": "De {from} a {to}",
+    "metric_value_placeholder": "Valor",
+    "image_alt": "Imagen del reporte",
+    "no_reports": "Sin reportes",
+    "my_work": "Mi trabajo",
+    "inactive": "inactivo",
+    "all_work": "Todo el trabajo",
+    "my_work_today": "Mi trabajo de hoy",
+    "taken_done_counts": "Tomados {taken} · Completados {done}",
+    "progress_unassigned_counts": "· {inProgress} en progreso · {unassigned} sin asignar",
+    "any_time": "Cualquier momento",
+    "col_when": "CUÁNDO",
+    "col_result": "RESULTADO",
+    "unit_pcs": "pzs",
+    "handoff_reports_count": "{count, plural, one {{name} (# reporte)} other {{name} (# reportes)}}",
+    "before_submit_title": "Antes de enviar tu resumen diario",
+    "reports_still_to_do": "{count, plural, one {Falta # reporte por hacer} other {Faltan # reportes por hacer}}",
+    "auto_submit_note": "Tu resumen diario se envía automáticamente al completar el último reporte · el turno se cierra automáticamente a medianoche",
+    "carry_over_note": "Entrégalo o pásalo para mañana con un motivo — se notificará a tu gerente. (pendiente de confirmación)"
   },
   "Sidebar": {
     "dashboard": "Panel",
@@ -289,7 +322,15 @@
     "language": "Idioma",
     "expand": "Expandir",
     "collapse": "Contraer",
-    "sign_out": "Cerrar sesión"
+    "sign_out": "Cerrar sesión",
+    "switch_user": "Cambiar de usuario",
+    "switching": "Cambiando…",
+    "switch_user_error": "No se pudo cambiar de usuario. Inténtalo de nuevo.",
+    "primary_navigation": "Navegación principal",
+    "mobile_navigation": "Navegación móvil",
+    "account": "Cuenta",
+    "notifications": "Notificaciones",
+    "menu": "Menú"
   },
   "Header": {
     "today": "Hoy",
@@ -312,13 +353,13 @@
   "Dashboard": {
     "attention": {
       "title": "Requiere atención",
-      "open_count": "{count} abiertas",
+      "open_count": "{count, plural, one {# abierta} other {# abiertas}}",
       "critical": "Crítico",
       "warning": "Advertencia",
       "info": "Información",
-      "count_critical": "{count} críticas",
-      "count_warning": "{count} advertencias",
-      "count_info": "{count} informativas",
+      "count_critical": "{count, plural, one {# crítica} other {# críticas}}",
+      "count_warning": "{count, plural, one {# advertencia} other {# advertencias}}",
+      "count_info": "{count, plural, one {# informativa} other {# informativas}}",
       "view_all": "Ver todas {count}",
       "all_clear": "Todo en orden — nada requiere atención · revisado {time}",
       "coverage_load_failed": "No se pudieron cargar las alertas de suplencia. Las demás alertas aparecen abajo.",
@@ -464,7 +505,7 @@
     "entire_company": "Toda la empresa",
     "good_morning": "Buenos días",
     "good_afternoon": "Buenas tardes",
-    "good_evening": "Buenas tardes",
+    "good_evening": "Buenas noches",
     "good_night": "Buenas noches",
     "subtitle": "Mantén tus datos bajo control. Esto es lo que requiere tu atención hoy.",
     "daily_briefs": "Informes diarios",
@@ -473,15 +514,15 @@
     "briefs_in_progress": "{count, plural, one {# informe en progreso} other {# informes en progreso}}",
     "briefs_not_submitted": "{count, plural, one {# informe sin enviar} other {# informes sin enviar}}",
     "not_submitted_badge": "{count} sin enviar",
-    "submitted_badge": "{count} enviado",
-    "active_badge": "{count} activo",
+    "submitted_badge": "{count, plural, one {# enviado} other {# enviados}}",
+    "active_badge": "{count, plural, one {# activo} other {# activos}}",
     "not_started_badge": "{count} sin iniciar",
     "reports_reviewed": "Reportes revisados",
     "reports_need_review": "{count, plural, one {# reporte aún necesita revisión} other {# reportes aún necesitan revisión}}",
     "percent_done": "{percent}% completado",
     "open_findings": "Hallazgos abiertos",
     "high_priority_findings": "{count, plural, one {# hallazgo de alta prioridad} other {# hallazgos de alta prioridad}}",
-    "high_badge": "{count} alta",
+    "high_badge": "{count, plural, one {# alta} other {# altas}}",
     "tasks_this_day": "Tareas de este día",
     "tasks_done": "{count, plural, one {# tarea completada} other {# tareas completadas}}",
     "click_card_hint": "Haz clic en una tarjeta para abrir el informe diario",
@@ -539,7 +580,54 @@
     "pending_handoff": "Traspaso pendiente",
     "production_dashboard_notes": "Nota del Panel de Producción",
     "employee": "Empleado",
-    "notes": "Notas"
+    "notes": "Notas",
+    "header": {
+      "title": "Panel de dirección",
+      "all_departments": "Todos los departamentos",
+      "departments_count": "{count, plural, one {# departamento} other {# departamentos}}",
+      "no_departments": "Sin departamentos",
+      "search_departments": "Buscar departamentos",
+      "needs_attention_count": "REQUIEREN ATENCIÓN · {count}",
+      "alerts_count": "{count, plural, one {# alerta} other {# alertas}}",
+      "all_on_track": "Todos los departamentos van al día",
+      "on_track_count": "AL DÍA · {count}",
+      "on_track": "Al día",
+      "all_need_attention": "Todos los departamentos requieren atención",
+      "cancel": "Cancelar",
+      "apply_count": "Aplicar · {count}",
+      "owner": "Propietario"
+    },
+    "performance": {
+      "title": "Rendimiento por departamento",
+      "subtitle": "Cumplimiento del tablero · últimos 7 días cerrados",
+      "col_avg": "PROMEDIO 7 DÍAS",
+      "col_vs_prev": "VS. 7 DÍAS ANT.",
+      "missed_title": "Elementos omitidos con frecuencia",
+      "missed_subtitle": "Últimos 14 días",
+      "missed_times": "{count, plural, one {Omitido # vez} other {Omitido # veces}}",
+      "footer_hover": "Pasa el cursor por un día para ver detalles · los puntos indican ausencias, trabajo sin asignar o cubierto por un gerente",
+      "footer_average": "El promedio usa días laborables con turno cerrado · hoy y los días libres se excluyen · una meta para todos los departamentos (pendiente de aprobación)"
+    },
+    "production": {
+      "today": "Hoy",
+      "yesterday": "Ayer",
+      "title": "KPI de producción y empleados",
+      "subtitle": "{date} · desde SMRT",
+      "view_all_employees": "Ver todos los empleados",
+      "average_ppoh": "PPOH promedio",
+      "target": "Meta",
+      "average_target_ppoh": "PPOH meta promedio - {value}",
+      "output_vs_target": "Producción vs. meta por departamento",
+      "actual_target": "real / meta",
+      "employee_performance": "Rendimiento del personal",
+      "employee_performance_subtitle": "PPOH real vs. la meta individual en SMRT · de menor a mayor",
+      "filter_all": "Todos · {count}",
+      "filter_below": "Por debajo · {count}",
+      "filter_no_data": "Sin datos · {count}",
+      "col_actual": "REAL",
+      "col_target": "META",
+      "col_pct_target": "% DE LA META"
+    }
   },
   "BriefHistory": {
     "calendar_departments": "Departamentos seleccionados ({count})",
@@ -621,6 +709,14 @@
       "filterPeriod": "Período",
       "filterLead": "Líder",
       "filterStatus": "Estado"
+    },
+    "lead_fallback": "Líder",
+    "user_fallback": "usuario",
+    "csv": {
+      "people": "Personas",
+      "reports_done": "Reportes completados",
+      "reports_total": "Total de reportes",
+      "carried_over": "Traspasados"
     }
   },
   "Reports": {
@@ -643,7 +739,11 @@
     "field_day_time": "Momento del día",
     "field_shift": "Turno",
     "field_employee": "Empleado",
-    "errors": {"invalid_schedule":"Elige al menos un horario con días, turno y plazo válidos.","invalid_assignment":"Elige un empleado activo del departamento asignado o Cualquier empleado.","metric_conflict":"Un reporte tiene un resultado introducido. No se puede cambiar su métrica. No se ha guardado nada."},
+    "errors": {
+      "invalid_schedule": "Elige al menos un horario con días, turno y plazo válidos.",
+      "invalid_assignment": "Elige un empleado activo del departamento asignado o Cualquier empleado.",
+      "metric_conflict": "Un reporte tiene un resultado introducido. No se puede cambiar su métrica. No se ha guardado nada."
+    },
     "confirm_delete_title": "¿Confirmas que quieres eliminar este reporte?",
     "delete_warning": "Después de eliminarlo <strong>no podrás recuperarlo.</strong>",
     "delete_hidden": "Ya no se mostrará en los informes diarios de los líderes.",
@@ -655,7 +755,7 @@
     "field_name": "Nombre",
     "field_description": "Descripción (opcional)",
     "field_source": "Fuente",
-    "field_period": "Periodo",
+    "field_period": "Período",
     "placeholder_report_name": "Nombre del reporte",
     "period_day": "Día",
     "period_week": "Semana",
@@ -684,7 +784,7 @@
     "col_edit": "EDITAR",
     "col_report": "REPORTE",
     "col_source": "FUENTE",
-    "col_period": "PERIODO",
+    "col_period": "PERÍODO",
     "col_day_time": "MOMENTO DEL DÍA",
     "col_metric": "MÉTRICA",
     "col_default_holder": "RESPONSABLE PREDETERMINADO",
@@ -771,7 +871,15 @@
       "save_success": "Configuración lista: {departments, plural, one {# departamento} other {# departamentos}} y {reports, plural, one {# reporte} other {# reportes}} preparados.",
       "save_error": "No se pudo guardar la configuración inicial. Inténtalo de nuevo.",
       "empty_company_readonly": "Aún no hay departamentos ni reportes configurados."
-    }
+    },
+    "page_title": "Reportes",
+    "page_subtitle": "Elige qué reportes aparecen en el Resumen Diario de cada departamento",
+    "summary_counts": "{departments, plural, one {# departamento} other {# departamentos}} · {reports, plural, one {# reporte} other {# reportes}}",
+    "any_source": "Cualquier fuente",
+    "any_result_type": "Cualquier tipo de resultado",
+    "any_schedule": "Cualquier frecuencia",
+    "col_result": "RESULTADO",
+    "col_when": "CUÁNDO"
   },
   "TeamsAndRoles": {
     "toasts": {
@@ -833,7 +941,7 @@
     "employee": {
       "hideArchived": "Ocultar archivados ({count})",
       "showArchived": "Mostrar archivados ({count})",
-      "briefs": "Briefs",
+      "briefs": "Resúmenes",
       "findings": "Hallazgos",
       "tasks": "Tareas"
     },
@@ -863,6 +971,126 @@
       "archivedTag": "Archivado",
       "roleManager": "Gerente",
       "noPermissions": "Sin permisos habilitados"
+    },
+    "permissions": {
+      "see_brief": "Resumen Diario: Ver su resumen",
+      "update_brief": "Resumen Diario: Actualizar su resumen",
+      "handoff_brief": "Resumen Diario: Entregar su resumen",
+      "see_all_briefs": "Resumen Diario: Ver todos los resúmenes",
+      "reasign_reports": "Resumen Diario: Reasignar reportes de otros usuarios",
+      "see_dashboard": "Panel: Ver la página del panel",
+      "see_briefs_history": "Historial de Resúmenes: Ver la página",
+      "see_reports_page": "Reportes: Ver la página de reportes",
+      "edit_reports": "Reportes: Editar reportes",
+      "see_team_roles": "Equipos y Roles: Ver la página",
+      "archive_give_access_users": "Equipos y Roles: Archivar y restaurar usuarios",
+      "add_users": "Equipos y Roles: Agregar usuarios",
+      "add_roles": "Equipos y Roles: Agregar roles",
+      "see_production_dashboard": "Panel de Producción: Ver el panel de producción",
+      "send_messages_to_all": "Chat: Enviar mensajes a todos los empleados",
+      "see_other_employees_messages": "Chat: Ver mensajes de otros empleados",
+      "edit_action_tracker": "Seguimiento de acciones: Editar datos",
+      "add_actions_to_io": "Seguimiento de acciones: Agregar acciones a incidencias",
+      "see_profile_settings": "Configuración: Ver configuración de perfil",
+      "edit_profile_settings": "Configuración: Editar configuración de perfil",
+      "see_app_settings": "Configuración: Ver configuración de la aplicación",
+      "edit_app_settings": "Configuración: Editar configuración de la aplicación",
+      "manage_configuration": "Configuración: Gestionar configuración de la empresa"
+    },
+    "botConnect": {
+      "tabLabel": "Bot Connect",
+      "connectButton": "Conectar Bot",
+      "tokensTitle": "Bots MCP",
+      "activityTitle": "Registro de actividad",
+      "loading": "Cargando...",
+      "emptyTokens": "No hay bots conectados.",
+      "emptyLogs": "Sin actividad aún.",
+      "copy": "Copiar",
+      "copied": "Copiado",
+      "copyError": "Error al copiar",
+      "connect": "Conectar",
+      "edit": "Editar",
+      "pause": "Pausar",
+      "resume": "Reanudar",
+      "regenerate": "Regenerar",
+      "delete": "Eliminar",
+      "cancel": "Cancelar",
+      "save": "Guardar",
+      "done": "Listo",
+      "refresh": "Actualizar",
+      "loadMore": "Cargar más",
+      "createTitle": "Conectar Bot",
+      "editTitle": "Editar Bot",
+      "createSubmit": "Crear token",
+      "connectTitle": "Conexión MCP",
+      "endpointLabel": "Endpoint MCP",
+      "tokenLabel": "Bearer Token",
+      "tokenShownOnce": "Copia este token ahora — no se volverá a mostrar.",
+      "botName": "Nombre del Bot",
+      "botNamePlaceholder": "Asistente de Operaciones",
+      "expires": "Expira",
+      "keepExpiry": "Mantener actual",
+      "never": "Nunca",
+      "lastUsed": "Último uso",
+      "departmentScope": "Todos los departamentos",
+      "allDepartments": "Todos los departamentos",
+      "selectDepartmentError": "Selecciona al menos un departamento",
+      "maxTokensError": "Máximo 5 tokens de bot permitidos",
+      "saveError": "Error al guardar el token",
+      "createdToast": "Token creado",
+      "updatedToast": "Bot actualizado",
+      "pausedToast": "Bot pausado",
+      "resumedToast": "Bot reanudado",
+      "regeneratedToast": "Token regenerado",
+      "deletedToast": "Bot eliminado",
+      "regenerateTitle": "Regenerar token",
+      "regenerateConfirm": "El token anterior dejará de funcionar inmediatamente.",
+      "deleteTitle": "Eliminar Bot",
+      "deleteConfirm": "Esto revocará el acceso de forma permanente.",
+      "allBots": "Todos los bots",
+      "colTime": "Hora",
+      "colBot": "Bot",
+      "colAction": "Acción",
+      "colSummary": "Resumen",
+      "colStatus": "Estado",
+      "status": {
+        "active": "Activo",
+        "paused": "Pausado",
+        "expired": "Expirado"
+      },
+      "logStatus": {
+        "ok": "OK",
+        "denied": "Denegado",
+        "error": "Error"
+      },
+      "actions": {
+        "created": "Creado",
+        "updated": "Actualizado",
+        "paused": "Pausado",
+        "resumed": "Reanudado",
+        "regenerated": "Regenerado",
+        "deleted": "Eliminado"
+      },
+      "presets": {
+        "read_only": "Solo lectura",
+        "analyst_alerts": "Lectura + Alertas",
+        "ops_copilot": "Asistente",
+        "full_assistant": "Acceso total"
+      },
+      "presetDesc": {
+        "read_only": "Ver datos, sin cambios",
+        "analyst_alerts": "Ver datos + email y chat",
+        "ops_copilot": "Editar briefs, reportes y turnos",
+        "full_assistant": "Todo excepto usuarios"
+      },
+      "accessLevelLabel": "Nivel de acceso",
+      "howToConnect": "Cómo conectar",
+      "oauthGuideTitle": "Conexión rápida (OAuth — sin token)",
+      "manualTokenToggle": "Token manual / JSON",
+      "comm": {
+        "sendEmail": "Enviar Email",
+        "sendChat": "Enviar Chat"
+      }
     }
   },
   "ProductionDashboard": {
@@ -932,7 +1160,9 @@
     },
     "toasts": {
       "notesUpdated": "¡Notas actualizadas!",
-      "invalidRange": "Selecciona una fecha de inicio anterior a la fecha de fin"
+      "invalidRange": "Selecciona una fecha de inicio anterior a la fecha de fin",
+      "loadFailed": "No se pudieron cargar los datos del panel",
+      "saveNotesFailed": "No se pudieron guardar las notas"
     },
     "dateFormat": "d 'de' MMMM 'de' yyyy",
     "presets": {
@@ -944,7 +1174,7 @@
       "lastMonth": "Mes pasado"
     },
     "filters": {
-      "timeframe": "Periodo",
+      "timeframe": "Período",
       "employee": "Empleado",
       "assignee": "Responsable",
       "sourceBrief": "Informe diario de origen",
@@ -1127,8 +1357,16 @@
         "noNotesYet": "Sin notas aún. Escribe @ para mencionar a un compañero.",
         "dailyBreakdown": "Desglose SMRT",
         "allNotesTitle": "Notas de producción",
-        "allNotesEmpty": "No se encontraron notas de producción."
+        "allNotesEmpty": "No se encontraron notas de producción.",
+        "infoAriaLabel": "Información sobre PPOH"
       }
+    },
+    "csv": {
+      "department": "Departamento",
+      "avgPct": "Promedio de {period} días (%)",
+      "vsPrevPts": "Vs. anterior (pts)",
+      "notClosed": "Sin cerrar",
+      "off": "Libre"
     }
   },
   "actionTracker": {
@@ -1149,7 +1387,7 @@
       "high": "Alta"
     },
     "filters": {
-      "timeframe": "Periodo",
+      "timeframe": "Período",
       "status": "Estado",
       "employee": "Empleado",
       "assignee": "Responsable",
@@ -1227,9 +1465,12 @@
       "newActionPlaceholder": "Nueva acción...",
       "defaultUser": "Usuario",
       "notification": "INFO: Este usuario agregó una nueva acción al problema / observación que registraste ({issue}...): {action}",
-      "mentionedNotification": "INFO: Te mencionaron en una acción: \"{action}\"... Abre Action Tracker para verlo.",
+      "mentionedNotification": "INFO: Te mencionaron en una acción: \"{action}...\" Abre Seguimiento de acciones para verlo.",
       "youAreActionOwner": "INFO: Fuiste seleccionado como responsable de un problema / observación \"{action}...\" Abre el Seguimiento de Acciones para verlo.",
-      "addedImage": "Imagen adjunta"
+      "addedImage": "Imagen agregada",
+      "close": "Cerrar",
+      "attachmentAlt": "Adjunto",
+      "noDescription": "Sin descripción"
     },
     "confirm": {
       "deleteTitle": "¿Confirmas la eliminación de este problema / observación?",
@@ -1240,7 +1481,10 @@
     },
     "toast": {
       "updated": "¡Fila del seguimiento de acciones actualizada con éxito!",
-      "deleted": "Fila del seguimiento de acciones eliminada."
+      "deleted": "Fila del seguimiento de acciones eliminada.",
+      "sendRowError": "Error al guardar el registro de seguimiento de acciones.",
+      "deleteRowError": "No se pudo eliminar el registro de seguimiento de acciones.",
+      "ownerNotified": "¡Se notificó al responsable sobre la nueva acción!"
     }
   },
   "settings": {
@@ -1363,7 +1607,25 @@
       "dataReadonlyNote": "Solo lectura",
       "invenassetManagerOnly": "La gestión de la conexión InvenAsset requiere permiso de gerente o edición de configuración",
       "noAccessTitle": "Acceso restringido",
-      "noAccessDescription": "Tu rol no tiene permiso para ver Configuración. Contacta con el administrador de tu empresa si necesitas acceso."
+      "noAccessDescription": "Tu rol no tiene permiso para ver Configuración. Contacta con el administrador de tu empresa si necesitas acceso.",
+      "dayLetter": {
+        "mon": "L",
+        "tue": "M",
+        "wed": "X",
+        "thu": "J",
+        "fri": "V",
+        "sat": "S",
+        "sun": "D"
+      },
+      "dayShort": {
+        "mon": "Lun",
+        "tue": "Mar",
+        "wed": "Mié",
+        "thu": "Jue",
+        "fri": "Vie",
+        "sat": "Sáb",
+        "sun": "Dom"
+      }
     },
     "common": {
       "cancel": "Cancelar",
@@ -1476,7 +1738,8 @@
       "viewingAs": "Viendo como",
       "exit": "Salir",
       "allMessages": "Todos los mensajes",
-      "back": "< Atrás"
+      "back": "< Atrás",
+      "close": "Cerrar"
     },
     "messages": {
       "empty": "¡Envía el primer mensaje en este chat!",
@@ -1484,10 +1747,12 @@
       "download": "📥 Descargar",
       "image": "Imagen",
       "inputPlaceholder": "Escribe un mensaje...",
-      "send": "Enviar"
+      "send": "Enviar",
+      "openBrief": "Abrir resumen diario"
     },
     "list": {
-      "filterPlaceholder": "Escribe el nombre del usuario para filtrar..."
+      "filterPlaceholder": "Escribe el nombre del usuario para filtrar...",
+      "inspectTitle": "Ver chats del empleado"
     },
     "group": {
       "title": "Escribe el mensaje que quieres enviar <strong>a todos los empleados:</strong>",
@@ -1500,7 +1765,8 @@
     },
     "toast": {
       "groupError": "Error al enviar el mensaje a todos los empleados. Actualiza la página e inténtalo de nuevo",
-      "groupSuccess": "¡Listo! Mensaje enviado a {count, plural, one {# usuario} other {# usuarios}}."
+      "groupSuccess": "¡Listo! Mensaje enviado a {count, plural, one {# usuario} other {# usuarios}}.",
+      "sendError": "Error al enviar el mensaje"
     }
   },
   "TimeOff": {
@@ -1513,15 +1779,15 @@
     "no_cover": "Sin sustituto",
     "unavailable": "Ausente en las fechas seleccionadas",
     "no_reports": "No hay informes programados para este empleado en estas fechas.",
-    "scope": "Asigne todos los informes arriba, asigne un día completo junto a su fecha o elija un sustituto para un informe individual.",
+    "scope": "Asigna todos los reportes arriba, asigna un día completo junto a su fecha o elige un sustituto para un reporte individual.",
     "assign_all": "Asignar todos los informes",
     "different_assignments": "Asignaciones diferentes",
     "group_by": "Agrupar por",
     "group_by_day": "Agrupar por día",
     "group_by_reports": "Agrupar por informes",
     "different_by_day": "Diferente según el día",
-    "scope_by_reports": "El empleado seleccionado cubre todos los días programados de este informe durante el período. Use Agrupar por día para asignar empleados distintos según la fecha.",
-    "missing_cover": "{count} informes programados sin sustituto. Sus asignaciones no cambiarán.",
+    "scope_by_reports": "El empleado seleccionado cubre todos los días programados de este reporte durante el período. Usa Agrupar por día para asignar empleados distintos según la fecha.",
+    "missing_cover": "{count, plural, one {# reporte programado sin sustituto. Su asignación no cambiará.} other {# reportes programados sin sustituto. Sus asignaciones no cambiarán.}}",
     "empty": "No hay ausencias actuales ni próximas.",
     "cancel_period": "Cancelar cobertura",
     "cancel_confirm": "¿Cancelar este período? Los informes pendientes de hoy volverán a su responsable habitual, salvo los reasignados manualmente.",
@@ -1530,14 +1796,14 @@
     "cancel": "Cancelar",
     "close": "Cerrar",
     "loading": "Cargando…",
-    "load_failed": "No se pudieron cargar las ausencias. Inténtelo de nuevo.",
-    "save_failed": "No se pudo guardar la ausencia. Inténtelo de nuevo.",
+    "load_failed": "No se pudieron cargar las ausencias. Inténtalo de nuevo.",
+    "save_failed": "No se pudo guardar la ausencia. Inténtalo de nuevo.",
     "time_off_past": "Este período ha terminado y no se puede modificar.",
-    "time_off_dates": "Seleccione hoy o fechas futuras. Si el período ya comenzó, conserve su fecha de inicio.",
+    "time_off_dates": "Selecciona hoy o fechas futuras. Si el período ya comenzó, conserva su fecha de inicio.",
     "time_off_overlap": "Este empleado ya tiene una ausencia durante estas fechas.",
-    "time_off_reports": "Los informes del empleado han cambiado. Vuelva a abrir el formulario y revise las asignaciones.",
-    "time_off_unavailable": "Un empleado está ausente o ya cubre a otra persona durante estas fechas. Elija otro empleado u otras fechas.",
-    "invalid_recipient": "Elija un empleado activo distinto del empleado ausente.",
+    "time_off_reports": "Los reportes del empleado han cambiado. Vuelve a abrir el formulario y revisa las asignaciones.",
+    "time_off_unavailable": "Un empleado está ausente o ya cubre a otra persona durante estas fechas. Elige otro empleado u otras fechas.",
+    "invalid_recipient": "Elige un empleado activo distinto del empleado ausente.",
     "check_before": "Antes de {time}",
     "protected_report": "Completado, enviado o reasignado manualmente: se conserva la asignación actual."
   },
@@ -1557,5 +1823,45 @@
       "time_off_cover": "Se actualizaron tus reportes de suplencia por ausencia.",
       "time_off_cover_cancelled": "Se cancelaron tus reportes de suplencia por ausencia."
     }
+  },
+  "Common": {
+    "close": "Cerrar",
+    "clearSearch": "Limpiar búsqueda",
+    "noMatches": "Sin coincidencias",
+    "loading": "Cargando…",
+    "photoAlt": "Foto",
+    "addFile": "Agregar archivo (hasta 10 MB)",
+    "uploading": "Subiendo…",
+    "maxFileSize": "El tamaño máximo del archivo es 10 MB",
+    "unsupportedFileType": "Este tipo de archivo no es compatible",
+    "uploadFailed": "Error al subir el archivo",
+    "noFileUrl": "El servidor no devolvió la URL del archivo",
+    "fileUploaded": "Archivo subido correctamente",
+    "addImage": "Agregar imagen",
+    "noImageUrl": "El servidor no devolvió la URL de la imagen",
+    "addedImage": "¡Imagen agregada!",
+    "uploadImageError": "Error al subir la imagen: {error}",
+    "signIn": "¡Iniciar sesión!",
+    "logOut": "Cerrar sesión",
+    "underDevelopmentTitle": "El sitio está en desarrollo",
+    "underDevelopmentSubtitle": "Podrás acceder en un par de horas"
+  },
+  "Auth": {
+    "heroTitle": "Mantén cada ruta bajo control",
+    "heroSubtitle": "Supervisa la actividad de los conductores, revisa reportes y hallazgos, gestiona entregas de turno y completa tus resúmenes diarios en un solo lugar.",
+    "welcome": "¡Bienvenido!",
+    "signInGoogle": "Inicia sesión en tu cuenta con Google",
+    "cantLogIn": "¿No puedes iniciar sesión? Comunícate con tu gerente",
+    "signUp": "¡Registrarse!",
+    "roleUser": "Usuario",
+    "roleManager": "Gerente",
+    "roleLead": "Líder",
+    "demoBrandFallback": "Demo de Daily Brief",
+    "demoAllDepartments": "Todos los departamentos (Toda la empresa)",
+    "demoSelectUser": "Selecciona un usuario para entrar a la demo",
+    "demoSelectAccount": "-- Seleccionar cuenta --",
+    "demoOwnerManager": "Propietario / Gerente",
+    "demoSignIn": "Iniciar sesión →",
+    "demoFooter": "Entorno de demostración · Prueba los roles de gerente, líder de departamento y líder"
   }
 }

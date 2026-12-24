@@ -372,7 +372,7 @@ export default function ActionTracker() {
       toast.error(
         key && tBrief.has(key)
           ? tBrief(key)
-          : errData?.error || "Error while sending Action Tracker Row."
+          : errData?.error || t("toast.sendRowError")
       );
       setLoading(false);
       return false;
@@ -436,7 +436,7 @@ export default function ActionTracker() {
       body: JSON.stringify({ id }),
     }).catch(() => null);
     if (!res?.ok) {
-      toast.error("Failed to delete Action Tracker row");
+      toast.error(t("toast.deleteRowError"));
       setLoading(false);
       return;
     }
@@ -1242,7 +1242,7 @@ export default function ActionTracker() {
                   setShowAdd(false);
                   resetInvenassetFields();
                 }}
-                aria-label="Close"
+                aria-label={t("actionsList.close")}
               >
                 <CloseIcon />
               </button>
@@ -1717,7 +1717,7 @@ export default function ActionTracker() {
                 type="button"
                 className={styles.closeBtn}
                 onClick={() => setRowShowActions(null)}
-                aria-label="Close"
+                aria-label={t("actionsList.close")}
               >
                 <CloseIcon />
               </button>
@@ -1744,7 +1744,7 @@ export default function ActionTracker() {
                           <span>{authorName}</span>
                         </span>
                         <span className={styles.actionTime}>
-                          {format(new Date(action.date), "MM-dd-yyyy hh:mm aa")}
+                          {format(new Date(action.date), isEs ? "dd-MM-yyyy HH:mm" : "MM-dd-yyyy hh:mm aa", { locale: dateLocale })}
                         </span>
                       </div>
                       <div className={styles.actionBody}>
@@ -1752,7 +1752,7 @@ export default function ActionTracker() {
                           <>
                             <img
                               src={getImageUrl(matchedImage[0] ?? "")}
-                              alt="attachment"
+                              alt={t("actionsList.attachmentAlt")}
                               className={styles.actionImage}
                             />
                             <div>{action.text.replace(imagePattern, "")}</div>
@@ -1837,7 +1837,7 @@ export default function ActionTracker() {
                             {
                               id: safeUUID(),
                               text:
-                                (trimmedText || (actionImage ? "" : "No description")) +
+                                (trimmedText || (actionImage ? "" : t("actionsList.noDescription"))) +
                                 actionImage,
                               date: new Date().toISOString(),
                               user_id: user.id,
@@ -1853,7 +1853,7 @@ export default function ActionTracker() {
                             {
                               text: t("actionsList.notification", {
                                 issue: rowShowActions.text.slice(0, 10),
-                                action: trimmedText || "Added image",
+                                action: trimmedText || t("actionsList.addedImage"),
                               }),
                               from_user: user.id,
                               to_user: rowShowActions.user_id,
@@ -1863,7 +1863,7 @@ export default function ActionTracker() {
                             users.find(
                               (a: User) => a.id === rowShowActions.user_id
                             ),
-                            "Issue / Observation owner is notified with new action!"
+                            t("toast.ownerNotified")
                           );
                         }
                       }}

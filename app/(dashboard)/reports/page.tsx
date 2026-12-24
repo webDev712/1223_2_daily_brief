@@ -487,9 +487,9 @@ const toggleDepartment = (
             {expanded && reports_filtered.length > 0 && <div>
               <div>{t("col_report")}</div>
               <div>{t("col_source")}</div>
-              <div>RESULT</div>
-              <div>REPEATS</div>
-              <div style={{textAlign: 'left'}}>WHEN</div>
+              <div>{t("col_result")}</div>
+              <div>{t("repeats").toUpperCase()}</div>
+              <div style={{textAlign: 'left'}}>{t("col_when")}</div>
               <div>{t("field_employee").toUpperCase()}</div>
               <div></div>
             </div>}
@@ -585,10 +585,10 @@ return (
       {showConfirmDelete && (
         <div className='confirm delete'>
           <div>
-            <h1>Delete &quot;{reportToDelete?.name}&quot;?</h1>
+            <h1>{t("confirm_delete_title", { name: reportToDelete?.name ?? "" })}</h1>
             {(() => {
               const dep_name = departments.find((dep) => dep.id === reportToAdd.assigned_to.department.list[0])?.name
-              if (dep_name) return (<p>{`Changes show on the ${dep_name} board immediately`}</p>)
+              if (dep_name) return (<p>{t("board_update", { department: dep_name })}</p>)
             })()}
             <div>
               <div className='button-w' onClick={() => {setShowConfirmDelete(false)}}>{t("cancel")}</div>
@@ -700,10 +700,10 @@ return (
           <div className="report-header">
             <div>
               <div>
-                <h1>Reports</h1>
+                <h1>{t("page_title")}</h1>
                 {user?.role && (<span>{capitalize(user?.role)}</span>)}
               </div>
-              <p>Choose which reports appear on each department’s Daily Brief</p>
+              <p>{t("page_subtitle")}</p>
             </div>
             {!showSetupView && (
               <input
@@ -754,24 +754,24 @@ return (
             />
           ) : (<>
           <div className="report-filter">
-            <p>{departments.length} departments · {reports.length} reports</p>
+            <p>{t("summary_counts", { departments: departments.length, reports: reports.length })}</p>
             <select value={filters.source} onChange={(e) => setFilters(prev => ({...prev, source: e.target.value}))}>
-              <option value="">Any source</option>
+              <option value="">{t("any_source")}</option>
               {sources.map((source) => (
                 <option value={source} key={source}>{source}</option>
               ))}
             </select>
             <select value={filters.result_type} onChange={(e) => setFilters(prev => ({...prev, result_type: e.target.value}))}>
-              <option value="">Any result type</option>
+              <option value="">{t("any_result_type")}</option>
               {Object.entries(metricLabels).map(([value, label]) => (
                 <option key={value} value={value}>{label}</option>
               ))}
             </select>
             <select value={filters.schedule} onChange={(e) => setFilters(prev => ({...prev, schedule: e.target.value}))}>
-              <option value="">Any schedule</option>
-              <option value="day">Day</option>
-              <option value="week">Week</option>
-              <option value="month">Month</option>
+              <option value="">{t("any_schedule")}</option>
+              <option value="day">{t("schedule_day")}</option>
+              <option value="week">{t("schedule_week")}</option>
+              <option value="month">{t("schedule_month")}</option>
             </select>
             <select value={filters.holder?.id} onChange={(e) => setFilters(prev => ({...prev, holder: (holders.find((holder) => holder.id === e.target.value) ?? {id: "", name: ""}) }))}>
               <option value="">{t("any_employee")}</option>

@@ -28,7 +28,7 @@ const DashboardFourBlock = ({updatedAt, date, timezone, briefs, departments, day
 
     for (const department of activeDepartments) {
         const brief = briefs.find(b => b.department_id === department.id);
-        if (brief && (brief.freezed || !brief.is_department_journal || brief.duty_count > 0)) {
+        if (brief && (brief.freezed || !brief.is_department_journal || brief.duty_count > 0 || brief.reports.some(report => report.checked && !report.archived && !report.cancelled_at))) {
             startedBriefs.push(brief);
         } else if (!isDepartmentWorkingOn(date, department, daysOff, shifts)) {
             off++;

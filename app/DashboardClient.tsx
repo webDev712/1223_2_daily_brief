@@ -91,16 +91,16 @@ export default function DashboardClient({
             <div className={shellStyles.subscriptionBlockedWrap}>
               <div className={shellStyles.subscriptionBlockedCard}>
                 <h2 className={shellStyles.subscriptionBlockedTitle}>
-                  Subscription inactive
+                  {interfaceText("subscriptionInactiveTitle")}
                 </h2>
                 <p className={shellStyles.subscriptionBlockedDesc}>
                   {isOwner
-                    ? `${subscription?.planName || "Plan"} · ${subscription?.status || "inactive"}`
-                    : "Contact your company administrator."}
+                    ? `${subscription?.planName || interfaceText("planFallback")} · ${subscription?.status || interfaceText("statusInactive")}`
+                    : interfaceText("contactAdmin")}
                 </p>
                 {isOwner && (
                   <Link href="/settings" className={shellStyles.subscriptionBlockedAction}>
-                    Open Settings
+                    {interfaceText("openSettings")}
                   </Link>
                 )}
               </div>

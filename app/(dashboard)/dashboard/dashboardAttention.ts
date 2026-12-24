@@ -71,7 +71,7 @@ export function buildAttentionAlerts(
       const overdue = pending.filter(report => getDeadlineDelayMinutes(report.check_before, timezone, now, today) > 0);
       const startPassed = shiftTimes.some(times => times[0] !== undefined && workdayMinutes >= times[0]);
       const endPassed = shiftTimes.length > 0 && shiftTimes.every(times => times[1] !== undefined && workdayMinutes >= times[1]);
-      const notStarted = brief.is_department_journal && brief.duty_count === 0;
+      const notStarted = brief.is_department_journal && brief.duty_count === 0 && !reports.some(report => report.checked);
 
       if (pending.length && notStarted && (startPassed || overdue.length > 0)) {
         alerts.push({ ...base, id: `not_started:${brief.id}`, type: "not_started", severity: "critical", reports: pending });

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { useTranslations } from "next-intl";
 
 interface LoaderProps {
     solid?: boolean;
@@ -10,6 +11,7 @@ interface LoaderProps {
 }
 
 export default function Loader({ solid = false, small = false, block = false, className }: LoaderProps) {
+    const t = useTranslations("Common");
     useEffect(() => {
         if (block) return;
         window.scrollTo(0, 0);
@@ -21,7 +23,7 @@ export default function Loader({ solid = false, small = false, block = false, cl
             document.body.style.overflow = originalOverflow;
         };
     }, [block]);
-    if (block) return <div className={"block-loader" + (small ? " is-small" : "") + (className ? ` ${className}` : "")} role="status" aria-label="Loading" aria-busy="true"><span /><span /><span /></div>;
+    if (block) return <div className={"block-loader" + (small ? " is-small" : "") + (className ? ` ${className}` : "")} role="status" aria-label={t("loading")} aria-busy="true"><span /><span /><span /></div>;
     return (
         <div style={{
             position: 'absolute',
@@ -36,7 +38,7 @@ export default function Loader({ solid = false, small = false, block = false, cl
                 display: 'block',
                 margin: small ? '50% auto auto auto' : '40vh auto auto auto'
             }}>
-                <span className="sr-only">Loading...</span>
+                <span className="sr-only">{t("loading")}</span>
             </div>
         </div>
     )

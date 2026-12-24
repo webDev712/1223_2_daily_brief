@@ -245,6 +245,11 @@ function BriefHistoryContent() {
       "-";
   }, [leads]);
 
+  const hasCompletedReport = useCallback(
+    (b: SavedBrief) => (b.reports ?? []).some((r) => r.checked && !r.archived && !r.cancelled_at),
+    []
+  );
+
   const getPeopleList = useCallback((
     b: SavedBrief
   ): { id: string; name: string; covering: boolean; shift?: string | null }[] => {
@@ -259,11 +264,11 @@ function BriefHistoryContent() {
     if (b.is_department_journal) return [];
     const list: { id: string; name: string; covering: boolean; shift?: string | null }[] = [];
     if (b.lead_id !== b.original_lead_id && b.original_lead_id) {
-      const orig = leads.find((u) => u.id === b.original_lead_id)?.name || "Lead";
+      const orig = leads.find((u) => u.id === b.original_lead_id)?.name || t("lead_fallback");
       list.push({ id: b.original_lead_id, name: orig, covering: false, shift: b.shift });
     }
     const current =
-      leads.find((u) => u.id === b.lead_id)?.name || b.lead_name || "Lead";
+      leads.find((u) => u.id === b.lead_id)?.name || b.lead_name || t("lead_fallback");
     list.push({
       id: b.lead_id || current,
       name: current,
@@ -276,12 +281,12 @@ function BriefHistoryContent() {
   const getBriefStatus = useCallback((
     b: SavedBrief
   ): "submitted" | "progress" | "incomplete" | "not_started" => {
-    const notStarted = !b.freezed && b.is_department_journal && b.duty_count === 0;
+    const notStarted = !b.freezed && b.is_department_journal && b.duty_count === 0 && !hasCompletedReport(b);
     if (b.freezed) return "submitted";
     if (notStarted) return "not_started";
     if (b.date === todayString) return "progress";
     return "incomplete";
-  }, [todayString]);
+  }, [todayString, hasCompletedReport]);
 
   const allBriefs = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
@@ -348,7 +353,7 @@ function BriefHistoryContent() {
         ids.add(brief.lead_id);
       }
       counts[getBriefStatus(brief)]++;
-      if (brief.freezed || !brief.is_department_journal || brief.duty_count > 0) started++;
+      if (brief.freezed || !brief.is_department_journal || brief.duty_count > 0 || hasCompletedReport(brief)) started++;
     }
     return {
       leadsCount: ids.size,
@@ -357,7 +362,7 @@ function BriefHistoryContent() {
       incompleteCount: counts.incomplete,
       completionRate: started ? ((counts.submitted / started) * 100).toFixed(0) : "0",
     };
-  }, [allBriefs, getBriefStatus]);
+  }, [allBriefs, getBriefStatus, hasCompletedReport]);
 
   const incompleteRate = allBriefs.length
     ? ((incompleteCount / allBriefs.length) * 100).toFixed(0)
@@ -440,17 +445,23 @@ function BriefHistoryContent() {
   };
 
   const handleExportCsv = () => {
+    const statusLabelMap: Record<string, string> = {
+      submitted: t("status_submitted"),
+      progress: t("status_in_progress"),
+      incomplete: t("status_incomplete"),
+      not_started: t("status_not_started"),
+    };
     const headers = [
-      "Date",
-      "Department",
-      "Shift",
-      "People",
-      "Reports Done",
-      "Reports Total",
-      "Findings",
-      "Tasks",
-      "Carried Over",
-      "Status",
+      t("col_date"),
+      t("col_department"),
+      t("col_shift"),
+      t("csv.people"),
+      t("csv.reports_done"),
+      t("csv.reports_total"),
+      t("col_findings"),
+      t("col_tasks"),
+      t("csv.carried_over"),
+      t("col_status"),
     ];
     const rows = briefs.map((b) => {
       const done = b.reports.filter((r) => r.checked).length;
@@ -475,7 +486,7 @@ function BriefHistoryContent() {
         csvCell(b.findings?.length || 0),
         csvCell(b.tasks?.length || 0),
         csvCell(carried),
-        csvCell(st),
+        csvCell(statusLabelMap[st] ?? st),
       ].join(",");
     });
     const csv = [headers.map(csvCell).join(","), ...rows].join("\n");
@@ -1534,11 +1545,12 @@ function BriefHistoryContent() {
                     <div className={styles.peopleCell}>
                       {author && <UserCircle user_name={author.name} size={20} />}
                       <span className={styles.previewMeta}>
-                        {author ? author.name : "user"} · {getDepartmentName(brief)}{" "}
+                        {author ? author.name : t("user_fallback")} · {getDepartmentName(brief)}{" "}
                         {finding.created_at
                           ? format(
                               new Date(finding.created_at),
-                              "dd-MM-yyyy hh:mm aa"
+                              locale.startsWith("es") ? "dd-MM-yyyy HH:mm" : "dd-MM-yyyy hh:mm aa",
+                              { locale: dfLocale }
                             )
                           : ""}
                       </span>
