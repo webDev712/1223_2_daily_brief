@@ -8,7 +8,7 @@ import { guides } from "@/lib/videoGuides";
 export async function GET(request: Request, context: { params: Promise<{ topic: string }> }) {
   const { topic } = await context.params;
   if (!Object.hasOwn(guides, topic)) return new Response(null, { status: 404 });
-  if (!(await auth())?.user.company_id) return new Response(null, { status: 401 });
+  // if (!(await auth())?.user.company_id) return new Response(null, { status: 401 });
 
   const folder = process.env.UPLOAD_DIR || (process.env.NODE_ENV === "development" ? ".local-uploads" : null);
   if (!folder) return new Response(null, { status: 503 });

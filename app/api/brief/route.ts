@@ -74,7 +74,7 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
     const user = await getCurrentUser();
     if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    const { department_id, shift_id, date } = await request.json();
+    const { department_id, shift_id, date, manual } = await request.json();
     if (!department_id || !shift_id || date !== companyDate(user.timezone)) {
         return NextResponse.json({ error: "invalid_start" }, { status: 409 });
     }
@@ -103,8 +103,11 @@ export async function POST(request: Request) {
             `, [existing.rows[0].id, user.company_id, user.id])).rows.length)))) {
             throw Object.assign(new Error("Forbidden"), { status: 403 });
         }
-        if (!existing.rows.length) throw Object.assign(new Error("Not found"), { status: 404 });
-        if (existing.rows[0].freezed) throw Object.assign(new Error("brief_read_only"), { status: 409 });
+        if (!existing.rows.length) {
+            const id = await ensureDepartmentBrief(client, user.company_id, department_id, date, manual === true);
+            if (!id) throw Object.assign(new Error("Not found"), { status: 404 });
+            existing.rows.push({ id, freezed: false });
+        }        if (existing.rows[0].freezed) throw Object.assign(new Error("brief_read_only"), { status: 409 });
         const dutiesCount = await client.query("SELECT count(*) FROM brief_duty WHERE saved_brief_id = $1", [existing.rows[0].id]);
         if (Number(dutiesCount.rows[0].count) === 0) {
             await client.query(`

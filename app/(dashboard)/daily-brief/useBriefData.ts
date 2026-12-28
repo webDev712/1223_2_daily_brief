@@ -55,7 +55,8 @@ export function useBriefData() {
   const [submitErrors, setSubmitErrors] = useState<{pending: Report[]; overdue: Report[]}>({pending: [], overdue: []});
   const requestQueue = useRef(Promise.resolve(true));
   const [savingReports, setSavingReports] = useState<number[]>([]);
-  const [showSubmit, setShowSubmit] = useState<{briefId: number; reportId: number; action: 'undo' | 'remove_transfer'} | null>(null)
+  const [showSubmit, setShowSubmit] = useState<{briefId: number; reportId: number; action: 'undo' | 'remove_transfer'} | null>(null);
+  const [departmentsWithoutBrief, setDepartmentsWithoutBrief] = useState<Department[]>([]);
   /** OLD VERSION */
   useInterfaceLock(Boolean(showSubmit) || savingReports.length > 0);
   const savingRef = useRef(false);
@@ -180,9 +181,14 @@ export function useBriefData() {
         const deptRes = await fetch(`/api/departments?date=${dateString}&sync=false`);
         if (deptRes.ok) {
           const deptData = (await deptRes.json()).filter((d: Department) => d.is_main);
+          const allRes = await fetch('/api/departments');
+          const allData: Department[] = allRes.ok
+            ? (await allRes.json()).filter((d: Department) => d.is_main)
+            : [];
           if (active) {
             loadedDepartments = true;
             setDepartments(deptData);
+            setDepartmentsWithoutBrief(allData.filter(d => !deptData.some((x: Department) => x.id === d.id)));
             const preferredId = param_department_id
               || (param_lead_id ? leadsRef.current.find((lead: User) => lead.id === param_lead_id)?.department_id : null)
               || user.department_id;
@@ -264,5 +270,6 @@ export function useBriefData() {
     selectedDepartment, setSelectedDepartment, activeBriefId, setActiveBriefId, param_finding_id,
     dateString, loading, setLoading, updating, reloadBriefs, changeBrief, updateReports, savingRef,
     savingReports, showSubmit, setShowSubmit, submitErrors, invenassetConnected, setInvenassetConnected,
+    departmentsWithoutBrief
   };
 }

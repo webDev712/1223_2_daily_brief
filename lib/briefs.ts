@@ -408,8 +408,8 @@ export const departmentReportCandidates = `
             AND b.date = ${SQL_COMPANY_DATE}
             AND ($2::integer IS NULL OR r.id = $2) AND ($3::integer IS NULL OR b.id = $3)
             AND r.archived IS NOT TRUE
-            AND NOT ${sqlDepartmentClosedOn('b.company_id', 'b.department_id', 'd.working_days_mask', 'b.date')}
-            AND NOT ${sqlShiftClosedOn('b.company_id', 'COALESCE(dept_sh.id, s.shift_id)', 'COALESCE(dept_sh.working_days_mask, sh.working_days_mask)', 'b.date')}
+            AND (b.manual_open OR NOT ${sqlDepartmentClosedOn('b.company_id', 'b.department_id', 'd.working_days_mask', 'b.date')})
+            AND (b.manual_open OR NOT ${sqlShiftClosedOn('b.company_id', 'COALESCE(dept_sh.id, s.shift_id)', 'COALESCE(dept_sh.working_days_mask, sh.working_days_mask)', 'b.date')})
             AND (r.assigned_to->'all'->>'assigned' = 'true'
                 OR (r.assigned_to->'department'->>'assigned' = 'true'
                     AND r.assigned_to->'department'->'list' @> jsonb_build_array(b.department_id::text)))
@@ -429,7 +429,7 @@ export const departmentCarryoverTasks = `
     ) AND t.checked IS NOT TRUE AND t.roll_to_next_brief = true
 `;
 
-export async function ensureDepartmentBrief(client: any, company_id: string, department_id: string, date: string): Promise<number | null> {
+export async function ensureDepartmentBrief(client: any, company_id: string, department_id: string, date: string, manual: boolean | undefined = false): Promise<number | null> {
     const company = await client.query(
         `SELECT id FROM company c WHERE id = $1 AND $2::date = ${SQL_COMPANY_DATE} FOR UPDATE`,
         [company_id, date]
@@ -445,22 +445,23 @@ export async function ensureDepartmentBrief(client: any, company_id: string, dep
         FROM department d
         WHERE d.company_id = $1 AND d.id = $2 AND d.is_main
           AND (
-              NOT ${sqlDepartmentClosedOn('d.company_id', 'd.id', 'd.working_days_mask', '$3')}
+              $4::boolean
+              OR NOT ${sqlDepartmentClosedOn('d.company_id', 'd.id', 'd.working_days_mask', '$3')}
               OR EXISTS (
                   SELECT 1 FROM saved_report sr
                   WHERE sr.company_id = d.company_id AND sr.department_id = d.id
                       AND sr.transfer_at = $3::date AND sr.cancelled_at IS NULL
               )
           )
-    `, [company_id, department_id, date]);
+    `, [company_id, department_id, date, manual]);
     if (!deptCheck.rows.length) return null;
     const created = await client.query(`
         INSERT INTO saved_brief (company_id, department_id, date, is_department_journal,
             lead_id, original_lead_id, lead_name, letter, shift_id, shift, started_at,
-            freezed, created_at, findings, covered)
-        VALUES ($1, $2, $3::date, true, NULL, NULL, '', '', NULL, NULL, NULL, false, clock_timestamp(), '[]', '[]')
+            freezed, created_at, findings, covered, manual_open)
+        VALUES ($1, $2, $3::date, true, NULL, NULL, '', '', NULL, NULL, NULL, false, clock_timestamp(), '[]', '[]', $4)
         RETURNING id
-    `, [company_id, department_id, date]);
+    `, [company_id, department_id, date, manual]);
     const id = created.rows[0].id;
     await client.query(`
         INSERT INTO saved_task (text, checked, task_type, saved_brief_id, roll_to_next_brief, company_id, user_id)

@@ -200,6 +200,7 @@ export interface Task {
   roll_to_next_brief: boolean;
   user_id?: string | null;
   author_name?: string | null;
+  created_at?: Date | null;
 }
 
 export interface TimeOffReport {

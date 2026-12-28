@@ -308,7 +308,10 @@
     "before_submit_title": "Antes de enviar tu resumen diario",
     "reports_still_to_do": "{count, plural, one {Falta # reporte por hacer} other {Faltan # reportes por hacer}}",
     "auto_submit_note": "Tu resumen diario se envía automáticamente al completar el último reporte · el turno se cierra automáticamente a medianoche",
-    "carry_over_note": "Entrégalo o pásalo para mañana con un motivo — se notificará a tu gerente. (pendiente de confirmación)"
+    "carry_over_note": "Entrégalo o pásalo para mañana con un motivo — se notificará a tu gerente. (pendiente de confirmación)",
+    "delete_finding": "Eliminar hallazgo",
+    "confirm_delete_finding": "¿Eliminar este hallazgo?",
+    "edit_finding": "Editar hallazgo"
   },
   "Sidebar": {
     "dashboard": "Panel",

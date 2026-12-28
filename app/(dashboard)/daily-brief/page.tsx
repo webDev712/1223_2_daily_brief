@@ -92,6 +92,7 @@ export default function DailyBrief() {
     selectedDepartment, setSelectedDepartment, activeBriefId, setActiveBriefId, param_finding_id,
     dateString, loading, setLoading, updating, reloadBriefs, changeBrief, updateReports, savingRef,
     savingReports, showSubmit, setShowSubmit, submitErrors, invenassetConnected, setInvenassetConnected,
+    departmentsWithoutBrief
   } = useBriefData();
   const [reportTransfer, setReportTransfer] = useState<{briefId: number; report: Report} | null>(null);
   const [handoffConfirm, setHandoffConfirm] = useState<{
@@ -143,7 +144,7 @@ export default function DailyBrief() {
       const res = await fetch("/api/brief", {
         method: "POST",
         headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({department_id: departmentBrief?.department_id ?? selectedDepartment, shift_id: Number(selectedShift), date: dateString}),
+        body: JSON.stringify({department_id: departmentBrief?.department_id ?? selectedDepartment, shift_id: Number(selectedShift), date: dateString, manual: departmentsWithoutBrief.some(d => d.id === selectedDepartment),}),
       });
       if (!res.ok) {
         toast.error(translation('start_failed'));
@@ -207,7 +208,7 @@ export default function DailyBrief() {
     return await changeBrief(b, 'task', {task: changes});
   };
 
-  const addTask = async (b: SavedBrief, task: Pick<Task, 'id' | 'text' | 'task_type'> & {custom_id: string}) => {
+  const addTask = async (b: SavedBrief, task: Pick<Task, 'id' | 'text' | 'task_type' | 'created_at'> & {custom_id: string}) => {
     if (await changeBrief(b, 'add_task', {task})) {
       setShowAddTask(null);
       setEditingTask(null);
@@ -220,6 +221,19 @@ export default function DailyBrief() {
     }
   };
 
+  const canEditFinding = (b: SavedBrief, f: Finding) => !readOnly(b) && !f.invenasset
+    && (manager || (!noAccessEdit(b) && f.user_id === user.id));
+
+  const saveFinding = async (b: SavedBrief, f: Finding) => {
+    if (!editingFinding?.text.trim()) return;
+    if (await changeBrief(b, 'edit_finding', {
+      finding: {id: f.id, description: editingFinding.text.trim(), type: editingFinding.type},
+    })) setEditingFinding(null);
+  };
+
+  const deleteFinding = async (b: SavedBrief, f: Finding) => {
+    if (await changeBrief(b, 'delete_finding', {finding_id: f.id})) setEditingFinding(null);
+  };
   const changeShift = async (b: SavedBrief, shift: string, user_id?: string) => {
     await changeBrief(b, 'shift', {shift_id: Number(shift), user_id});
   };
@@ -315,6 +329,8 @@ export default function DailyBrief() {
   const isInvenassetSupply = invenassetConnected && invenassetTarget === 'supply';
   const [showAddReportFinding, setShowAddReportFinding] = useState(false);
   const findingFormOpen = showAddFinding || showAddReportFinding;
+  const [showCreateBrief, setShowCreateBrief] = useState(false);
+  const [newBriefDepartment, setNewBriefDepartment] = useState('');
 
   useEffect(() => {
     if (!findingFormOpen) findingDraftId.current = null;
@@ -416,9 +432,10 @@ export default function DailyBrief() {
       active = false;
     };
   }, [findingFormOpen, isInvenassetSupply, setInvenassetConnected]);
-  const [showAddTask, setShowAddTask] = useState<number | null>(null)
-  const [editingTask, setEditingTask] = useState<{id: string; text: string; taskType: string; confirmingDelete?: boolean} | null>(null)
-  const [calloutHolderId, setCalloutHolderId] = useState<string>('NULL')
+  const [showAddTask, setShowAddTask] = useState<number | null>(null);
+  const [editingTask, setEditingTask] = useState<{id: string; text: string; taskType: string; confirmingDelete?: boolean} | null>(null);
+  const [editingFinding, setEditingFinding] = useState<{id: string; text: string; type: string; confirmingDelete?: boolean} | null>(null);
+  const [calloutHolderId, setCalloutHolderId] = useState<string>('NULL');
   const privateName = (name: React.ReactNode) => <span className="rr-mask">{name}</span>;
   const translation = useTranslations('DailyBrief');
   const tDashboard = useTranslations('Dashboard');
@@ -895,6 +912,16 @@ export default function DailyBrief() {
   const needsReports = dateString === todayString && !activeBriefId && !loading && company?.has_reports === false
     && !allBriefs.some(b => b.date === todayString && b.reports?.length);
 
+  const CantSeeDepartment = () => {
+    if (!allBriefs.some(b =>
+      b.date === todayString && (
+        b.is_department_journal
+          ? b.duties?.some(d => d.user_id === user.id)
+          : b.lead_id === user.id
+      )
+    ) && !loading && canStart && departmentsWithoutBrief.length > 0) return <div className="lead cant-see-department" onClick={() => {setShowCreateBrief(true)}}>Can't see your department?</div>
+    return <></>
+  }
   return (
     <div className="daily-brief">
       <div className='db-header flex _1'>
@@ -939,9 +966,10 @@ export default function DailyBrief() {
             <div className='choose'>
               <span>{translation('choose_department')}</span>
             </div>
+            <CantSeeDepartment></CantSeeDepartment>
             <Loader block small className="brief-leads-skeleton" />
           </div>
-        ) : departments_to_display.length > 0 && (
+        ) : (departments_to_display.length > 0 ? (
           <div className="leads" style={{display: departments_to_display.length > 0 ? "flex" : "none", gap: "10px"}}>
             <div className='choose'>
               <span>{translation('choose_department')}</span>
@@ -969,9 +997,15 @@ export default function DailyBrief() {
                   )}
                 </label>)
             })}
+            <CantSeeDepartment></CantSeeDepartment>
+
           </div>
-        )}
-        {!loading && (<div style={{display: 'flex', justifyContent: 'space-between'}}>
+        ) : (
+          <div className="leads">
+            <CantSeeDepartment></CantSeeDepartment>
+          </div>
+        ))}
+        {!loading && briefs.length > 0 && (<div style={{display: 'flex', justifyContent: 'space-between'}}>
           <div className='duties-filter'>
             {(departmentBrief?.duties ?? duties).map((duty) => {
               return (
@@ -1105,7 +1139,43 @@ export default function DailyBrief() {
                 >
                   {findingBrief && renderFindingFormFields(findingBrief, 'modal')}
                 </Modal>
-
+            <Modal
+              open={!loading && showCreateBrief}
+              onClose={() => {setShowCreateBrief(false)}}
+              title={"Start your department's brief manually:"}
+              footer={
+                <div className={modalStyles.footerEnd}>
+                  <Button
+                    variant="secondary"
+                    size="md"
+                    disabled={savingFinding}
+                    onClick={() => { setShowCreateBrief(false) }}
+                  >
+                    {translation('cancel')}
+                  </Button>
+                  <Button
+                    variant="primary"
+                    size="md"
+                    disabled={newBriefDepartment === ""}
+                    onClick={() => {
+                      setShowCreateBrief(false);
+                      setActiveBriefId(null);
+                      setSelectedDepartment(newBriefDepartment);
+                      setPendingHandoff(null);
+                      setSelectedShift("");
+                      setShowSelectShift(true);
+                    }}
+                  >
+                    {translation('start_my_brief')}
+                  </Button>
+                </div>
+              }
+            >
+              <Select id={`start_new_brief`} value={newBriefDepartment} onChange={(e) => setNewBriefDepartment(e.target.value)}>
+                <option value="">Select department</option>
+                {departmentsWithoutBrief.map(d => (<option key={d.id} value={d.id}>{d.name}</option>))}
+              </Select>
+            </Modal>
             {briefs.length == 0 || !user
               ? (<div></div>) 
               : briefs.map((b: SavedBrief) => {
@@ -1571,6 +1641,53 @@ export default function DailyBrief() {
                             : '';
                           const showFindingText = !f.invenasset || f.invenasset.target !== 'supply'
                             || (Boolean(f.description?.trim()) && f.description.trim() !== supplyAutoSummary.trim());
+                          if (editingFinding && editingFinding.id === String(f.id) && canEditFinding(b, f)) {
+                            const confirming = Boolean(editingFinding.confirmingDelete);
+                            return (
+                              <div className={modalStyles.inlineCard} key={`edit_finding_${f.id}`} id={`finding_div_${f.id}`}>
+                                {confirming && <div className={modalStyles.dangerBanner}>{translation('confirm_delete_finding')}</div>}
+                                <Field label={translation('choose_status')}>
+                                  <Select disabled={confirming} value={editingFinding.type}
+                                    onChange={e => setEditingFinding(prev => prev ? {...prev, type: e.target.value} : prev)}>
+                                    <option value='high'>{translation('high')}</option>
+                                    <option value='moderate'>{translation('moderate')}</option>
+                                    <option value='info'>{translation('info')}</option>
+                                  </Select>
+                                </Field>
+                                <Field label={translation('write_description')}>
+                                  <Textarea disabled={confirming} value={editingFinding.text}
+                                    onChange={e => setEditingFinding(prev => prev ? {...prev, text: e.target.value} : prev)} />
+                                </Field>
+                                {confirming ? (
+                                  <div className={modalStyles.inlineActions}>
+                                    <Button variant="secondary" size="sm"
+                                      onClick={() => setEditingFinding(prev => prev ? {...prev, confirmingDelete: false} : prev)}>
+                                      {translation('cancel')}
+                                    </Button>
+                                    <Button variant="danger" size="sm" onClick={() => deleteFinding(b, f)}>
+                                      {translation('delete_finding')}
+                                    </Button>
+                                  </div>
+                                ) : (
+                                  <div className={modalStyles.footerBetween}>
+                                    <Button variant="danger" size="sm"
+                                      onClick={() => setEditingFinding(prev => prev ? {...prev, confirmingDelete: true} : prev)}>
+                                      {translation('delete_finding')}
+                                    </Button>
+                                    <div className={modalStyles.inlineActions}>
+                                      <Button variant="secondary" size="sm" onClick={() => setEditingFinding(null)}>
+                                        {translation('cancel')}
+                                      </Button>
+                                      <Button variant="primary" size="sm" disabled={!editingFinding.text.trim()}
+                                        onClick={() => saveFinding(b, f)}>
+                                        {translation('save_task')}
+                                      </Button>
+                                    </div>
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          }
                           return (
                             <div key={`finding_div_${f.id}`} id={`finding_div_${f.id}`} className={`finding ${f.type}-container`}>
                               <div style={{ flex: 1, minWidth: 0, paddingRight: 12 }}>
@@ -1607,7 +1724,19 @@ export default function DailyBrief() {
                                   )}
                                 </div>
                               </div>
-                              <div>{[userLabel, f.created_at && briefTime.format(new Date(f.created_at))].filter(Boolean).join(', ')}</div>
+                              <div>
+                                {[userLabel, f.created_at && briefTime.format(new Date(f.created_at))].filter(Boolean).join(', ')}
+                                {canEditFinding(b, f) && (
+                                  <Button variant="ghost" size="iconSm"
+                                    title={translation('edit_finding')} aria-label={translation('edit_finding')}
+                                    onClick={() => setEditingFinding({id: String(f.id), text: f.description, type: f.type})}>
+                                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                        <path d="M12 20h9" />
+                                        <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+                                      </svg>
+                                  </Button>
+                                )}
+                              </div>
                             </div>
                           );
                         }) : (!showAddFinding ? <h3>{translation('no_findings_yet')}</h3> : null)}
@@ -1745,8 +1874,9 @@ export default function DailyBrief() {
                               <div key={`${t.id}-task-text`}>{t.text}</div>
                               <div key={`${t.id}-task-type`} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
                                 <span>
-                                  {taskTypeLabel(t.task_type)}
+                                  {t.task_type}
                                   {t.author_name ? <> · {translation.rich('task_created_by', { name: t.author_name, privateName })}</> : null}
+                                  {t.created_at ? <> · {format(t.created_at, 'hh:mm aa')}</> : null}
                                 </span>
                                 {!readOnly(b) && (manager || (!noAccessEdit(b) && t.user_id === user.id)) && (
                                   <span className={modalStyles.taskActions} onClick={(e) => { e.preventDefault(); e.stopPropagation(); }}>
@@ -1821,6 +1951,7 @@ export default function DailyBrief() {
                                       custom_id: custom_id,
                                       task_type: taskType,
                                       text,
+                                      created_at: new Date(),
                                     });
                                   }}
                                 >

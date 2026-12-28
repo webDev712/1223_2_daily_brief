@@ -13,6 +13,7 @@ import "swiper/css";
 import "swiper/css/navigation";
 import "swiper/css/pagination";
 import "swiper/css/scrollbar";
+import { guides } from '@/lib/videoGuides';
 
 import { PlanCards, useGoogleStart, type Offer } from "./Purchase";
 
@@ -33,13 +34,14 @@ export function SetupHistory({ plans, children }: { plans: Offer[]; children: Re
 export default function Landing({ plans }: { plans: Offer[] }) {
     const { startGoogle, loginGoogle, progress } = useGoogleStart();
     const tutorials = getTutorials();
+    const topics = Object.keys(guides);
 
     return (
         <>
         {progress}
         <div className="landing">
             <div className="header">
-                <strong>Daily Brief</strong>
+                <strong>Dyta Brief</strong>
                 <div>
                     <div className="a" onClick={() => {scrollToElement('features')}}>Features</div>
                     <div className="a" onClick={() => {scrollToElement('plans')}}>Plans</div>
@@ -55,7 +57,7 @@ export default function Landing({ plans }: { plans: Offer[] }) {
                     <h1>Your Team.</h1>
                     <h1>Your Day.</h1>
                     <h1>One Brief.</h1>
-                    <p>Daily Brief helps teams organize daily operations, manage employees, track tasks, and keep everyone aligned in one simple platform.</p>
+                    <p>Dyta Brief helps teams organize daily operations, manage employees, track tasks, and keep everyone aligned in one simple platform.</p>
                     <div className="flex">
                         <div className="button-d-bl" onClick={() => scrollToElement('plans')}>Get Started</div>
                         <LoginButton onClick={loginGoogle} />
@@ -111,22 +113,21 @@ export default function Landing({ plans }: { plans: Offer[] }) {
                 <Swiper
                     spaceBetween={50}
                     slidesPerView={1}
-                    onSlideChange={() => console.log('slide change')}
-                    onSwiper={(swiper) => console.log(swiper)}
+                    onSlideChange={(swiper) => swiper.el.querySelectorAll('video').forEach(v => v.pause())}
                     modules={[Navigation, Pagination, Scrollbar, A11y]}
                     navigation
                     scrollbar={{ draggable: true }}
-
                 >
-                    {tutorials.map((tutorial) => (
-                        <SwiperSlide key={tutorial.id} style={{height: '50vw'}}>
-                            <iframe
-                                key={`tutorial_${tutorial.id}`}
-                                src={`https://www.youtube-nocookie.com/embed/${tutorial.youtubeId}?autoplay=0`}
-                                title="Tutorial video"
-                                allow="autoplay; encrypted-media; picture-in-picture"
-                                allowFullScreen
-                                className="w-full h-full"
+                    {topics.map((topic) => (
+                        <SwiperSlide key={topic} style={{ height: '50vw' }}>
+                            <video
+                                className="swiper-no-swiping"
+                                src={`/api/guides/${topic}`}
+                                controls
+                                playsInline
+                                preload="metadata"
+                                aria-label={`Video guide: ${topic}`}
+                                style={{ width: '100%', height: '100%', objectFit: 'contain' }}
                             />
                         </SwiperSlide>
                     ))}
@@ -134,7 +135,7 @@ export default function Landing({ plans }: { plans: Offer[] }) {
             </div>
             <div className="footer" id='links'>
                 <div>
-                    <strong>Daily Brief</strong>
+                    <strong>Dyta Brief</strong>
                     <div>
                         <div>Daily operations, made simple for modern teams</div>
                         <div className='a' onClick={() => {scrollToElement('features')}}>Features</div>
@@ -144,7 +145,7 @@ export default function Landing({ plans }: { plans: Offer[] }) {
                     </div>
                 </div>
                 <div>
-                    <div>© 2026 Daily Brief. All rights reserved.</div>
+                    <div>© 2026 Dyta Brief. All rights reserved.</div>
                     <div>Built to make every day count.</div>
                 </div>
             </div>

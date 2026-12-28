@@ -448,9 +448,9 @@ export async function POST(request: Request) {
             } else if (action === "add_task") {
                 const t = body.task;
                 await client.query(`
-                    INSERT INTO saved_task (id, text, task_type, checked, roll_to_next_brief, saved_brief_id, company_id, user_id)
-                    VALUES ($1, $2, $3, false, $4, $5, $6, $7) ON CONFLICT (id) DO NOTHING
-                `, [t.id, t.text, t.task_type, t.roll_to_next_brief === true, id, user.company_id, user.id]);
+                    INSERT INTO saved_task (id, text, task_type, checked, roll_to_next_brief, saved_brief_id, company_id, user_id, created_at)
+                    VALUES ($1, $2, $3, false, $4, $5, $6, $7, $8) ON CONFLICT (id) DO NOTHING
+                `, [t.id, t.text, t.task_type, t.roll_to_next_brief === true, id, user.company_id, user.id, t.created_at]);
             } else if (action === "task") {
                 const t = body.task;
                 const changed = await client.query(`
@@ -684,6 +684,39 @@ export async function POST(request: Request) {
                         ]);
                     }
                 }
+            } else if (action === "edit_finding" || action === "delete_finding") {
+                const findingId = String((action === "edit_finding" ? body.finding?.id : body.finding_id) ?? "");
+                const findings: any[] = b.findings ?? [];
+                const current = findings.find(item => String(item.id) === findingId);
+                if (!current) throw Object.assign(new Error("Not found"), { status: 404 });
+                if (!manager && current.user_id !== user.id) throw Object.assign(new Error("Forbidden"), { status: 403 });
+                if (current.invenasset) throw Object.assign(new Error("Forbidden"), { status: 403 });
+
+                let nextFindings: any[];
+                if (action === "edit_finding") {
+                    const { type } = body.finding;
+                    const description = typeof body.finding.description === "string" ? body.finding.description.trim() : "";
+                    if (!description) throw Object.assign(new Error("finding_description_required"), { status: 400 });
+                    if (!["info", "moderate", "high"].includes(type)) {
+                        throw Object.assign(new Error("invalid_value"), { status: 400 });
+                    }
+                    nextFindings = findings.map(item => item === current ? { ...item, description, type } : item);
+
+                    const severity = { info: "Low", moderate: "Med", high: "High" }[type as "info" | "moderate" | "high"];
+                    await client.query(
+                        "UPDATE daily_log SET text = $1, severity = $2 WHERE company_id = $3 AND saved_brief_id = $4 AND finding_id = $5",
+                        [description, severity, user.company_id, id, findingId]
+                    );
+                } else {
+                    nextFindings = findings.filter(item => item !== current);
+
+                    await client.query(
+                        `DELETE FROM daily_log WHERE company_id = $1 AND saved_brief_id = $2 AND finding_id = $3
+                            AND status = 'Unset' AND actions = '[]'::jsonb`,
+                        [user.company_id, id, findingId]
+                    );
+                }
+                await client.query("UPDATE saved_brief SET findings = $1::jsonb WHERE id = $2", [JSON.stringify(nextFindings), id]);
             } else if (action === "submit") {
                 if (!duties.rows.length && !manager) {
                     throw Object.assign(new Error("Forbidden"), { status: 403 });
