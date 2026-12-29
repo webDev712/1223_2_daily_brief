@@ -114,7 +114,10 @@ export default function TeamsAndRoles() {
 
   const assignableRoles = roles.filter(r=>r.name.trim().toLowerCase() !== "owner");
   const isOwner = !!meUser && meUser.id === meUser.main_admin_id;
-  const canManageBots = isOwner;
+  const isManager =
+    !!meUser &&
+    (meUser.role?.toLowerCase() === "manager" || meUser.user_role?.toLowerCase() === "manager");
+  const canManageBots = isOwner || isManager;
   const canEditUsers = isOwner || !!meUser?.permissions.add_users;
 
   const triggerReload = () => {
@@ -895,6 +898,8 @@ export default function TeamsAndRoles() {
         <BotConnectTab
           departments={departments}
           openCreateSignal={botCreateSignal}
+          readOnlyOnly={!isOwner}
+          actorName={meUser?.name}
         />
       )}
 

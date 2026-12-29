@@ -49,6 +49,7 @@ function AuthorizeContent() {
   const [permissions, setPermissions] = useState<BotPermissions>({ ...PRESET_PERMISSIONS.read_only });
   const [allDepartments, setAllDepartments] = useState(true);
   const [selectedDeptIds, setSelectedDeptIds] = useState<string[]>([]);
+  const [readOnlyOnly, setReadOnlyOnly] = useState(false);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -63,12 +64,24 @@ function AuthorizeContent() {
           return;
         }
         const name = typeof data.client_name === "string" ? data.client_name : "AI Assistant";
+        const actorName = typeof data.actor_name === "string" ? data.actor_name.trim() : "";
         setClientName(name);
-        setBotName(name);
-        if (data.status === "unauthenticated") return setView("unauthenticated");
-        if (data.status === "forbidden") return setView("forbidden");
+        if (data.status === "unauthenticated") {
+          setBotName(name);
+          return setView("unauthenticated");
+        }
+        if (data.status === "forbidden") {
+          setBotName(name);
+          return setView("forbidden");
+        }
         setCompanyName(String(data.company_name ?? ""));
         setDepartments(Array.isArray(data.departments) ? data.departments : []);
+        const restrictedToReadOnly = data.read_only_only === true;
+        setReadOnlyOnly(restrictedToReadOnly);
+        setBotName(restrictedToReadOnly && actorName ? `${actorName}'s ${name}`.slice(0, 80) : name);
+        if (restrictedToReadOnly) {
+          setPermissions({ ...PRESET_PERMISSIONS.read_only });
+        }
         if (Number(data.bot_count ?? 0) >= Number(data.max_tokens ?? 5)) {
           setErrorMsg(`Maximum ${data.max_tokens ?? 5} bots connected. Delete one in Teams & Roles → Bot Connect first.`);
           return setView("limit");
@@ -132,7 +145,7 @@ function AuthorizeContent() {
           state: sp.get("state") ?? "",
           resource: sp.get("resource") ?? "",
           bot_name: botName.trim() || clientName,
-          permissions,
+          permissions: readOnlyOnly ? { ...PRESET_PERMISSIONS.read_only } : permissions,
           department_ids: allDepartments ? null : selectedDeptIds,
         }),
       });
@@ -175,14 +188,14 @@ function AuthorizeContent() {
         {view === "unauthenticated" && (
           <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
             <h1 style={{ margin: 0, fontSize: 20, fontWeight: 700 }}>Connect {clientName}</h1>
-            <p style={{ margin: 0, fontSize: 13.5, color: "var(--db-text-secondary)" }}>Sign in as the Company Owner to approve access.</p>
+            <p style={{ margin: 0, fontSize: 13.5, color: "var(--db-text-secondary)" }}>Sign in as a Company Owner or Manager to approve access.</p>
             <LoginButton onClick={() => void handleGoogleSignIn()} />
           </div>
         )}
         {view === "forbidden" && (
           <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-            <h1 style={{ margin: 0, fontSize: 20, fontWeight: 700 }}>Owner access required</h1>
-            <p style={{ margin: 0, fontSize: 13.5, color: "var(--db-text-secondary)" }}>Only the Company Owner can connect AI bots.</p>
+            <h1 style={{ margin: 0, fontSize: 20, fontWeight: 700 }}>Owner or Manager access required</h1>
+            <p style={{ margin: 0, fontSize: 13.5, color: "var(--db-text-secondary)" }}>Only a Company Owner or Manager can connect AI bots.</p>
             <div style={{ display: "flex", justifyContent: "flex-end" }}>
               <Button variant="secondary" size="md" onClick={handleCancel}>Cancel</Button>
             </div>
@@ -211,13 +224,16 @@ function AuthorizeContent() {
               <Input type="text" required maxLength={80} value={botName} onChange={(e) => setBotName(e.target.value)} />
             </Field>
             <BotAccessFields
-              permissions={permissions}
-              onPermissionsChange={setPermissions}
+              permissions={readOnlyOnly ? { ...PRESET_PERMISSIONS.read_only } : permissions}
+              onPermissionsChange={(next) =>
+                setPermissions(readOnlyOnly ? { ...PRESET_PERMISSIONS.read_only } : next)
+              }
               departments={departments}
               allDepartments={allDepartments}
               onAllDepartmentsChange={setAllDepartments}
               selectedDeptIds={selectedDeptIds}
               onToggleDept={(id) => setSelectedDeptIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]))}
+              readOnlyOnly={readOnlyOnly}
             />
             <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
               <Button variant="secondary" size="md" disabled={busy} onClick={handleCancel}>Cancel</Button>

@@ -59,6 +59,9 @@ function normalizePerms(raw: unknown, fallback?: unknown): BotPermissions {
       : typeof fallback === "string" && VALID_PRESETS.has(fallback)
         ? (fallback as BotPreset)
         : "read_only";
+  if (preset === "read_only") {
+    return { preset, send_email: false, send_chat: false };
+  }
   return {
     preset,
     send_email: typeof root.send_email === "boolean" ? root.send_email : legacy.send_email === true,
@@ -136,6 +139,7 @@ export function BotAccessFields({
   onAllDepartmentsChange,
   selectedDeptIds,
   onToggleDept,
+  readOnlyOnly = false,
   labels = DEFAULT_LABELS,
 }: {
   permissions: BotPermissions;
@@ -145,6 +149,7 @@ export function BotAccessFields({
   onAllDepartmentsChange: (checked: boolean) => void;
   selectedDeptIds: string[];
   onToggleDept: (deptId: string) => void;
+  readOnlyOnly?: boolean;
   labels?: BotAccessLabels;
 }) {
   return (
@@ -153,14 +158,23 @@ export function BotAccessFields({
         <span style={S.label}>{labels.accessLevel}</span>
         <div style={S.presetGrid}>
           {PRESET_LIST.map((preset) => {
-            const active = permissions.preset === preset;
+            const locked = readOnlyOnly && preset !== "read_only";
+            const active = readOnlyOnly ? preset === "read_only" : permissions.preset === preset;
             return (
               <button
                 key={preset}
                 type="button"
+                disabled={locked}
                 aria-pressed={active}
-                style={{ ...S.presetBtn, ...(active ? S.presetBtnActive : {}) }}
-                onClick={() => onPermissionsChange({ ...PRESET_PERMISSIONS[preset] })}
+                style={{
+                  ...S.presetBtn,
+                  ...(active ? S.presetBtnActive : {}),
+                  ...(locked ? { opacity: 0.45, cursor: "not-allowed" } : {}),
+                }}
+                onClick={() => {
+                  if (locked) return;
+                  onPermissionsChange({ ...PRESET_PERMISSIONS[preset] });
+                }}
               >
                 <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
                   <span style={{ ...S.dot, ...(active ? S.dotActive : {}) }} aria-hidden="true" />
@@ -178,18 +192,20 @@ export function BotAccessFields({
       </div>
 
       <div style={S.quickBox}>
-        <div style={S.quickRow}>
+        <div style={{ ...S.quickRow, opacity: permissions.preset === "read_only" ? 0.5 : 1 }}>
           <span style={{ fontSize: 13, fontWeight: 500, color: "var(--db-text-primary)" }}>{labels.sendEmail}</span>
           <Switch
-            checked={permissions.send_email}
+            checked={permissions.preset === "read_only" ? false : permissions.send_email}
+            disabled={permissions.preset === "read_only"}
             ariaLabel={labels.sendEmail}
             onChange={(checked) => onPermissionsChange({ ...permissions, send_email: checked })}
           />
         </div>
-        <div style={S.quickRow}>
+        <div style={{ ...S.quickRow, opacity: permissions.preset === "read_only" ? 0.5 : 1 }}>
           <span style={{ fontSize: 13, fontWeight: 500, color: "var(--db-text-primary)" }}>{labels.sendChat}</span>
           <Switch
-            checked={permissions.send_chat}
+            checked={permissions.preset === "read_only" ? false : permissions.send_chat}
+            disabled={permissions.preset === "read_only"}
             ariaLabel={labels.sendChat}
             onChange={(checked) => onPermissionsChange({ ...permissions, send_chat: checked })}
           />
@@ -292,9 +308,13 @@ function cleanSummary(summary: string): string {
 export default function BotConnectTab({
   departments,
   openCreateSignal,
+  readOnlyOnly = false,
+  actorName,
 }: {
   departments: Department[];
   openCreateSignal: number;
+  readOnlyOnly?: boolean;
+  actorName?: string;
 }) {
   const t = useTranslations("TeamsAndRoles.botConnect");
   const [tokens, setTokens] = useState<BotTokenRow[]>([]);
@@ -380,13 +400,14 @@ export default function BotConnectTab({
       return;
     }
     setEditingToken(null);
-    setBotName("");
+    const trimmedActor = (actorName || "").trim();
+    setBotName(readOnlyOnly && trimmedActor ? `${trimmedActor}'s Bot`.slice(0, 80) : "");
     setExpiryDays("90");
     setPermissions({ ...PRESET_PERMISSIONS.read_only });
     setAllDepartments(true);
     setSelectedDeptIds([]);
     setShowFormModal(true);
-  }, [tokens.length, t]);
+  }, [tokens.length, t, readOnlyOnly, actorName]);
 
   useEffect(() => {
     if (openCreateSignal > lastSignalRef.current) {
@@ -715,13 +736,16 @@ export default function BotConnectTab({
             )}
           </div>
           <BotAccessFields
-            permissions={permissions}
-            onPermissionsChange={setPermissions}
+            permissions={readOnlyOnly ? { ...PRESET_PERMISSIONS.read_only } : permissions}
+            onPermissionsChange={(next) =>
+              setPermissions(readOnlyOnly ? { ...PRESET_PERMISSIONS.read_only } : next)
+            }
             departments={departments}
             allDepartments={allDepartments}
             onAllDepartmentsChange={setAllDepartments}
             selectedDeptIds={selectedDeptIds}
             onToggleDept={toggleDept}
+            readOnlyOnly={readOnlyOnly}
             labels={{
               accessLevel: t("accessLevelLabel"),
               presets: {

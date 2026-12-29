@@ -142,8 +142,14 @@ export async function getBriefs(user: User, filters: {
     return sql(`
         SELECT b.*, b.date::text AS date, d.name AS department_name, c.name AS company_name, c.timezone AS company_timezone,
             COALESCE((
-                SELECT jsonb_agg(finding.value || jsonb_build_object('resolved', ${SQL_FINDING_RESOLVED}) ORDER BY finding.position)
-                FROM jsonb_array_elements(COALESCE(b.findings, '[]'::jsonb)) WITH ORDINALITY AS finding(value, position)
+                SELECT jsonb_agg(
+                    CASE
+                        WHEN jsonb_typeof(finding.value) = 'object' THEN finding.value || jsonb_build_object('resolved', ${SQL_FINDING_RESOLVED})
+                        ELSE finding.value
+                    END
+                    ORDER BY finding.position
+                )
+                FROM jsonb_array_elements(CASE WHEN jsonb_typeof(b.findings) = 'array' THEN b.findings ELSE '[]'::jsonb END) WITH ORDINALITY AS finding(value, position)
                 LEFT JOIN daily_log finding_log ON finding_log.company_id = b.company_id
                     AND finding_log.saved_brief_id = b.id AND finding_log.finding_id = finding.value->>'id'
             ), '[]'::jsonb) AS findings,
@@ -318,7 +324,7 @@ export async function getBriefCalendarSummary(user: User, filters: {
             SELECT count(*)::integer AS findings_count,
                 count(*) FILTER (WHERE NOT ${SQL_FINDING_RESOLVED})::integer AS open_findings_count,
                 count(*) FILTER (WHERE NOT ${SQL_FINDING_RESOLVED} AND finding.value->>'type' = 'high')::integer AS high_findings_count
-            FROM jsonb_array_elements(COALESCE(b.findings, '[]'::jsonb)) AS finding(value)
+            FROM jsonb_array_elements(CASE WHEN jsonb_typeof(b.findings) = 'array' THEN b.findings ELSE '[]'::jsonb END) AS finding(value)
             LEFT JOIN daily_log finding_log ON finding_log.company_id = b.company_id
                 AND finding_log.saved_brief_id = b.id AND finding_log.finding_id = finding.value->>'id'
         ) finding_counts ON true

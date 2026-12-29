@@ -5,6 +5,7 @@ import {
   OAUTH_ACCESS_TOKEN_TTL_SECONDS,
   OAUTH_AUTH_CODE_TTL_SECONDS,
   OAUTH_CORS_HEADERS,
+  PRESET_PERMISSIONS,
   checkRegisterRateLimit,
   checkTokenRateLimit,
   ensureMcpSchema,
@@ -22,7 +23,7 @@ import {
   normalizeBotPermissions,
   parseOAuthRequestBody,
   readLimitedText,
-  requireCompanyOwner,
+  requireBotManager,
   resolveDepartmentScope,
   validateRedirectUri,
   verifyPkceS256,
@@ -98,7 +99,7 @@ export async function GET(
         resource: sp.get("resource"),
       });
       if (!clientCheck.ok) return NextResponse.json({ error: clientCheck.error }, { status: 400, headers: NO_STORE });
-      const auth = await requireCompanyOwner();
+      const auth = await requireBotManager();
       if (auth.status !== 200) {
         return NextResponse.json(
           { status: auth.status === 401 ? "unauthenticated" : "forbidden", client_name: clientCheck.clientName },
@@ -106,24 +107,27 @@ export async function GET(
         );
       }
       const [departments, countRows] = await Promise.all([
-        sql(`SELECT id, name FROM department WHERE company_id = $1 ORDER BY name;`, [auth.owner.company_id]),
-        sql(`SELECT COUNT(*)::int AS cnt FROM mcp_bot_token WHERE company_id = $1;`, [auth.owner.company_id]),
+        sql(`SELECT id, name FROM department WHERE company_id = $1 ORDER BY name;`, [auth.actor.company_id]),
+        sql(`SELECT COUNT(*)::int AS cnt FROM mcp_bot_token WHERE company_id = $1;`, [auth.actor.company_id]),
       ]);
       return NextResponse.json(
         {
           status: "ok",
           client_name: clientCheck.clientName,
-          company_name: auth.owner.company_name,
+          company_name: auth.actor.company_name,
           departments,
           bot_count: Number(countRows[0]?.cnt ?? 0),
           max_tokens: MAX_BOT_TOKENS_PER_COMPANY,
+          is_owner: auth.actor.is_owner,
+          read_only_only: !auth.actor.is_owner,
+          actor_name: auth.actor.name,
         },
         { headers: NO_STORE }
       );
     }
 
     if (action === "bots") {
-      const auth = await requireCompanyOwner();
+      const auth = await requireBotManager();
       if (auth.status !== 200) return NextResponse.json({ error: auth.error }, { status: auth.status });
       await ensureMcpSchema();
       const rows = await sql(
@@ -132,18 +136,26 @@ export async function GET(
                  expires_at, (oauth_client_id IS NOT NULL) AS is_oauth, last_used_at, created_at
           FROM mcp_bot_token
           WHERE company_id = $1
+            AND ($2::boolean IS TRUE OR created_by_user_id = $3::uuid)
           ORDER BY created_at DESC;
         `,
-        [auth.owner.company_id]
+        [auth.actor.company_id, auth.actor.is_owner, auth.actor.id]
       );
       return NextResponse.json(
-        { tokens: rows, endpoint_url: getMcpResourceUrl(), max_tokens: MAX_BOT_TOKENS_PER_COMPANY },
+        {
+          tokens: rows,
+          endpoint_url: getMcpResourceUrl(),
+          max_tokens: MAX_BOT_TOKENS_PER_COMPANY,
+          is_owner: auth.actor.is_owner,
+          read_only_only: !auth.actor.is_owner,
+          actor_name: auth.actor.name,
+        },
         { headers: NO_STORE }
       );
     }
 
     if (action === "logs") {
-      const auth = await requireCompanyOwner();
+      const auth = await requireBotManager();
       if (auth.status !== 200) return NextResponse.json({ error: auth.error }, { status: auth.status });
       await ensureMcpSchema();
       const tokenIdParam = sp.get("token_id");
@@ -153,21 +165,29 @@ export async function GET(
       const [rows, countRows] = await Promise.all([
         sql(
           `
-            SELECT id, token_id, bot_name, tool_name, status, summary, created_at
-            FROM mcp_bot_audit_log
-            WHERE company_id = $1 AND status IN ('ok', 'denied', 'error') AND ($2::uuid IS NULL OR token_id = $2::uuid)
-            ORDER BY created_at DESC, id DESC
-            LIMIT $3 OFFSET $4;
+            SELECT l.id, l.token_id, l.bot_name, l.tool_name, l.status, l.summary, l.created_at
+            FROM mcp_bot_audit_log l
+            LEFT JOIN mcp_bot_token t ON t.id = l.token_id
+            WHERE l.company_id = $1
+              AND l.status IN ('ok', 'denied', 'error')
+              AND ($2::uuid IS NULL OR l.token_id = $2::uuid)
+              AND ($3::boolean IS TRUE OR t.created_by_user_id = $4::uuid)
+            ORDER BY l.created_at DESC, l.id DESC
+            LIMIT $5 OFFSET $6;
           `,
-          [auth.owner.company_id, tokenId, limit, offset]
+          [auth.actor.company_id, tokenId, auth.actor.is_owner, auth.actor.id, limit, offset]
         ),
         sql(
           `
             SELECT COUNT(*)::int AS total
-            FROM mcp_bot_audit_log
-            WHERE company_id = $1 AND status IN ('ok', 'denied', 'error') AND ($2::uuid IS NULL OR token_id = $2::uuid);
+            FROM mcp_bot_audit_log l
+            LEFT JOIN mcp_bot_token t ON t.id = l.token_id
+            WHERE l.company_id = $1
+              AND l.status IN ('ok', 'denied', 'error')
+              AND ($2::uuid IS NULL OR l.token_id = $2::uuid)
+              AND ($3::boolean IS TRUE OR t.created_by_user_id = $4::uuid);
           `,
-          [auth.owner.company_id, tokenId]
+          [auth.actor.company_id, tokenId, auth.actor.is_owner, auth.actor.id]
         ),
       ]);
       return NextResponse.json({ logs: rows, total: Number(countRows[0]?.total ?? 0) }, { headers: NO_STORE });
@@ -234,7 +254,7 @@ export async function POST(
 
     if (action === "authorize") {
       if (!checkSameOrigin(request)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-      const auth = await requireCompanyOwner();
+      const auth = await requireBotManager();
       if (auth.status !== 200) return NextResponse.json({ error: auth.error }, { status: auth.status });
       let body: Record<string, unknown>;
       try {
@@ -251,13 +271,18 @@ export async function POST(
         resource: typeof body.resource === "string" ? body.resource : null,
       });
       if (!clientCheck.ok) return NextResponse.json({ error: clientCheck.error }, { status: 400 });
-      const botName = (typeof body.bot_name === "string" ? body.bot_name.trim() : "").slice(0, 80) || clientCheck.clientName;
-      const permissions = normalizeBotPermissions(body.permissions);
-      const deptScope = await resolveDepartmentScope(auth.owner.company_id, body.department_ids);
+      const defaultBotName = auth.actor.is_owner
+        ? clientCheck.clientName
+        : `${auth.actor.name}'s ${clientCheck.clientName}`.slice(0, 80);
+      const botName = (typeof body.bot_name === "string" ? body.bot_name.trim() : "").slice(0, 80) || defaultBotName;
+      const permissions = auth.actor.is_owner
+        ? normalizeBotPermissions(body.permissions)
+        : { ...PRESET_PERMISSIONS.read_only };
+      const deptScope = await resolveDepartmentScope(auth.actor.company_id, body.department_ids);
       if (deptScope && !Array.isArray(deptScope) && "error" in deptScope) {
         return NextResponse.json({ error: deptScope.error }, { status: 400 });
       }
-      const countRows = await sql(`SELECT COUNT(*)::int AS cnt FROM mcp_bot_token WHERE company_id = $1;`, [auth.owner.company_id]);
+      const countRows = await sql(`SELECT COUNT(*)::int AS cnt FROM mcp_bot_token WHERE company_id = $1;`, [auth.actor.company_id]);
       if (Number(countRows[0]?.cnt ?? 0) >= MAX_BOT_TOKENS_PER_COMPANY) {
         return NextResponse.json({ error: `Maximum ${MAX_BOT_TOKENS_PER_COMPANY} bots allowed` }, { status: 409 });
       }
@@ -269,7 +294,7 @@ export async function POST(
           INSERT INTO mcp_oauth_code (code_hash, client_id, company_id, owner_id, bot_name, preset, permissions, department_ids, redirect_uri, code_challenge, expires_at)
           VALUES ($1, $2, $3::uuid, $4::uuid, $5, $6, $7::jsonb, $8::uuid[], $9, $10, $11::timestamptz);
         `,
-        [code.hash, clientCheck.clientId, auth.owner.company_id, auth.owner.id, botName, permissions.preset, JSON.stringify(permissions), deptScope, clientCheck.redirectUri, String(body.code_challenge), expiresAt]
+        [code.hash, clientCheck.clientId, auth.actor.company_id, auth.actor.id, botName, permissions.preset, JSON.stringify(permissions), deptScope, clientCheck.redirectUri, String(body.code_challenge), expiresAt]
       );
       const target = new URL(clientCheck.redirectUri);
       target.searchParams.set("code", code.plaintext);
@@ -310,11 +335,25 @@ export async function POST(
         if (!verifyPkceS256(body.code_verifier, String(row.code_challenge))) {
           return oauthError("invalid_grant", "Invalid code_verifier");
         }
-        const ownerRows = await sql(
-          `SELECT w.name FROM company c JOIN website_user w ON w.id = c.main_admin_id AND w.company_id = c.id WHERE c.id = $1::uuid AND w.id = $2::uuid AND w.archived IS NOT TRUE LIMIT 1;`,
+        const actorRows = await sql(
+          `
+            SELECT w.name, (c.main_admin_id = w.id) AS is_owner
+            FROM company c
+            JOIN website_user w ON w.company_id = c.id
+            JOIN role r ON r.id = w.role_id AND r.company_id = w.company_id
+            WHERE c.id = $1::uuid
+              AND w.id = $2::uuid
+              AND w.archived IS NOT TRUE
+              AND (c.main_admin_id = w.id OR LOWER(r.name) = 'manager')
+            LIMIT 1;
+          `,
           [row.company_id, row.owner_id]
         );
-        if (!ownerRows.length) return oauthError("invalid_grant", "Owner inactive");
+        if (!actorRows.length) return oauthError("invalid_grant", "Authorizing user inactive");
+        const isOwnerActor = Boolean(actorRows[0].is_owner);
+        const effectivePermissions = isOwnerActor
+          ? normalizeBotPermissions(row.permissions, row.preset)
+          : { ...PRESET_PERMISSIONS.read_only };
         const access = generateBotToken();
         const refresh = generateRefreshToken();
         const expiresAt = new Date(Date.now() + OAUTH_ACCESS_TOKEN_TTL_SECONDS * 1000).toISOString();
@@ -330,7 +369,7 @@ export async function POST(
           }
           const ins = await client.query(
             `INSERT INTO mcp_bot_token (company_id, created_by_user_id, name, preset, permissions, department_ids, token_prefix, token_hash, oauth_client_id, refresh_token_hash, is_active, expires_at) VALUES ($1::uuid, $2::uuid, $3, $4, $5::jsonb, $6::uuid[], $7, $8, $9, $10, true, $11::timestamptz) RETURNING id;`,
-            [row.company_id, row.owner_id, row.bot_name, row.preset, JSON.stringify(row.permissions), row.department_ids, access.prefix, access.hash, clientId, refresh.hash, expiresAt]
+            [row.company_id, row.owner_id, row.bot_name, effectivePermissions.preset, JSON.stringify(effectivePermissions), row.department_ids, access.prefix, access.hash, clientId, refresh.hash, expiresAt]
           );
           tokenId = String(ins.rows[0].id);
           await client.query("COMMIT");
@@ -347,7 +386,7 @@ export async function POST(
           toolName: "token.created",
           category: "system",
           status: "ok",
-          summary: `Connected by ${ownerRows[0].name}`,
+          summary: `Connected by ${actorRows[0].name}`,
         });
         return NextResponse.json(
           { access_token: access.plaintext, token_type: "Bearer", expires_in: OAUTH_ACCESS_TOKEN_TTL_SECONDS, refresh_token: refresh.plaintext, scope: "mcp" },
@@ -364,8 +403,16 @@ export async function POST(
           `
             UPDATE mcp_bot_token t
             SET token_prefix = $1, token_hash = $2, refresh_token_hash = $3, expires_at = $4::timestamptz, updated_at = NOW()
-            FROM company c JOIN website_user owner ON owner.id = c.main_admin_id AND owner.company_id = c.id
-            WHERE t.company_id = c.id AND t.refresh_token_hash = $5 AND ($6 = '' OR t.oauth_client_id = $6) AND t.is_active IS TRUE AND owner.archived IS NOT TRUE
+            FROM company c
+            JOIN website_user owner ON owner.id = c.main_admin_id AND owner.company_id = c.id
+            JOIN website_user creator ON creator.company_id = c.id
+            WHERE t.company_id = c.id
+              AND creator.id = t.created_by_user_id
+              AND t.refresh_token_hash = $5
+              AND ($6 = '' OR t.oauth_client_id = $6)
+              AND t.is_active IS TRUE
+              AND owner.archived IS NOT TRUE
+              AND creator.archived IS NOT TRUE
             RETURNING t.id;
           `,
           [nextAccess.prefix, nextAccess.hash, nextRefresh.hash, expiresAt, hashSecret(body.refresh_token), clientId]
@@ -382,7 +429,7 @@ export async function POST(
 
     if (action === "bots") {
       if (!checkSameOrigin(request)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-      const auth = await requireCompanyOwner();
+      const auth = await requireBotManager();
       if (auth.status !== 200) return NextResponse.json({ error: auth.error }, { status: auth.status });
       await ensureMcpSchema();
       let body: Record<string, unknown>;
@@ -393,8 +440,10 @@ export async function POST(
       }
       const name = typeof body.name === "string" ? body.name.trim() : "";
       if (!name || name.length > 80) return NextResponse.json({ error: "Bot name must be 1 to 80 characters" }, { status: 400 });
-      const permissions = normalizeBotPermissions(body.permissions);
-      const deptScope = await resolveDepartmentScope(auth.owner.company_id, body.department_ids);
+      const permissions = auth.actor.is_owner
+        ? normalizeBotPermissions(body.permissions)
+        : { ...PRESET_PERMISSIONS.read_only };
+      const deptScope = await resolveDepartmentScope(auth.actor.company_id, body.department_ids);
       if (deptScope && !Array.isArray(deptScope) && "error" in deptScope) {
         return NextResponse.json({ error: deptScope.error }, { status: 400 });
       }
@@ -411,15 +460,15 @@ export async function POST(
       let token;
       try {
         await client.query("BEGIN");
-        await client.query("SELECT id FROM company WHERE id = $1 FOR UPDATE", [auth.owner.company_id]);
-        const cnt = await client.query(`SELECT COUNT(*)::int AS cnt FROM mcp_bot_token WHERE company_id = $1`, [auth.owner.company_id]);
+        await client.query("SELECT id FROM company WHERE id = $1 FOR UPDATE", [auth.actor.company_id]);
+        const cnt = await client.query(`SELECT COUNT(*)::int AS cnt FROM mcp_bot_token WHERE company_id = $1`, [auth.actor.company_id]);
         if (Number(cnt.rows[0]?.cnt ?? 0) >= MAX_BOT_TOKENS_PER_COMPANY) {
           await client.query("ROLLBACK");
           return NextResponse.json({ error: `Maximum ${MAX_BOT_TOKENS_PER_COMPANY} bots allowed` }, { status: 409 });
         }
         const ins = await client.query(
           `INSERT INTO mcp_bot_token (company_id, created_by_user_id, name, preset, permissions, department_ids, token_prefix, token_hash, is_active, expires_at) VALUES ($1, $2::uuid, $3, $4, $5::jsonb, $6::uuid[], $7, $8, true, $9::timestamptz) RETURNING id, name, preset, permissions, department_ids, token_prefix, is_active, expires_at, (oauth_client_id IS NOT NULL) AS is_oauth, last_used_at, created_at;`,
-          [auth.owner.company_id, auth.owner.id, name, permissions.preset, JSON.stringify(permissions), deptScope, generated.prefix, generated.hash, expiresAt]
+          [auth.actor.company_id, auth.actor.id, name, permissions.preset, JSON.stringify(permissions), deptScope, generated.prefix, generated.hash, expiresAt]
         );
         token = ins.rows[0];
         await client.query("COMMIT");
@@ -430,13 +479,13 @@ export async function POST(
         client.release();
       }
       await logBotActivity({
-        companyId: auth.owner.company_id,
+        companyId: auth.actor.company_id,
         tokenId: token.id,
         botName: name,
         toolName: "token.created",
         category: "system",
         status: "ok",
-        summary: `Created by ${auth.owner.name}`,
+        summary: `Created by ${auth.actor.name}`,
       });
       return NextResponse.json({ token, plaintext_token: generated.plaintext, endpoint_url: getMcpResourceUrl() }, { status: 201, headers: NO_STORE });
     }
@@ -456,7 +505,7 @@ export async function PATCH(
     const { action } = await context.params;
     if (action !== "bots") return NextResponse.json({ error: "Not found" }, { status: 404 });
     if (!checkSameOrigin(request)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    const auth = await requireCompanyOwner();
+    const auth = await requireBotManager();
     if (auth.status !== 200) return NextResponse.json({ error: auth.error }, { status: auth.status });
     await ensureMcpSchema();
     let body: Record<string, unknown>;
@@ -468,8 +517,15 @@ export async function PATCH(
     const id = typeof body.id === "string" ? body.id : "";
     if (!UUID_RE.test(id)) return NextResponse.json({ error: "Invalid id" }, { status: 400 });
     const curRows = await sql(
-      `SELECT id, name, preset, permissions, department_ids, is_active, expires_at FROM mcp_bot_token WHERE id = $1::uuid AND company_id = $2 LIMIT 1;`,
-      [id, auth.owner.company_id]
+      `
+        SELECT id, name, preset, permissions, department_ids, is_active, expires_at
+        FROM mcp_bot_token
+        WHERE id = $1::uuid
+          AND company_id = $2
+          AND ($3::boolean IS TRUE OR created_by_user_id = $4::uuid)
+        LIMIT 1;
+      `,
+      [id, auth.actor.company_id, auth.actor.is_owner, auth.actor.id]
     );
     if (!curRows.length) return NextResponse.json({ error: "Not found" }, { status: 404 });
     const cur = curRows[0];
@@ -477,17 +533,24 @@ export async function PATCH(
     if (body.action === "regenerate") {
       const generated = generateBotToken();
       const rows = await sql(
-        `UPDATE mcp_bot_token SET token_prefix = $1, token_hash = $2, updated_at = NOW() WHERE id = $3::uuid AND company_id = $4 RETURNING id, name, preset, permissions, department_ids, token_prefix, is_active, expires_at, (oauth_client_id IS NOT NULL) AS is_oauth, last_used_at, created_at;`,
-        [generated.prefix, generated.hash, id, auth.owner.company_id]
+        `
+          UPDATE mcp_bot_token
+          SET token_prefix = $1, token_hash = $2, updated_at = NOW()
+          WHERE id = $3::uuid
+            AND company_id = $4
+            AND ($5::boolean IS TRUE OR created_by_user_id = $6::uuid)
+          RETURNING id, name, preset, permissions, department_ids, token_prefix, is_active, expires_at, (oauth_client_id IS NOT NULL) AS is_oauth, last_used_at, created_at;
+        `,
+        [generated.prefix, generated.hash, id, auth.actor.company_id, auth.actor.is_owner, auth.actor.id]
       );
       await logBotActivity({
-        companyId: auth.owner.company_id,
+        companyId: auth.actor.company_id,
         tokenId: id,
         botName: String(cur.name),
         toolName: "token.regenerated",
         category: "system",
         status: "ok",
-        summary: `Regenerated by ${auth.owner.name}`,
+        summary: `Regenerated by ${auth.actor.name}`,
       });
       return NextResponse.json({ token: rows[0], plaintext_token: generated.plaintext }, { headers: NO_STORE });
     }
@@ -499,13 +562,14 @@ export async function PATCH(
           : null
         : String(cur.name);
     if (!nextName) return NextResponse.json({ error: "Bot name must be 1 to 80 characters" }, { status: 400 });
-    const nextPermissions =
-      body.permissions !== undefined
+    const nextPermissions = auth.actor.is_owner
+      ? body.permissions !== undefined
         ? normalizeBotPermissions(body.permissions, cur.preset)
-        : normalizeBotPermissions(cur.permissions, cur.preset);
+        : normalizeBotPermissions(cur.permissions, cur.preset)
+      : { ...PRESET_PERMISSIONS.read_only };
     let nextDeptIds: string[] | null = cur.department_ids;
     if (body.department_ids !== undefined) {
-      const scope = await resolveDepartmentScope(auth.owner.company_id, body.department_ids);
+      const scope = await resolveDepartmentScope(auth.actor.company_id, body.department_ids);
       if (scope && !Array.isArray(scope) && "error" in scope) {
         return NextResponse.json({ error: scope.error }, { status: 400 });
       }
@@ -524,18 +588,25 @@ export async function PATCH(
       }
     }
     const rows = await sql(
-      `UPDATE mcp_bot_token SET name = $1, preset = $2, permissions = $3::jsonb, department_ids = $4::uuid[], is_active = $5, expires_at = $6::timestamptz, updated_at = NOW() WHERE id = $7::uuid AND company_id = $8 RETURNING id, name, preset, permissions, department_ids, token_prefix, is_active, expires_at, (oauth_client_id IS NOT NULL) AS is_oauth, last_used_at, created_at;`,
-      [nextName, nextPermissions.preset, JSON.stringify(nextPermissions), nextDeptIds, nextActive, nextExpiresAt, id, auth.owner.company_id]
+      `
+        UPDATE mcp_bot_token
+        SET name = $1, preset = $2, permissions = $3::jsonb, department_ids = $4::uuid[], is_active = $5, expires_at = $6::timestamptz, updated_at = NOW()
+        WHERE id = $7::uuid
+          AND company_id = $8
+          AND ($9::boolean IS TRUE OR created_by_user_id = $10::uuid)
+        RETURNING id, name, preset, permissions, department_ids, token_prefix, is_active, expires_at, (oauth_client_id IS NOT NULL) AS is_oauth, last_used_at, created_at;
+      `,
+      [nextName, nextPermissions.preset, JSON.stringify(nextPermissions), nextDeptIds, nextActive, nextExpiresAt, id, auth.actor.company_id, auth.actor.is_owner, auth.actor.id]
     );
     const change = nextActive !== cur.is_active ? (nextActive ? "resumed" : "paused") : "updated";
     await logBotActivity({
-      companyId: auth.owner.company_id,
+      companyId: auth.actor.company_id,
       tokenId: id,
       botName: nextName,
       toolName: `token.${change}`,
       category: "system",
       status: "ok",
-      summary: `Token ${change} by ${auth.owner.name}`,
+      summary: `Token ${change} by ${auth.actor.name}`,
     });
     return NextResponse.json({ token: rows[0] }, { headers: NO_STORE });
   } catch (err) {
@@ -552,24 +623,30 @@ export async function DELETE(
     const { action } = await context.params;
     if (action !== "bots") return NextResponse.json({ error: "Not found" }, { status: 404 });
     if (!checkSameOrigin(request)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    const auth = await requireCompanyOwner();
+    const auth = await requireBotManager();
     if (auth.status !== 200) return NextResponse.json({ error: auth.error }, { status: auth.status });
     await ensureMcpSchema();
     const id = new URL(request.url).searchParams.get("id") ?? "";
     if (!UUID_RE.test(id)) return NextResponse.json({ error: "Invalid id" }, { status: 400 });
     const deleted = await sql(
-      `DELETE FROM mcp_bot_token WHERE id = $1::uuid AND company_id = $2 RETURNING id, name;`,
-      [id, auth.owner.company_id]
+      `
+        DELETE FROM mcp_bot_token
+        WHERE id = $1::uuid
+          AND company_id = $2
+          AND ($3::boolean IS TRUE OR created_by_user_id = $4::uuid)
+        RETURNING id, name;
+      `,
+      [id, auth.actor.company_id, auth.actor.is_owner, auth.actor.id]
     );
     if (!deleted.length) return NextResponse.json({ error: "Not found" }, { status: 404 });
     await logBotActivity({
-      companyId: auth.owner.company_id,
+      companyId: auth.actor.company_id,
       tokenId: null,
       botName: String(deleted[0].name),
       toolName: "token.deleted",
       category: "system",
       status: "ok",
-      summary: `Deleted by ${auth.owner.name}`,
+      summary: `Deleted by ${auth.actor.name}`,
     });
     return NextResponse.json({ deleted: true });
   } catch (err) {
