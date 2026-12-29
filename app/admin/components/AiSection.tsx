@@ -14,26 +14,34 @@ export default function AiSection() {
 
     const [editingId, setEditingId] = useState<string | null>(null);
     const [formProvider, setFormProvider] = useState<AiProvider>("gemini");
-    const [formLabel, setFormLabel] = useState("");
     const [formKey, setFormKey] = useState("");
     const [savingKey, setSavingKey] = useState(false);
     const [testingKeyId, setTestingKeyId] = useState<string | null>(null);
     const [deletingKeyId, setDeletingKeyId] = useState<string | null>(null);
 
-    const [trEnabled, setTrEnabled] = useState(false);
     const [trKeyId, setTrKeyId] = useState("");
     const [trModel, setTrModel] = useState("");
     const [trCustomModel, setTrCustomModel] = useState(false);
-    const [trPrompt, setTrPrompt] = useState("");
     const [savingFeature, setSavingFeature] = useState(false);
+    const [testingTranslation, setTestingTranslation] = useState(false);
+    const [trTestResult, setTrTestResult] = useState<{
+        ok: boolean;
+        latencyMs?: number;
+        error?: string;
+        samples?: {
+            enSource: string;
+            esResult: string;
+            esSource: string;
+            enResult: string;
+        };
+    } | null>(null);
 
     const applyConfig = useCallback((next: PublicAiConfig) => {
         setConfig(next);
         const tr = next.features.translation;
-        setTrEnabled(Boolean(tr.enabled));
         setTrKeyId(tr.key_id ?? "");
         setTrModel(tr.model ?? "");
-        setTrPrompt(tr.prompt ?? next.defaultPrompts.translation);
+        setTrCustomModel(false);
     }, []);
 
     useEffect(() => {
@@ -62,24 +70,17 @@ export default function AiSection() {
     const resetKeyForm = () => {
         setEditingId(null);
         setFormProvider("gemini");
-        setFormLabel("");
         setFormKey("");
     };
 
     const handleEditKey = (item: PublicAiKey) => {
         setEditingId(item.id);
         setFormProvider(item.provider);
-        setFormLabel(item.label);
         setFormKey("");
     };
 
     const handleSaveKey = async () => {
-        const label = formLabel.trim();
         const apiKey = formKey.trim();
-        if (!label) {
-            toast.error("Enter a name for this key");
-            return;
-        }
         if (!editingId && !apiKey) {
             toast.error("Enter an API key");
             return;
@@ -91,7 +92,6 @@ export default function AiSection() {
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
                     id: editingId ?? undefined,
-                    label,
                     provider: formProvider,
                     apiKey: apiKey || undefined,
                 }),
@@ -137,7 +137,6 @@ export default function AiSection() {
             if (trKeyId === item.id) {
                 setTrKeyId("");
                 setTrModel("");
-                setTrEnabled(false);
             }
             toast.success("API key deleted");
         } catch {
@@ -210,10 +209,10 @@ export default function AiSection() {
     const handleSelectTrKey = (nextKeyId: string) => {
         setTrKeyId(nextKeyId);
         setTrCustomModel(false);
+        setTrTestResult(null);
         const nextKey = config?.keys.find((k) => k.id === nextKeyId);
         if (!nextKey || !config) {
             setTrModel("");
-            setTrEnabled(false);
             return;
         }
         const meta = config.providers.find((p) => p.id === nextKey.provider);
@@ -226,12 +225,50 @@ export default function AiSection() {
         }
     };
 
-    const handleSaveTranslation = async () => {
-        if (trEnabled && !trKeyId) {
+    const handleTestTranslation = async () => {
+        if (!trKeyId) {
             toast.error("Select an API key first");
             return;
         }
-        if (trEnabled && !trModel.trim()) {
+        if (!trModel.trim()) {
+            toast.error("Select or enter a model");
+            return;
+        }
+        setTestingTranslation(true);
+        setTrTestResult(null);
+        try {
+            const res = await fetch("/api/admin/ai", {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    action: "test_translation",
+                    keyId: trKeyId,
+                    model: trModel.trim(),
+                }),
+            });
+            const data = await res.json();
+            if (!res.ok) {
+                const msg = data.error || "Translation test failed";
+                setTrTestResult({ ok: false, error: msg });
+                toast.error(msg);
+                return;
+            }
+            setTrTestResult(data);
+            if (data.ok) {
+                toast.success(`Translation OK (${data.latencyMs} ms)`);
+            } else {
+                toast.error(data.error || "Translation test failed");
+            }
+        } catch {
+            setTrTestResult({ ok: false, error: "Network error" });
+            toast.error("Translation test failed");
+        } finally {
+            setTestingTranslation(false);
+        }
+    };
+
+    const handleSaveTranslation = async () => {
+        if (trKeyId && !trModel.trim()) {
             toast.error("Select or enter a model");
             return;
         }
@@ -242,10 +279,8 @@ export default function AiSection() {
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
                     feature: "translation",
-                    enabled: trEnabled,
                     key_id: trKeyId || null,
-                    model: trModel.trim(),
-                    prompt: trPrompt,
+                    model: trKeyId ? trModel.trim() : "",
                 }),
             });
             const data = await res.json();
@@ -279,7 +314,7 @@ export default function AiSection() {
                     <div>
                         <h2 className="pa-card-title">API Keys</h2>
                         <p className="pa-card-sub">
-                            Add encrypted keys for Gemini, DeepSeek, OpenAI, or Grok, then assign them to features below.
+                            Connect Gemini, DeepSeek, OpenAI, or Grok API keys.
                         </p>
                     </div>
                     <span className={`pa-badge ${(config?.keys.length ?? 0) > 0 ? "is-success" : "is-neutral"}`}>
@@ -292,8 +327,7 @@ export default function AiSection() {
                         <table className="pa-table">
                             <thead>
                                 <tr>
-                                    <th>Provider</th>
-                                    <th>Label</th>
+                                    <th>AI Provider</th>
                                     <th>Key</th>
                                     <th>Status</th>
                                     <th>Actions</th>
@@ -304,13 +338,10 @@ export default function AiSection() {
                                     const inUse = config.features.translation.key_id === item.id && config.features.translation.enabled;
                                     return (
                                         <tr key={item.id}>
-                                            <td>
-                                                <span className="pa-badge is-brand">
-                                                    {providerLabel(config, item.provider)}
-                                                </span>
-                                            </td>
                                             <td style={{ fontWeight: 600 }}>
-                                                {item.label}
+                                                <span className="pa-badge is-brand">
+                                                    {item.label}
+                                                </span>
                                                 {inUse && (
                                                     <span className="pa-badge is-purple" style={{ marginLeft: 8 }}>
                                                         Translation
@@ -404,29 +435,18 @@ export default function AiSection() {
                         </div>
 
                         <div className="pa-field">
-                            <label className="pa-field-label">Label</label>
+                            <label className="pa-field-label">
+                                API Key {editingId ? "(leave blank to keep current)" : ""}
+                            </label>
                             <input
-                                type="text"
+                                type="password"
+                                autoComplete="new-password"
                                 className="pa-input"
-                                placeholder="e.g. Gemini Production"
-                                value={formLabel}
-                                onChange={(e) => setFormLabel(e.target.value)}
+                                placeholder={editingId ? "••••••••••••" : (selectedProviderMeta?.keyPlaceholder ?? "API key")}
+                                value={formKey}
+                                onChange={(e) => setFormKey(e.target.value)}
                             />
                         </div>
-                    </div>
-
-                    <div className="pa-field">
-                        <label className="pa-field-label">
-                            API Key {editingId ? "(leave blank to keep current)" : ""}
-                        </label>
-                        <input
-                            type="password"
-                            autoComplete="new-password"
-                            className="pa-input"
-                            placeholder={editingId ? "••••••••••••" : (selectedProviderMeta?.keyPlaceholder ?? "API key")}
-                            value={formKey}
-                            onChange={(e) => setFormKey(e.target.value)}
-                        />
                     </div>
 
                     <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
@@ -456,23 +476,13 @@ export default function AiSection() {
                     <div>
                         <h2 className="pa-card-title">Translation</h2>
                         <p className="pa-card-sub">
-                            Bidirectional EN ↔ ES translation for Action Tracker entries, Findings, Tasks, and Handoff notes. Everyone writes in their native language and sees entries in their selected interface language; originals are preserved and cached in PostgreSQL.
+                            Automatic EN ↔ ES translation for Action Tracker, Findings, Tasks, and Handoff notes. Everyone writes and reads in their own language.
                         </p>
                     </div>
                     <span className={`pa-badge ${config?.features.translation.enabled ? "is-success" : "is-neutral"}`}>
                         {config?.features.translation.enabled ? "Active" : "Disabled"}
                     </span>
                 </div>
-
-                <label className="pa-switch-row" style={{ cursor: (config?.keys.length ?? 0) > 0 ? "pointer" : "not-allowed" }}>
-                    <div style={{ fontSize: 13, fontWeight: 600 }}>Enable Bidirectional Translation (EN ↔ ES)</div>
-                    <input
-                        type="checkbox"
-                        disabled={(config?.keys.length ?? 0) === 0}
-                        checked={trEnabled}
-                        onChange={(e) => setTrEnabled(e.target.checked)}
-                    />
-                </label>
 
                 <div className="pa-grid-2">
                     <div className="pa-field">
@@ -483,10 +493,10 @@ export default function AiSection() {
                             onChange={(e) => handleSelectTrKey(e.target.value)}
                             disabled={(config?.keys.length ?? 0) === 0}
                         >
-                            <option value="">Select a saved key...</option>
+                            <option value="">Disabled (none)</option>
                             {(config?.keys ?? []).map((item) => (
                                 <option key={item.id} value={item.id}>
-                                    {providerLabel(config, item.provider)} · {item.label}
+                                    {item.label}
                                 </option>
                             ))}
                         </select>
@@ -494,51 +504,41 @@ export default function AiSection() {
 
                     <div className="pa-field">
                         <label className="pa-field-label">Model</label>
-                        <div style={{ display: "flex", gap: 8 }}>
-                            <select
-                                className="pa-select"
-                                style={{ flex: 1 }}
-                                value={isCustomModelActive ? "__custom__" : trModel}
-                                disabled={!selectedTrKey}
-                                onChange={(e) => {
-                                    const val = e.target.value;
-                                    if (val === "__custom__") {
-                                        setTrCustomModel(true);
-                                    } else {
-                                        setTrCustomModel(false);
-                                        setTrModel(val);
-                                    }
-                                }}
-                            >
-                                {!selectedTrKey && <option value="">Select a key first</option>}
-                                {selectedTrKey && !trModel && <option value="">Select a model...</option>}
-                                {liveModels.length > 0 && (
-                                    <optgroup label={`From ${providerLabel(config, selectedTrKey!.provider)} API (${liveModels.length})`}>
-                                        {liveModels.map((m) => (
-                                            <option key={m} value={m}>{m}</option>
-                                        ))}
-                                    </optgroup>
-                                )}
-                                {presetModels.length > 0 && (
-                                    <optgroup label={liveModels.length > 0 ? "Other presets" : "Presets (click Refresh to load live list)"}>
-                                        {presetModels.map((m) => (
-                                            <option key={m} value={m}>{m}</option>
-                                        ))}
-                                    </optgroup>
-                                )}
-                                {selectedTrKey && (
-                                    <option value="__custom__">Custom model ID...</option>
-                                )}
-                            </select>
-                            <button
-                                type="button"
-                                className="pa-btn pa-btn-outline pa-btn-sm"
-                                disabled={!selectedTrKey || testingKeyId === selectedTrKey.id}
-                                onClick={() => selectedTrKey && void handleTestKey(selectedTrKey.id)}
-                            >
-                                {testingKeyId === selectedTrKey?.id ? "Loading..." : "Refresh"}
-                            </button>
-                        </div>
+                        <select
+                            className="pa-select"
+                            value={isCustomModelActive ? "__custom__" : trModel}
+                            disabled={!selectedTrKey}
+                            onChange={(e) => {
+                                const val = e.target.value;
+                                setTrTestResult(null);
+                                if (val === "__custom__") {
+                                    setTrCustomModel(true);
+                                } else {
+                                    setTrCustomModel(false);
+                                    setTrModel(val);
+                                }
+                            }}
+                        >
+                            {!selectedTrKey && <option value="">Select a key first</option>}
+                            {selectedTrKey && !trModel && <option value="">Select a model...</option>}
+                            {liveModels.length > 0 && (
+                                <optgroup label={`From ${providerLabel(config, selectedTrKey!.provider)} API (${liveModels.length})`}>
+                                    {liveModels.map((m) => (
+                                        <option key={m} value={m}>{m}</option>
+                                    ))}
+                                </optgroup>
+                            )}
+                            {presetModels.length > 0 && (
+                                <optgroup label={liveModels.length > 0 ? "Other presets" : "Presets"}>
+                                    {presetModels.map((m) => (
+                                        <option key={m} value={m}>{m}</option>
+                                    ))}
+                                </optgroup>
+                            )}
+                            {selectedTrKey && (
+                                <option value="__custom__">Custom model ID...</option>
+                            )}
+                        </select>
                         {selectedTrKey && isCustomModelActive && (
                             <input
                                 type="text"
@@ -548,40 +548,43 @@ export default function AiSection() {
                                     config?.providers.find((p) => p.id === selectedTrKey.provider)?.defaultModel ?? "Enter model ID"
                                 }
                                 value={trModel}
-                                onChange={(e) => setTrModel(e.target.value)}
+                                onChange={(e) => {
+                                    setTrTestResult(null);
+                                    setTrModel(e.target.value);
+                                }}
                             />
                         )}
-                        <span className="pa-field-hint">
-                            {selectedTrKey
-                                ? liveModels.length > 0
-                                    ? `${liveModels.length} live models loaded from ${providerLabel(config, selectedTrKey.provider)} API.`
-                                    : "Click Refresh to fetch the live model list from the provider API."
-                                : "Choose a saved API key to load available models."}
-                        </span>
+                        {selectedTrKey && liveModels.length > 0 && (
+                            <span className="pa-field-hint">
+                                {liveModels.length} models available.
+                            </span>
+                        )}
                     </div>
                 </div>
 
-                <div className="pa-field">
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-                        <label className="pa-field-label" style={{ margin: 0 }}>Translation Instructions</label>
-                        <button
-                            type="button"
-                            className="pa-btn pa-btn-soft pa-btn-sm"
-                            onClick={() => config && setTrPrompt(config.defaultPrompts.translation)}
-                        >
-                            Reset default
-                        </button>
+                {trTestResult && (
+                    <div className={`pa-banner ${trTestResult.ok ? "is-success" : "is-warning"}`}>
+                        <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                            <p className="pa-banner-title">
+                                {trTestResult.ok
+                                    ? `Test passed${trTestResult.latencyMs ? ` · ${trTestResult.latencyMs} ms` : ""}`
+                                    : "Test failed"}
+                            </p>
+                            {trTestResult.ok && trTestResult.samples ? (
+                                <div className="pa-banner-desc" style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                                    <div>
+                                        <strong>EN → ES:</strong> {trTestResult.samples.enSource} → {trTestResult.samples.esResult}
+                                    </div>
+                                    <div>
+                                        <strong>ES → EN:</strong> {trTestResult.samples.esSource} → {trTestResult.samples.enResult}
+                                    </div>
+                                </div>
+                            ) : (
+                                <p className="pa-banner-desc">{trTestResult.error || "Unknown error"}</p>
+                            )}
+                        </div>
                     </div>
-                    <textarea
-                        className="pa-textarea"
-                        rows={5}
-                        value={trPrompt}
-                        onChange={(e) => setTrPrompt(e.target.value)}
-                    />
-                    <span className="pa-field-hint">
-                        Sent as the system instruction for every translation batch.
-                    </span>
-                </div>
+                )}
 
                 <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
                     <button
@@ -590,7 +593,15 @@ export default function AiSection() {
                         disabled={savingFeature}
                         onClick={() => void handleSaveTranslation()}
                     >
-                        {savingFeature ? "Saving..." : "Save Translation Settings"}
+                        {savingFeature ? "Saving..." : "Save"}
+                    </button>
+                    <button
+                        type="button"
+                        className="pa-btn pa-btn-outline"
+                        disabled={!selectedTrKey || !trModel.trim() || testingTranslation}
+                        onClick={() => void handleTestTranslation()}
+                    >
+                        {testingTranslation ? "Testing..." : "Test"}
                     </button>
                 </div>
             </div>

@@ -156,18 +156,30 @@ function defaultAiSettings(): StoredAiSettings {
     };
 }
 
+function assignProviderLabels(keys: StoredAiKey[]): StoredAiKey[] {
+    const totals: Record<AiProvider, number> = { gemini: 0, deepseek: 0, openai: 0, grok: 0 };
+    for (const k of keys) totals[k.provider] += 1;
+    const seen: Record<AiProvider, number> = { gemini: 0, deepseek: 0, openai: 0, grok: 0 };
+    return keys.map((k) => {
+        seen[k.provider] += 1;
+        const base = getProviderMeta(k.provider).label;
+        const label = totals[k.provider] > 1 ? `${base} ${seen[k.provider]}` : base;
+        return k.label === label ? k : { ...k, label };
+    });
+}
+
 function normalizeAiSettings(raw: Partial<StoredAiSettings> | null | undefined): StoredAiSettings {
     const base = defaultAiSettings();
-    const keys = Array.isArray(raw?.keys)
+    const rawKeys = Array.isArray(raw?.keys)
         ? raw.keys.filter(
             (k): k is StoredAiKey =>
                 Boolean(k) &&
                 typeof k.id === "string" &&
-                typeof k.label === "string" &&
                 isAiProvider(k.provider) &&
                 typeof k.api_key_enc === "string"
         )
         : [];
+    const keys = assignProviderLabels(rawKeys);
     const rawTr = raw?.features?.translation;
     const keyId = typeof rawTr?.key_id === "string" && keys.some((k) => k.id === rawTr.key_id)
         ? rawTr.key_id
@@ -179,9 +191,7 @@ function normalizeAiSettings(raw: Partial<StoredAiSettings> | null | undefined):
                 enabled: rawTr?.enabled === true && Boolean(keyId),
                 key_id: keyId,
                 model: typeof rawTr?.model === "string" ? rawTr.model.trim() : "",
-                prompt: typeof rawTr?.prompt === "string" && rawTr.prompt.trim()
-                    ? rawTr.prompt
-                    : base.features.translation.prompt,
+                prompt: base.features.translation.prompt,
             },
         },
     };
@@ -220,17 +230,12 @@ export async function getPublicAiConfig(): Promise<PublicAiConfig> {
 }
 
 export async function upsertAiKey(
-    input: { id?: string; label: string; provider: AiProvider; apiKey?: string },
+    input: { id?: string; provider: AiProvider; apiKey?: string },
     updatedBy?: string
 ): Promise<StoredAiSettings> {
     const cfg = await getAiConfig();
     const now = new Date().toISOString();
-    const label = input.label.trim();
     const trimmedKey = input.apiKey?.trim() ?? "";
-
-    if (!label) {
-        throw new Error("Key label is required");
-    }
 
     if (input.id) {
         const idx = cfg.keys.findIndex((k) => k.id === input.id);
@@ -243,7 +248,6 @@ export async function upsertAiKey(
         const probe = secretToTest ? await fetchProviderModels(input.provider, secretToTest) : null;
         cfg.keys[idx] = {
             ...existing,
-            label,
             provider: input.provider,
             api_key_enc: trimmedKey ? encryptPlatformSecret(trimmedKey) : existing.api_key_enc,
             updated_at: now,
@@ -266,7 +270,7 @@ export async function upsertAiKey(
         const probe = await fetchProviderModels(input.provider, trimmedKey);
         cfg.keys.push({
             id: crypto.randomUUID(),
-            label,
+            label: getProviderMeta(input.provider).label,
             provider: input.provider,
             api_key_enc: encryptPlatformSecret(trimmedKey),
             created_at: now,
@@ -278,6 +282,7 @@ export async function upsertAiKey(
         });
     }
 
+    cfg.keys = assignProviderLabels(cfg.keys);
     await setPlatformSetting(AI_SETTINGS_KEY, cfg, updatedBy);
     return cfg;
 }
@@ -291,7 +296,7 @@ export async function deleteAiKey(
     if (nextKeys.length === cfg.keys.length) {
         throw new Error("API key not found");
     }
-    cfg.keys = nextKeys;
+    cfg.keys = assignProviderLabels(nextKeys);
     if (cfg.features.translation.key_id === keyId) {
         cfg.features.translation.key_id = null;
         cfg.features.translation.enabled = false;
@@ -302,19 +307,16 @@ export async function deleteAiKey(
 
 export async function saveAiFeatureConfig(
     feature: AiFeatureKey,
-    input: { enabled: boolean; key_id: string | null; model: string; prompt?: string },
+    input: { key_id: string | null; model: string },
     updatedBy?: string
 ): Promise<StoredAiSettings> {
     const cfg = await getAiConfig();
     const keyId = input.key_id?.trim() || null;
     const model = input.model?.trim() || "";
-    const prompt = typeof input.prompt === "string" && input.prompt.trim()
-        ? input.prompt.trim()
-        : DEFAULT_TRANSLATION_PROMPT;
 
-    if (input.enabled) {
-        if (!keyId || !cfg.keys.some((k) => k.id === keyId)) {
-            throw new Error("Select a saved API key before enabling translation");
+    if (keyId) {
+        if (!cfg.keys.some((k) => k.id === keyId)) {
+            throw new Error("Selected API key not found");
         }
         if (!model) {
             throw new Error("Model name is required");
@@ -322,10 +324,10 @@ export async function saveAiFeatureConfig(
     }
 
     cfg.features[feature] = {
-        enabled: Boolean(input.enabled && keyId && model),
+        enabled: Boolean(keyId && model),
         key_id: keyId,
-        model,
-        prompt,
+        model: keyId ? model : "",
+        prompt: DEFAULT_TRANSLATION_PROMPT,
     };
     await setPlatformSetting(AI_SETTINGS_KEY, cfg, updatedBy);
     return cfg;
@@ -447,7 +449,7 @@ export async function resolveAiFeature(feature: AiFeatureKey): Promise<ResolvedA
         provider: key.provider,
         apiKey,
         model: feat.model,
-        prompt: feat.prompt || DEFAULT_TRANSLATION_PROMPT,
+        prompt: DEFAULT_TRANSLATION_PROMPT,
         baseUrl: meta.baseUrl,
     };
 }

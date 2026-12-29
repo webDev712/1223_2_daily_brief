@@ -9,6 +9,7 @@ import {
     testAiKey,
     upsertAiKey,
 } from "@/lib/platformAi";
+import { testTranslationWithModel } from "@/lib/aiClient";
 
 const NO_STORE = { "Cache-Control": "no-store" };
 
@@ -32,21 +33,17 @@ export async function POST(request: NextRequest) {
     try {
         const body = await request.json();
         const id = typeof body.id === "string" && body.id.trim() ? body.id.trim() : undefined;
-        const label = typeof body.label === "string" ? body.label.trim() : "";
         const provider = body.provider;
         const apiKey = typeof body.apiKey === "string" ? body.apiKey.trim() : undefined;
 
         if (!isAiProvider(provider)) {
             return NextResponse.json({ error: "Invalid AI provider" }, { status: 400, headers: NO_STORE });
         }
-        if (!label) {
-            return NextResponse.json({ error: "Key label is required" }, { status: 400, headers: NO_STORE });
-        }
         if (!id && !apiKey) {
             return NextResponse.json({ error: "API key is required" }, { status: 400, headers: NO_STORE });
         }
 
-        const saved = await upsertAiKey({ id, label, provider, apiKey }, authCheck.admin.email);
+        const saved = await upsertAiKey({ id, provider, apiKey }, authCheck.admin.email);
         return NextResponse.json(serializeAiConfig(saved), { headers: NO_STORE });
     } catch (error) {
         const message = error instanceof Error ? error.message : "Failed to save API key";
@@ -67,10 +64,8 @@ export async function PUT(request: NextRequest) {
         const saved = await saveAiFeatureConfig(
             "translation",
             {
-                enabled: body.enabled === true,
                 key_id: typeof body.key_id === "string" ? body.key_id : null,
                 model: typeof body.model === "string" ? body.model : "",
-                prompt: typeof body.prompt === "string" ? body.prompt : undefined,
             },
             authCheck.admin.email
         );
@@ -90,6 +85,14 @@ export async function PATCH(request: NextRequest) {
         const keyId = typeof body.keyId === "string" ? body.keyId.trim() : "";
         if (!keyId) {
             return NextResponse.json({ error: "keyId is required" }, { status: 400, headers: NO_STORE });
+        }
+        if (body.action === "test_translation") {
+            const model = typeof body.model === "string" ? body.model.trim() : "";
+            if (!model) {
+                return NextResponse.json({ error: "model is required" }, { status: 400, headers: NO_STORE });
+            }
+            const result = await testTranslationWithModel(keyId, model);
+            return NextResponse.json(result, { headers: NO_STORE });
         }
         const result = await testAiKey(keyId, authCheck.admin.email);
         return NextResponse.json(

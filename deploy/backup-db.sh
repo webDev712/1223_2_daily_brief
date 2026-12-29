@@ -2,7 +2,14 @@
 set -euo pipefail
 umask 077
 
-DEPLOY_ROOT="${DEPLOY_ROOT:-$HOME/dailybrief}"
+SCRIPT_PARENT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+if [[ -z "${DEPLOY_ROOT:-}" ]]; then
+  if [[ -f "$SCRIPT_PARENT/shared/runtime.env" ]]; then
+    DEPLOY_ROOT="$SCRIPT_PARENT"
+  else
+    DEPLOY_ROOT="$HOME/dailybrief"
+  fi
+fi
 RUNTIME_ENV="$DEPLOY_ROOT/shared/runtime.env"
 BACKUP_DIR="$DEPLOY_ROOT/backups/daily"
 LOCK_FILE="$DEPLOY_ROOT/backups/.backup-db.lock"
@@ -58,7 +65,13 @@ PY
 export PGPASSFILE="$PGPASS_TMP"
 chmod 600 "$PGPASS_TMP"
 
-timeout 600 pg_dump --format=custom --no-owner --no-acl --file="$DUMP_TMP"
+timeout 600 pg_dump \
+  --format=custom \
+  --no-owner \
+  --no-acl \
+  --exclude-table-data='*.webvisor_batches' \
+  --exclude-table-data='*.webvisor_sessions' \
+  --file="$DUMP_TMP"
 timeout 300 pg_restore --file=/dev/null "$DUMP_TMP"
 
 chmod 600 "$DUMP_TMP"

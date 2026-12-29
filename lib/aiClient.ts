@@ -1,7 +1,8 @@
 import crypto from "crypto";
 import { after } from "next/server";
 import sql from "@/lib/db";
-import { resolveAiFeature, type ResolvedAiFeature } from "@/lib/platformAi";
+import { getAiConfig, getProviderMeta, resolveAiFeature, DEFAULT_TRANSLATION_PROMPT, type ResolvedAiFeature } from "@/lib/platformAi";
+import { decryptPlatformSecret } from "@/lib/platformAdmin";
 
 export type TranslationLocale = "en" | "es";
 
@@ -195,19 +196,14 @@ function chunkTexts(texts: string[]): string[][] {
     return chunks;
 }
 
-export async function translateBilingual(
+export async function translateBilingualWithConfig(
+    config: ResolvedAiFeature,
     texts: string[]
 ): Promise<{
-    available: boolean;
-    provider?: string;
-    model?: string;
+    provider: string;
+    model: string;
     translations: Record<string, Partial<Record<TranslationLocale, string>>>;
 }> {
-    const config = await resolveAiFeature("translation");
-    if (!config) {
-        return { available: false, translations: {} };
-    }
-
     const systemPrompt = [
         config.prompt,
         "Respond strictly with a valid JSON object mapping each input string key (\"0\", \"1\", ...) to an object {\"en\": \"...\", \"es\": \"...\"} containing the English and Spanish versions.",
@@ -256,11 +252,95 @@ export async function translateBilingual(
     }
 
     return {
-        available: true,
         provider: config.provider,
         model: config.model,
         translations,
     };
+}
+
+export async function translateBilingual(
+    texts: string[]
+): Promise<{
+    available: boolean;
+    provider?: string;
+    model?: string;
+    translations: Record<string, Partial<Record<TranslationLocale, string>>>;
+}> {
+    const config = await resolveAiFeature("translation");
+    if (!config) {
+        return { available: false, translations: {} };
+    }
+    const result = await translateBilingualWithConfig(config, texts);
+    return {
+        available: true,
+        ...result,
+    };
+}
+
+export async function testTranslationWithModel(
+    keyId: string,
+    model: string
+): Promise<{
+    ok: boolean;
+    latencyMs: number;
+    error?: string;
+    samples?: {
+        enSource: string;
+        esResult: string;
+        esSource: string;
+        enResult: string;
+    };
+}> {
+    const started = Date.now();
+    const cfg = await getAiConfig();
+    const key = cfg.keys.find((k) => k.id === keyId);
+    if (!key) {
+        return { ok: false, latencyMs: Date.now() - started, error: "Selected API key not found" };
+    }
+    const apiKey = decryptPlatformSecret(key.api_key_enc);
+    if (!apiKey) {
+        return { ok: false, latencyMs: Date.now() - started, error: "Failed to decrypt stored key" };
+    }
+    const trimmedModel = model.trim();
+    if (!trimmedModel) {
+        return { ok: false, latencyMs: Date.now() - started, error: "Model name is required" };
+    }
+
+    const enSource = "Press #3 is leaking steam, check before 2 PM.";
+    const esSource = "Falta detergente en la lavadora 2.";
+
+    try {
+        const result = await translateBilingualWithConfig(
+            {
+                provider: key.provider,
+                apiKey,
+                model: trimmedModel,
+                prompt: DEFAULT_TRANSLATION_PROMPT,
+                baseUrl: getProviderMeta(key.provider).baseUrl,
+            },
+            [enSource, esSource]
+        );
+        const esResult = result.translations[enSource]?.es;
+        const enResult = result.translations[esSource]?.en;
+        if (!esResult || !enResult) {
+            return {
+                ok: false,
+                latencyMs: Date.now() - started,
+                error: "Model responded without valid EN/ES JSON translations",
+            };
+        }
+        return {
+            ok: true,
+            latencyMs: Date.now() - started,
+            samples: { enSource, esResult, esSource, enResult },
+        };
+    } catch (error) {
+        return {
+            ok: false,
+            latencyMs: Date.now() - started,
+            error: error instanceof Error ? error.message : "Translation test failed",
+        };
+    }
 }
 
 async function saveBilingualCache(
