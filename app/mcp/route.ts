@@ -4,10 +4,12 @@ import {
   MCP_CORS_HEADERS,
   authenticateBotToken,
   checkBotRequestRateLimit,
+  createMcpSessionId,
   getClientIp,
   getOAuthIssuer,
   handleMcpRequest,
   isAuthFailureRateLimited,
+  isStaleMcpSessionId,
   readLimitedText,
   recordAuthFailure,
 } from "@/lib/mcp";
@@ -75,11 +77,24 @@ export async function POST(request: Request) {
         { status: 400, headers: MCP_CORS_HEADERS }
       );
     }
-    const result = await handleMcpRequest(authCtx, body);
-    if (result.status === 202 || result.payload === null) {
-      return new NextResponse(null, { status: 202, headers: MCP_CORS_HEADERS });
+    const isInit =
+      Boolean(body && typeof body === "object" && !Array.isArray(body) && (body as Record<string, unknown>).method === "initialize") ||
+      (Array.isArray(body) && body.some((item) => item && typeof item === "object" && (item as Record<string, unknown>).method === "initialize"));
+    const incomingSessionId = request.headers.get("mcp-session-id");
+    if (!isInit && isStaleMcpSessionId(incomingSessionId)) {
+      return NextResponse.json(
+        { jsonrpc: "2.0", error: { code: -32000, message: "Session expired" }, id: null },
+        { status: 404, headers: MCP_CORS_HEADERS }
+      );
     }
-    return NextResponse.json(result.payload, { status: result.status, headers: MCP_CORS_HEADERS });
+    const result = await handleMcpRequest(authCtx, body);
+    const responseHeaders: Record<string, string> = isInit
+      ? { ...MCP_CORS_HEADERS, "Mcp-Session-Id": createMcpSessionId() }
+      : MCP_CORS_HEADERS;
+    if (result.status === 202 || result.payload === null) {
+      return new NextResponse(null, { status: 202, headers: responseHeaders });
+    }
+    return NextResponse.json(result.payload, { status: result.status, headers: responseHeaders });
   } catch (err) {
     console.error("MCP endpoint error", err);
     return NextResponse.json(

@@ -2,7 +2,7 @@ import crypto from "crypto";
 import { NextRequest } from "next/server";
 import sql, { pool } from "@/lib/db";
 import { getCurrentUser, runAsBot } from "@/lib/auth";
-import { companyDate, maskToWorkingDays } from "@/lib/date";
+import { companyDate, getDeadlineDelayMinutes, maskToWorkingDays } from "@/lib/date";
 import {
   getBriefCalendarSummary,
   getBriefPerformanceSummary,
@@ -37,7 +37,7 @@ import { POST as briefPost } from "@/app/api/brief/route";
 import { POST as updateBriefPost } from "@/app/api/update_todays_brief/route";
 import { PATCH as handoffBriefPatch } from "@/app/api/handoffBrief/route";
 import { GET as dailyLogGet, POST as dailyLogPost, DELETE as dailyLogDelete } from "@/app/api/daily_log/route";
-import { GET as ppohGet, POST as ppohPost } from "@/app/api/ppohMaster/route";
+import { POST as ppohPost } from "@/app/api/ppohMaster/route";
 import { GET as ppohEmployeeGet, PATCH as ppohEmployeePatch } from "@/app/api/ppohMaster/employee/route";
 import { GET as ppohBelow90Get, PATCH as ppohBelow90Patch } from "@/app/api/ppohMaster/below90/route";
 
@@ -111,8 +111,21 @@ export const MCP_CORS_HEADERS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "POST, OPTIONS, DELETE",
   "Access-Control-Allow-Headers": "Authorization, Content-Type, Accept, Mcp-Session-Id",
+  "Access-Control-Expose-Headers": "Mcp-Session-Id",
   "Cache-Control": "no-store",
 };
+
+export const MCP_SCHEMA_VERSION = "2.1.0";
+export const MCP_SESSION_PREFIX = `db_mcp_s_${MCP_SCHEMA_VERSION}_`;
+
+export function createMcpSessionId(): string {
+  return `${MCP_SESSION_PREFIX}${crypto.randomBytes(12).toString("hex")}`;
+}
+
+export function isStaleMcpSessionId(sessionId: string | null): boolean {
+  if (!sessionId) return false;
+  return sessionId.startsWith("db_mcp_s_") && !sessionId.startsWith(MCP_SESSION_PREFIX);
+}
 
 const VALID_PRESETS = new Set<string>(PRESET_LIST);
 const TOKEN_PREFIX = "db_mcp_";
@@ -821,12 +834,148 @@ const ATTENTION_TYPES = new Set<AttentionType>([
   "finding",
 ]);
 
+function formatBriefReportForMcp(
+  r: Record<string, unknown>,
+  briefDate: string,
+  briefFreezed: boolean,
+  today: string,
+  timezone: string,
+  now: Date,
+  includeDescriptions: boolean
+) {
+  const checked = r.checked === true;
+  const checkBefore = typeof r.check_before === "string" && r.check_before ? r.check_before : null;
+  const timestamp = r.timestamp ? String(r.timestamp) : null;
+  const refTime = checked && timestamp ? new Date(timestamp) : now;
+  const delayMinutes = checkBefore
+    ? getDeadlineDelayMinutes(checkBefore, timezone, Number.isNaN(refTime.getTime()) ? now : refTime, briefDate)
+    : 0;
+  const isMissed = !checked && (briefFreezed || briefDate < today);
+  const isOverdue = !checked && !briefFreezed && briefDate === today && Boolean(checkBefore) && delayMinutes > 0;
+  const isLate = checked && Boolean(checkBefore) && Boolean(timestamp) && delayMinutes > 0;
+  const status = isMissed
+    ? "missed"
+    : isOverdue
+      ? "overdue"
+      : isLate
+        ? "late"
+        : checked
+          ? "completed"
+          : "pending";
+  const out: Record<string, unknown> = {
+    id: r.id,
+    report_id: r.report_id ?? null,
+    name: r.name,
+    checked,
+    status,
+    is_missed: isMissed,
+    is_overdue: isOverdue,
+    is_late: isLate,
+    late_by_minutes: isLate || isOverdue ? delayMinutes : null,
+    holder_id: r.holder_id ?? null,
+    holder_name: r.holder_name ?? null,
+    planned_holder_id: r.planned_holder_id ?? null,
+    planned_holder_name: r.planned_holder_name ?? null,
+    completed_by: r.completed_by ?? null,
+    completed_by_name: r.completed_by_name ?? null,
+    check_before: checkBefore,
+    timestamp,
+    text: r.text ?? "",
+    metric: r.metric ?? null,
+    metric_range_from: r.metric_range_from ?? null,
+    metric_range_to: r.metric_range_to ?? null,
+    day_time: r.day_time ?? null,
+    shift_name: r.shift_name ?? null,
+    source: r.source ?? null,
+    transferred_from: r.transferred_from ?? null,
+    is_time_off_cover: r.is_time_off_cover === true,
+  };
+  if (includeDescriptions) {
+    out.description = r.description ?? null;
+    if (r.external_payload !== undefined) out.external_payload = r.external_payload;
+  }
+  return out;
+}
+
+function formatBriefForMcp(
+  brief: SavedBrief,
+  today: string,
+  timezone: string,
+  now: Date,
+  includeDescriptions: boolean
+) {
+  const rawReports = Array.isArray(brief.reports) ? (brief.reports as unknown as Record<string, unknown>[]) : [];
+  const reports = rawReports.map((r) =>
+    formatBriefReportForMcp(r, brief.date, Boolean(brief.freezed), today, timezone, now, includeDescriptions)
+  );
+  const rawTasks = Array.isArray(brief.tasks) ? (brief.tasks as unknown as Record<string, unknown>[]) : [];
+  const tasks = rawTasks.map((t) => ({
+    id: t.id,
+    text: t.text,
+    checked: t.checked === true,
+    task_type: t.task_type ?? null,
+    roll_to_next_brief: t.roll_to_next_brief === true,
+    user_id: t.user_id ?? null,
+    author_name: t.author_name ?? null,
+    created_at: t.created_at ?? null,
+  }));
+  const rawFindings = Array.isArray(brief.findings) ? (brief.findings as unknown as Record<string, unknown>[]) : [];
+  const findings = rawFindings.map((f) => ({
+    id: f.id ?? null,
+    type: f.type ?? null,
+    description: f.description ?? "",
+    category: f.category ?? null,
+    resolved: f.resolved === true,
+    assigned_to_user_id: f.assigned_to_user_id ?? null,
+    created_at: f.created_at ?? null,
+  }));
+  const rawDuties = Array.isArray(brief.duties) ? (brief.duties as unknown as Record<string, unknown>[]) : [];
+  const duties = rawDuties.map((d) => ({
+    user_id: d.user_id,
+    name: d.name,
+    shift_id: d.shift_id ?? null,
+    shift: d.shift ?? null,
+    driving: d.driving === true,
+    started_at: d.started_at ?? null,
+    ended_at: d.ended_at ?? null,
+    handed_to: d.handed_to ?? null,
+  }));
+  return {
+    id: brief.id,
+    date: brief.date,
+    department_id: brief.department_id,
+    department_name: brief.department_name,
+    freezed: Boolean(brief.freezed),
+    is_department_journal: Boolean(brief.is_department_journal),
+    duty_count: brief.duty_count ?? duties.length,
+    lead_id: brief.lead_id ?? null,
+    lead_name: brief.lead_name ?? null,
+    shift: brief.shift ?? null,
+    started_at: brief.started_at ?? null,
+    notes: brief.notes ?? null,
+    duties,
+    handoffs: Array.isArray(brief.handoffs) ? brief.handoffs : [],
+    covered: Array.isArray(brief.covered) ? brief.covered : [],
+    findings,
+    tasks,
+    reports_summary: {
+      total: reports.length,
+      completed: reports.filter((r) => r.checked === true).length,
+      missed: reports.filter((r) => r.is_missed === true).length,
+      overdue: reports.filter((r) => r.is_overdue === true).length,
+      late: reports.filter((r) => r.is_late === true).length,
+    },
+    reports,
+  };
+}
+
 async function handleListBriefsTool(ctx: BotAuthContext, args: Record<string, unknown>) {
   const deptId = resolveOptionalDepartmentId(ctx, args.department_id);
   const briefId = parseOptionalPositiveInt(args.id, "id");
   const today = companyDate(ctx.timezone);
   const targetDate = parseOptionalDate(args.date, "date") ?? today;
-  const { limit, offset } = parsePagination(args, 25, 100);
+  const includeDescriptions = parseOptionalBool(args.include_descriptions) === true;
+  const { limit, offset } = parsePagination(args, 10, 50);
   const rows: SavedBrief[] = await getBriefs(buildBotActor(ctx), {
     id: briefId,
     from: briefId ? null : targetDate,
@@ -836,10 +985,11 @@ async function handleListBriefsTool(ctx: BotAuthContext, args: Record<string, un
   const scoped = ctx.departmentIds
     ? rows.filter((b) => ctx.departmentIds!.includes(String(b.department_id)))
     : rows;
+  const now = new Date();
   const page = paginateItems(scoped, limit, offset);
   return {
     date: briefId ? (scoped[0]?.date ?? targetDate) : targetDate,
-    briefs: page.items,
+    briefs: page.items.map((b) => formatBriefForMcp(b, today, ctx.timezone, now, includeDescriptions)),
     total: page.total,
     limit: page.limit,
     offset: page.offset,
@@ -850,8 +1000,8 @@ async function handleListBriefsTool(ctx: BotAuthContext, args: Record<string, un
 async function handleListBriefHistoryTool(ctx: BotAuthContext, args: Record<string, unknown>) {
   const deptId = resolveOptionalDepartmentId(ctx, args.department_id);
   const singleDate = parseOptionalDate(args.date, "date");
-  let dateFrom = parseOptionalDate(args.date_from, "date_from");
-  let dateTo = parseOptionalDate(args.date_to, "date_to");
+  let dateFrom = parseOptionalDate(args.date_from ?? args.from, "date_from");
+  let dateTo = parseOptionalDate(args.date_to ?? args.to, "date_to");
   if (singleDate) {
     if (!dateFrom) dateFrom = singleDate;
     if (!dateTo) dateTo = singleDate;
@@ -863,7 +1013,8 @@ async function handleListBriefHistoryTool(ctx: BotAuthContext, args: Record<stri
   if (!["full", "calendar", "performance"].includes(rawSummary)) {
     throw Object.assign(new Error("Invalid summary (expected full, calendar, or performance)"), { status: 400 });
   }
-  const { limit, offset } = parsePagination(args, rawSummary === "full" ? 20 : 50, 100);
+  const includeDescriptions = parseOptionalBool(args.include_descriptions) === true;
+  const { limit, offset } = parsePagination(args, rawSummary === "full" ? 5 : 50, 100);
   const actor = buildBotActor(ctx);
   const filters = { from: dateFrom, to: dateTo, department: deptId };
   const rows =
@@ -876,11 +1027,103 @@ async function handleListBriefHistoryTool(ctx: BotAuthContext, args: Record<stri
     ? rows.filter((b: { department_id?: string | null }) => ctx.departmentIds!.includes(String(b.department_id)))
     : rows;
   const page = paginateItems(scoped, limit, offset);
+  const today = companyDate(ctx.timezone);
+  const now = new Date();
+  const formattedBriefs =
+    rawSummary === "full"
+      ? (page.items as SavedBrief[]).map((b) => formatBriefForMcp(b, today, ctx.timezone, now, includeDescriptions))
+      : page.items;
   return {
     summary: rawSummary,
     date_from: dateFrom,
     date_to: dateTo,
-    briefs: page.items,
+    briefs: formattedBriefs,
+    total: page.total,
+    limit: page.limit,
+    offset: page.offset,
+    has_more: page.has_more,
+  };
+}
+
+async function handleListBriefReportsTool(ctx: BotAuthContext, args: Record<string, unknown>) {
+  const deptId = resolveOptionalDepartmentId(ctx, args.department_id);
+  const briefId = parseOptionalPositiveInt(args.brief_id, "brief_id");
+  const holderId = parseOptionalUuid(args.holder_id, "holder_id");
+  const singleDate = parseOptionalDate(args.date, "date");
+  let dateFrom = parseOptionalDate(args.date_from ?? args.from, "date_from");
+  let dateTo = parseOptionalDate(args.date_to ?? args.to, "date_to");
+  if (singleDate) {
+    if (!dateFrom) dateFrom = singleDate;
+    if (!dateTo) dateTo = singleDate;
+  }
+  const today = companyDate(ctx.timezone);
+  if (!briefId && !dateFrom && !dateTo) {
+    dateFrom = today;
+    dateTo = today;
+  }
+  if (dateFrom && dateTo && dateFrom > dateTo) {
+    throw Object.assign(new Error("date_from must be on or before date_to"), { status: 400 });
+  }
+  const checked = parseOptionalBool(args.checked);
+  const missedOnly = parseOptionalBool(args.missed_only) === true;
+  const lateOnly = parseOptionalBool(args.late_only) === true;
+  const includeDescriptions = parseOptionalBool(args.include_descriptions) === true;
+  const { limit, offset } = parsePagination(args, 30, 100);
+  const rows = await sql(
+    `
+      SELECT sr.id, sr.report_id, sr.saved_brief_id, sr.name, sr.checked, sr.text,
+        sr.metric, sr.metric_range_from, sr.metric_range_to, sr.day_time, sr.shift_name,
+        sr.source, sr.check_before, sr.timestamp, sr.holder_id, sr.planned_holder_id,
+        sr.completed_by, sr.is_time_off_cover, sr.description,
+        b.date::text AS brief_date, b.department_id, b.freezed AS brief_freezed,
+        d.name AS department_name,
+        hu.name AS holder_name, pu.name AS planned_holder_name, cu.name AS completed_by_name
+      FROM saved_report sr
+      JOIN saved_brief b ON b.id = sr.saved_brief_id AND b.company_id = sr.company_id
+      LEFT JOIN department d ON d.id = b.department_id AND d.company_id = b.company_id
+      LEFT JOIN website_user hu ON hu.id = sr.holder_id AND hu.company_id = sr.company_id
+      LEFT JOIN website_user pu ON pu.id = sr.planned_holder_id AND pu.company_id = sr.company_id
+      LEFT JOIN website_user cu ON cu.id = sr.completed_by AND cu.company_id = sr.company_id
+      WHERE sr.company_id = $1
+        AND sr.cancelled_at IS NULL
+        AND ($2::integer IS NULL OR sr.saved_brief_id = $2)
+        AND ($3::date IS NULL OR b.date >= $3::date)
+        AND ($4::date IS NULL OR b.date <= $4::date)
+        AND ($5::uuid IS NULL OR b.department_id = $5::uuid)
+        AND ($6::uuid[] IS NULL OR b.department_id = ANY($6::uuid[]))
+        AND ($7::uuid IS NULL OR sr.holder_id = $7::uuid OR sr.planned_holder_id = $7::uuid)
+        AND ($8::boolean IS NULL OR COALESCE(sr.checked, false) = $8::boolean)
+      ORDER BY b.date DESC, d.name ASC NULLS LAST, sr.id ASC
+    `,
+    [ctx.companyId, briefId, dateFrom, dateTo, deptId, ctx.departmentIds, holderId, checked]
+  );
+  const now = new Date();
+  let formatted = rows.map((row: Record<string, unknown>) => ({
+    brief_id: row.saved_brief_id,
+    brief_date: String(row.brief_date),
+    department_id: row.department_id,
+    department_name: row.department_name ?? null,
+    ...formatBriefReportForMcp(
+      row,
+      String(row.brief_date),
+      Boolean(row.brief_freezed),
+      today,
+      ctx.timezone,
+      now,
+      includeDescriptions
+    ),
+  }));
+  if (missedOnly) {
+    formatted = formatted.filter((r: Record<string, unknown>) => r.is_missed === true);
+  }
+  if (lateOnly) {
+    formatted = formatted.filter((r: Record<string, unknown>) => r.is_late === true || r.is_overdue === true);
+  }
+  const page = paginateItems(formatted, limit, offset);
+  return {
+    date_from: dateFrom,
+    date_to: dateTo,
+    reports: page.items,
     total: page.total,
     limit: page.limit,
     offset: page.offset,
@@ -893,8 +1136,9 @@ async function handleListReportsTool(ctx: BotAuthContext, args: Record<string, u
   const holderId = parseOptionalUuid(args.holder_id, "holder_id");
   const includeArchived = parseOptionalBool(args.include_archived) === true;
   const archivedFilter = includeArchived ? null : (parseOptionalBool(args.archived) ?? false);
+  const includeDescriptions = parseOptionalBool(args.include_descriptions) === true;
   const search = typeof args.search === "string" && args.search.trim() ? args.search.trim() : null;
-  const { limit, offset } = parsePagination(args, 25, 100);
+  const { limit, offset } = parsePagination(args, 15, 100);
   const filterParams = [ctx.companyId, deptId, holderId, archivedFilter, search ? `%${search}%` : null];
   const whereClause = `
     WHERE r.company_id = $1
@@ -926,11 +1170,24 @@ async function handleListReportsTool(ctx: BotAuthContext, args: Record<string, u
     sql(`SELECT COUNT(*)::int AS total FROM report r ${whereClause}`, filterParams),
     sql(
       `
-        SELECT r.*, COALESCE((
-          SELECT json_agg(s ORDER BY s.position)
-          FROM report_schedule s
-          WHERE s.report_id = r.id AND s.company_id = r.company_id
-        ), '[]'::json) AS schedules
+        SELECT r.id, r.name, r.source, r.metric, r.metric_range_from, r.metric_range_to,
+          r.assigned_to, r.archived,
+          ${includeDescriptions ? "r.description," : ""}
+          COALESCE((
+            SELECT json_agg(json_build_object(
+              'slot_key', s.slot_key,
+              'position', s.position,
+              'once_per', s.once_per,
+              'weekday_mask', s.weekday_mask,
+              'month_day', s.month_day,
+              'day_time', s.day_time,
+              'shift_id', s.shift_id,
+              'holder_id', s.holder_id,
+              'check_before', s.check_before
+            ) ORDER BY s.position)
+            FROM report_schedule s
+            WHERE s.report_id = r.id AND s.company_id = r.company_id
+          ), '[]'::json) AS schedules
         FROM report r
         ${whereClause}
         ORDER BY r.id
@@ -952,12 +1209,14 @@ async function handleListReportsTool(ctx: BotAuthContext, args: Record<string, u
 async function handleListTimeOffTool(ctx: BotAuthContext, args: Record<string, unknown>) {
   const today = companyDate(ctx.timezone);
   const employeeId = parseOptionalUuid(args.employee_id, "employee_id");
-  const startDate = parseOptionalDate(args.start_date, "start_date");
-  const endDate = parseOptionalDate(args.end_date, "end_date");
+  const singleDate = parseOptionalDate(args.date, "date");
+  const startDate = parseOptionalDate(args.start_date ?? args.from ?? args.date_from, "start_date") ?? singleDate;
+  const endDate = parseOptionalDate(args.end_date ?? args.to ?? args.date_to, "end_date") ?? singleDate;
   if (startDate && endDate && startDate > endDate) {
     throw Object.assign(new Error("start_date must be on or before end_date"), { status: 400 });
   }
   const includePast = parseOptionalBool(args.include_past) === true;
+  const includePeriodReports = parseOptionalBool(args.include_period_reports) === true;
   const includeOccurrences = parseOptionalBool(args.include_occurrences) === true;
   const includeUnavailable = parseOptionalBool(args.include_unavailable) === true;
   const { limit, offset } = parsePagination(args, 25, 100);
@@ -972,32 +1231,56 @@ async function handleListTimeOffTool(ctx: BotAuthContext, args: Record<string, u
   `;
   const [countRows, periods] = await Promise.all([
     sql(`SELECT COUNT(*)::int AS total FROM time_off_period tp ${periodWhere}`, periodParams),
-    sql(
-      `
-        SELECT tp.id, tp.employee_id, u.name AS employee_name, tp.start_date::text, tp.end_date::text,
-          COALESCE((
-            SELECT json_agg(json_build_object(
-              'report_id', tr.report_id,
-              'name', r.name,
-              'date', tr.coverage_date::text,
-              'slot_key', tr.slot_key,
-              'department_id', tr.department_id,
-              'replacement_user_id', tr.replacement_user_id,
-              'replacement_name', replacement.name
-            ) ORDER BY tr.coverage_date, r.name, tr.slot_key, tr.department_id)
-            FROM time_off_report tr
-            JOIN report r ON r.id = tr.report_id
-            LEFT JOIN website_user replacement ON replacement.id = tr.replacement_user_id
-            WHERE tr.period_id = tp.id
-          ), '[]'::json) AS reports
-        FROM time_off_period tp
-        JOIN website_user u ON u.id = tp.employee_id
-        ${periodWhere}
-        ORDER BY tp.start_date, u.name, tp.id
-        LIMIT $5 OFFSET $6
-      `,
-      [...periodParams, limit, offset]
-    ),
+    includePeriodReports
+      ? sql(
+          `
+            SELECT tp.id, tp.employee_id, u.name AS employee_name, tp.start_date::text, tp.end_date::text,
+              COALESCE((
+                SELECT json_agg(json_build_object(
+                  'report_id', tr.report_id,
+                  'name', r.name,
+                  'date', tr.coverage_date::text,
+                  'department_id', tr.department_id,
+                  'replacement_user_id', tr.replacement_user_id,
+                  'replacement_name', replacement.name
+                ) ORDER BY tr.coverage_date, r.name, tr.slot_key, tr.department_id)
+                FROM time_off_report tr
+                JOIN report r ON r.id = tr.report_id
+                LEFT JOIN website_user replacement ON replacement.id = tr.replacement_user_id
+                WHERE tr.period_id = tp.id
+                  AND ($3::date IS NULL OR tr.coverage_date >= $3::date)
+                  AND ($4::date IS NULL OR tr.coverage_date <= $4::date)
+              ), '[]'::json) AS reports
+            FROM time_off_period tp
+            JOIN website_user u ON u.id = tp.employee_id
+            ${periodWhere}
+            ORDER BY tp.start_date, u.name, tp.id
+            LIMIT $5 OFFSET $6
+          `,
+          [...periodParams, limit, offset]
+        )
+      : sql(
+          `
+            SELECT tp.id, tp.employee_id, u.name AS employee_name, tp.start_date::text, tp.end_date::text,
+              (SELECT COUNT(*)::int FROM time_off_report tr WHERE tr.period_id = tp.id
+                AND ($3::date IS NULL OR tr.coverage_date >= $3::date)
+                AND ($4::date IS NULL OR tr.coverage_date <= $4::date)) AS reports_count,
+              (SELECT COUNT(*)::int FROM time_off_report tr WHERE tr.period_id = tp.id
+                AND tr.replacement_user_id IS NOT NULL
+                AND ($3::date IS NULL OR tr.coverage_date >= $3::date)
+                AND ($4::date IS NULL OR tr.coverage_date <= $4::date)) AS covered_count,
+              (SELECT COUNT(*)::int FROM time_off_report tr WHERE tr.period_id = tp.id
+                AND tr.replacement_user_id IS NULL
+                AND ($3::date IS NULL OR tr.coverage_date >= $3::date)
+                AND ($4::date IS NULL OR tr.coverage_date <= $4::date)) AS uncovered_count
+            FROM time_off_period tp
+            JOIN website_user u ON u.id = tp.employee_id
+            ${periodWhere}
+            ORDER BY tp.start_date, u.name, tp.id
+            LIMIT $5 OFFSET $6
+          `,
+          [...periodParams, limit, offset]
+        ),
   ]);
   const total = Number(countRows[0]?.total ?? 0);
   const result: Record<string, unknown> = {
@@ -1041,6 +1324,78 @@ async function handleListTimeOffTool(ctx: BotAuthContext, args: Record<string, u
     }
   }
   return result;
+}
+
+async function handleListProductionPpohTool(ctx: BotAuthContext, args: Record<string, unknown>) {
+  const singleDate = parseOptionalDate(args.date, "date");
+  const fromDate = parseOptionalDate(args.from_date ?? args.date_from ?? args.from, "from_date") ?? singleDate;
+  const toDate = parseOptionalDate(args.to_date ?? args.date_to ?? args.to, "to_date") ?? singleDate;
+  if (fromDate && toDate && fromDate > toDate) {
+    throw Object.assign(new Error("from_date must be on or before to_date"), { status: 400 });
+  }
+  const employee =
+    args.employee !== undefined && args.employee !== null && args.employee !== ""
+      ? String(args.employee).trim()
+      : null;
+  const department =
+    typeof args.department === "string" && args.department.trim() ? args.department.trim() : null;
+  const onlyWithNotes = parseOptionalBool(args.only_with_notes) === true;
+  const rawLimit = args.limit ?? args.page_size;
+  const limit = rawLimit !== undefined && rawLimit !== null && rawLimit !== ""
+    ? Math.min(100, Math.max(1, Math.floor(Number(rawLimit))))
+    : 30;
+  if (!Number.isFinite(limit) || limit < 1) {
+    throw Object.assign(new Error("Invalid limit"), { status: 400 });
+  }
+  let offset = 0;
+  if (args.offset !== undefined && args.offset !== null && args.offset !== "") {
+    offset = Math.max(0, Math.floor(Number(args.offset)));
+  } else if (args.page !== undefined && args.page !== null && args.page !== "") {
+    const page = Math.max(1, Math.floor(Number(args.page)));
+    offset = (page - 1) * limit;
+  }
+  if (!Number.isFinite(offset) || offset < 0) {
+    throw Object.assign(new Error("Invalid offset"), { status: 400 });
+  }
+  const [countRows, rows] = await Promise.all([
+    sql`
+      SELECT COUNT(*)::int AS total
+      FROM ppoh_master p
+      WHERE p.company_id = ${ctx.companyId}
+        AND p.date >= COALESCE(${fromDate}::date, '1970-01-01'::date)
+        AND p.date <= COALESCE(${toDate}::date, '2999-12-31'::date)
+        AND (${employee}::text IS NULL OR p.external_id::text = ${employee})
+        AND (${department}::text IS NULL OR p.department = ${department})
+        AND (NOT ${onlyWithNotes}::boolean OR (p.notes IS NOT NULL AND p.notes <> ''))
+    `,
+    sql`
+      SELECT p.id, p.external_id, p.date::text AS date,
+        COALESCE(e.name, p.employee_name) AS employee_name, p.department,
+        p.pieces, p.value, p.hours, p.ppoh, p.target_ppoh, p.delta_ppoh, p.efficiency,
+        p.notes, p.below_excused
+      FROM ppoh_master p
+      LEFT JOIN smrt_employee e ON e.company_id = p.company_id AND e.external_id = p.external_id
+      WHERE p.company_id = ${ctx.companyId}
+        AND p.date >= COALESCE(${fromDate}::date, '1970-01-01'::date)
+        AND p.date <= COALESCE(${toDate}::date, '2999-12-31'::date)
+        AND (${employee}::text IS NULL OR p.external_id::text = ${employee})
+        AND (${department}::text IS NULL OR p.department = ${department})
+        AND (NOT ${onlyWithNotes}::boolean OR (p.notes IS NOT NULL AND p.notes <> ''))
+      ORDER BY p.date DESC, p.department ASC, employee_name ASC
+      LIMIT ${limit}
+      OFFSET ${offset}
+    `,
+  ]);
+  const total = Number(countRows[0]?.total ?? 0);
+  return {
+    from_date: fromDate,
+    to_date: toDate,
+    rows,
+    total,
+    limit,
+    offset,
+    has_more: offset + rows.length < total,
+  };
 }
 
 async function handleListProductionEmployeesTool(ctx: BotAuthContext, args: Record<string, unknown>) {
@@ -1090,9 +1445,12 @@ async function handleListProductionEmployeesTool(ctx: BotAuthContext, args: Reco
 }
 
 async function handleListProductionBelow90Tool(ctx: BotAuthContext, args: Record<string, unknown>) {
-  const { limit, offset } = parsePagination(args, 50, 200);
-  const hasFrom = args.from !== undefined && args.from !== null && args.from !== "";
-  const hasTo = args.to !== undefined && args.to !== null && args.to !== "";
+  const { limit, offset } = parsePagination(args, 30, 100);
+  const singleDate = parseOptionalDate(args.date, "date");
+  const rawFromVal = args.from ?? args.date_from ?? args.from_date ?? singleDate;
+  const rawToVal = args.to ?? args.date_to ?? args.to_date ?? singleDate;
+  const hasFrom = rawFromVal !== undefined && rawFromVal !== null && rawFromVal !== "";
+  const hasTo = rawToVal !== undefined && rawToVal !== null && rawToVal !== "";
   const hasMonths = args.months !== undefined && args.months !== null && args.months !== "";
   const employee =
     args.employee !== undefined && args.employee !== null && args.employee !== ""
@@ -1102,8 +1460,8 @@ async function handleListProductionBelow90Tool(ctx: BotAuthContext, args: Record
     throw Object.assign(new Error("Invalid employee (expected integer external_id)"), { status: 400 });
   }
   if (hasFrom && hasTo && !hasMonths) {
-    const from = parseOptionalDate(args.from, "from")!;
-    const through = parseOptionalDate(args.to, "to")!;
+    const from = parseOptionalDate(rawFromVal, "from")!;
+    const through = parseOptionalDate(rawToVal, "to")!;
     const today = new Intl.DateTimeFormat("sv-SE", { timeZone: ctx.timezone }).format(new Date());
     if (from > through || through > today) {
       throw Object.assign(new Error("Invalid period (from must be <= to <= today)"), { status: 400 });
@@ -1149,8 +1507,8 @@ async function handleListProductionBelow90Tool(ctx: BotAuthContext, args: Record
     };
   }
   const queryArgs: Record<string, unknown> = {};
-  if (hasFrom) queryArgs.from = args.from;
-  if (hasTo) queryArgs.to = args.to;
+  if (hasFrom) queryArgs.from = rawFromVal;
+  if (hasTo) queryArgs.to = rawToVal;
   if (hasMonths) queryArgs.months = args.months;
   if (!hasFrom && !hasTo && !hasMonths) queryArgs.months = 3;
   if (employee !== null) queryArgs.employee = employee;
@@ -1583,7 +1941,7 @@ const TOOLS: Record<string, ToolEntry> = {
     inputSchema: { type: "object", properties: {} },
   },
   list_time_off: {
-    description: "List employee time off periods with optional filters and pagination.",
+    description: "List employee time off periods with optional date/employee filters and pagination. Compact by default; set include_period_reports=true for per-report coverage rows.",
     category: "read",
     check: allowAll,
     requiresAllDepartments: true,
@@ -1592,9 +1950,11 @@ const TOOLS: Record<string, ToolEntry> = {
       type: "object",
       properties: {
         employee_id: { type: "string", description: "Optional employee UUID filter." },
+        date: { type: "string", description: "Optional single date (YYYY-MM-DD) to find time off active on that day." },
         start_date: { type: "string", description: "Filter periods ending on or after this date (YYYY-MM-DD)." },
         end_date: { type: "string", description: "Filter periods starting on or before this date (YYYY-MM-DD)." },
         include_past: { type: "boolean", description: "Include past time off periods (default false)." },
+        include_period_reports: { type: "boolean", description: "Embed per-day covered/uncovered report rows in each period (default false — returns counts instead to avoid truncation)." },
         include_occurrences: { type: "boolean", description: "Include scheduled report occurrences in the date range (default false)." },
         include_unavailable: { type: "boolean", description: "Include per-day unavailable employees in the date range (default false)." },
         limit: { type: "integer", description: "Max periods to return (1-100, default 25)." },
@@ -1625,8 +1985,9 @@ const TOOLS: Record<string, ToolEntry> = {
         holder_id: { type: "string", description: "Filter report definitions scheduled for this employee UUID." },
         archived: { type: "boolean", description: "Filter by archived status (default false — active reports only)." },
         include_archived: { type: "boolean", description: "Set true to include both active and archived reports." },
+        include_descriptions: { type: "boolean", description: "Include long report description text (default false)." },
         search: { type: "string", description: "Case-insensitive search across name, source, and description." },
-        limit: { type: "integer", description: "Max reports to return (1-100, default 25)." },
+        limit: { type: "integer", description: "Max reports to return (1-100, default 15)." },
         offset: { type: "integer", description: "Pagination offset (default 0)." },
       },
     },
@@ -1652,7 +2013,7 @@ const TOOLS: Record<string, ToolEntry> = {
     inputSchema: { type: "object", properties: { id: { type: "string" } } },
   },
   list_briefs: {
-    description: "Get today's daily briefs (or briefs for a specific date or ID) with optional department filter and pagination.",
+    description: "Get today's daily briefs (or briefs for a specific date or ID) with explicit late/missed flags, department filter, and pagination.",
     category: "read",
     check: allowAll,
     customHandler: handleListBriefsTool,
@@ -1663,7 +2024,8 @@ const TOOLS: Record<string, ToolEntry> = {
         department_id: { type: "string", description: "Optional department UUID filter." },
         date: { type: "string", description: "Optional date (YYYY-MM-DD). Defaults to today in company timezone." },
         id: { type: "integer", description: "Optional specific saved_brief ID." },
-        limit: { type: "integer", description: "Max briefs to return (1-100, default 25)." },
+        include_descriptions: { type: "boolean", description: "Include verbose report descriptions/payloads (default false)." },
+        limit: { type: "integer", description: "Max briefs to return (1-50, default 10)." },
         offset: { type: "integer", description: "Pagination offset (default 0)." },
       },
     },
@@ -1679,7 +2041,7 @@ const TOOLS: Record<string, ToolEntry> = {
     inputSchema: { type: "object", properties: { department_id: { type: "string" } } },
   },
   list_brief_history: {
-    description: "Get daily brief history filtered by date or date range and department, with pagination.",
+    description: "Get daily brief history filtered by date or date range and department, with explicit late/missed flags and pagination.",
     category: "read",
     check: allowAll,
     customHandler: handleListBriefHistoryTool,
@@ -1692,7 +2054,32 @@ const TOOLS: Record<string, ToolEntry> = {
         date_from: { type: "string", description: "Optional start date (YYYY-MM-DD)." },
         date_to: { type: "string", description: "Optional end date (YYYY-MM-DD)." },
         summary: { type: "string", enum: ["full", "calendar", "performance"], description: "Detail level (default 'full')." },
-        limit: { type: "integer", description: "Max briefs to return (1-100, default 20 for full, 50 for summaries)." },
+        include_descriptions: { type: "boolean", description: "Include verbose report descriptions/payloads in full mode (default false)." },
+        limit: { type: "integer", description: "Max briefs to return (1-100, default 5 for full, 50 for summaries)." },
+        offset: { type: "integer", description: "Pagination offset (default 0)." },
+      },
+    },
+  },
+  list_brief_reports: {
+    description: "List individual Daily Brief report items with owners, deadlines, timestamps, explicit is_missed/is_late/is_overdue flags, filters, and pagination.",
+    category: "read",
+    check: allowAll,
+    customHandler: handleListBriefReportsTool,
+    checkDeptParam: true,
+    inputSchema: {
+      type: "object",
+      properties: {
+        department_id: { type: "string", description: "Optional department UUID filter." },
+        brief_id: { type: "integer", description: "Optional saved_brief ID." },
+        date: { type: "string", description: "Optional single brief date (YYYY-MM-DD). Defaults to today if no date range or brief_id is given." },
+        date_from: { type: "string", description: "Optional start brief date (YYYY-MM-DD)." },
+        date_to: { type: "string", description: "Optional end brief date (YYYY-MM-DD)." },
+        holder_id: { type: "string", description: "Optional employee UUID filter (matches holder or planned holder)." },
+        checked: { type: "boolean", description: "Optional completion status filter." },
+        missed_only: { type: "boolean", description: "Return only missed reports (uncompleted on submitted/past briefs)." },
+        late_only: { type: "boolean", description: "Return only late or overdue reports." },
+        include_descriptions: { type: "boolean", description: "Include report description text (default false)." },
+        limit: { type: "integer", description: "Max report rows to return (1-100, default 30)." },
         offset: { type: "integer", description: "Pagination offset (default 0)." },
       },
     },
@@ -1810,20 +2197,20 @@ const TOOLS: Record<string, ToolEntry> = {
     category: "read",
     check: allowAll,
     requiresAllDepartments: true,
-    method: "GET",
-    path: "/api/ppohMaster",
-    handler: (req) => ppohGet(req),
+    customHandler: handleListProductionPpohTool,
     inputSchema: {
       type: "object",
       properties: {
+        date: { type: "string", description: "Optional single date (YYYY-MM-DD)." },
         from_date: { type: "string", description: "Optional start date (YYYY-MM-DD)." },
         to_date: { type: "string", description: "Optional end date (YYYY-MM-DD)." },
         employee: { type: "string", description: "Optional employee external_id filter." },
         department: { type: "string", description: "Optional production operation/department name." },
         only_with_notes: { type: "boolean", description: "Return only records that have notes." },
-        rows_only: { type: "boolean", description: "Set true to omit departments/employees metadata." },
-        page: { type: "integer", description: "Page number (1-based, default 1)." },
-        page_size: { type: "integer", description: "Items per page (default 100)." },
+        limit: { type: "integer", description: "Max rows to return (1-100, default 30)." },
+        offset: { type: "integer", description: "Pagination offset (default 0)." },
+        page: { type: "integer", description: "Alternative 1-based page number." },
+        page_size: { type: "integer", description: "Alias for limit." },
       },
     },
   },
@@ -1883,7 +2270,7 @@ const TOOLS: Record<string, ToolEntry> = {
     inputSchema: { type: "object", properties: {} },
   },
   list_production_below90: {
-    description: "List production below-90% efficiency summary or per-employee daily records for a period (defaults to last 3 months).",
+    description: "List production below-90% efficiency summary or per-employee daily records for a date or period (defaults to last 3 months).",
     category: "read",
     check: allowAll,
     requiresAllDepartments: true,
@@ -1891,11 +2278,12 @@ const TOOLS: Record<string, ToolEntry> = {
     inputSchema: {
       type: "object",
       properties: {
-        months: { type: "integer", enum: [3, 6, 12], description: "Rolling period in months (3, 6, or 12). Defaults to 3 if neither months, from, nor to is provided." },
+        date: { type: "string", description: "Optional single date (YYYY-MM-DD)." },
+        months: { type: "integer", enum: [3, 6, 12], description: "Rolling period in months (3, 6, or 12). Defaults to 3 if neither date, months, from, nor to is provided." },
         from: { type: "string", description: "Start date (YYYY-MM-DD). Use alone for a 6-month window forward, or with to for a custom date range." },
         to: { type: "string", description: "End date (YYYY-MM-DD). Use alone for a 6-month window backward, or with from for a custom date range." },
         employee: { type: "integer", description: "Optional employee external_id (integer) to list individual below-90% records." },
-        limit: { type: "integer", description: "Max rows to return (1-200, default 50)." },
+        limit: { type: "integer", description: "Max rows to return (1-100, default 30)." },
         offset: { type: "integer", description: "Pagination offset (default 0)." },
       },
     },
@@ -2184,7 +2572,7 @@ async function handleSingleRpc(ctx: BotAuthContext, raw: unknown): Promise<Recor
         serverInfo: {
           name: "daily-brief-mcp",
           title: "DaytaBrief",
-          version: "2.0.0",
+          version: MCP_SCHEMA_VERSION,
           websiteUrl: getOAuthIssuer(),
           icons: [
             {
