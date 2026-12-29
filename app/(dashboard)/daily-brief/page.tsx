@@ -39,6 +39,7 @@ import { formatDeadlineDelay, getDeadlineDelayMinutes } from '@/lib/date';
 import { safeUUID } from '@/lib/uuid';
 import MentionsHelper from '@/app/src/components/MentionsHelper';
 import { sendMessageGlobal } from '@/app/src/components/Chat';
+import { useTextTranslations } from '@/app/src/hooks/useTextTranslations';
 import InvenassetSupplyPicker, {
   InvenassetSupplyDraftItem,
   InvenassetSupplyProductOption,
@@ -591,6 +592,33 @@ export default function DailyBrief() {
   }
 
   const departmentBrief = briefs.find(b => b.is_department_journal);
+  const translatableTexts = useMemo(() => {
+    const items: string[] = [];
+    for (const brief of briefs) {
+      for (const f of brief.findings ?? []) {
+        if (f.description) items.push(f.description);
+      }
+      for (const task of brief.tasks ?? []) {
+        if (task.text) items.push(task.text);
+      }
+      for (const h of brief.handoffs ?? []) {
+        if (h.reason) items.push(h.reason);
+        if (h.notes) items.push(h.notes);
+      }
+      if (brief.notes) items.push(brief.notes);
+    }
+    return items;
+  }, [briefs]);
+  const tr = useTextTranslations(translatableTexts);
+  const localizeBriefForExport = (brief?: SavedBrief) => {
+    if (!brief) return brief;
+    return {
+      ...brief,
+      notes: brief.notes ? tr(brief.notes) : brief.notes,
+      findings: brief.findings?.map((f) => ({ ...f, description: tr(f.description) })) ?? brief.findings,
+      tasks: brief.tasks?.map((task) => ({ ...task, text: tr(task.text) })) ?? brief.tasks,
+    };
+  };
   const activeDeptId = departmentBrief?.department_id ?? selectedDepartment;
   const departmentShifts = shifts.filter(s => !s.archived &&
     (!s.department_id || !activeDeptId || String(s.department_id) === String(activeDeptId)));
@@ -936,12 +964,12 @@ export default function DailyBrief() {
           <DatePicker className="picker input button-w" locale={isEs ? 'es' : undefined} selected={date} onChange={(d: Date | null) => d && setDate(d)} dateFormat={`${isToday(date) ? `'${tDashboard('production.today').replace(/'/g, "''")}' · ` : isYesterday(date) ? `'${tDashboard('production.yesterday').replace(/'/g, "''")}' · ` : ""}${isEs ? 'EEE, dd MMM' : 'EEE, MMM dd'}`} maxDate={new Date()}></DatePicker>
           <VideoGuide />
           {user && <TimeOffCover userId={user.id} onSaved={reloadBriefs} />}
-          <div className='button-w email' onClick={() => {generateEmailHTML(briefs.find((b) => b.department_id === selectedDepartment))}} ><BriefIcon name="mail" /> {translation('copy_for_email')}</div>
+          <div className='button-w email' onClick={() => {generateEmailHTML(localizeBriefForExport(briefs.find((b) => b.department_id === selectedDepartment)))}} ><BriefIcon name="mail" /> {translation('copy_for_email')}</div>
           <div className={'button-w pdf' + (exportingPDF !== null ? ' d' : '')} aria-busy={exportingPDF === departmentBrief?.id} onClick={async () => {
             const targetBrief = briefs.find((b) => b.department_id === selectedDepartment);
             if (!targetBrief || exportingPDF !== null) return;
             setExportingPDF(targetBrief.id);
-            try { await downloadPDF(targetBrief); } finally { setExportingPDF(null); }
+            try { await downloadPDF(localizeBriefForExport(targetBrief)!); } finally { setExportingPDF(null); }
           }}>{exportingPDF === departmentBrief?.id ? <span className='spinner-border brief-updating' role='status' aria-label={translation('updating')} /> : <BriefIcon name="file" />} {translation('save_as_pdf')}</div>
           {canStart && user && !((departmentBrief?.duties ?? duties).some((d) => d.user_id === user.id && !d.ended_at)) && (<div className='button-w join-shift' onClick={() => {setPendingHandoff(null); setSelectedShift(""); setShowSelectShift(true)}}>{translation('start_duty')}</div>)}
         </div>
@@ -1598,8 +1626,8 @@ export default function DailyBrief() {
                                         <div className={shiftStyles.requestTitle}>
                                           <BriefIcon name="handoff" /> {translation('handoff_review', {name: h.from_name, done: senderDone, taken: senderReports.length})}
                                         </div>
-                                        {h.reason && <div className={shiftStyles.reason}><strong>{translation('reason')}: </strong>{h.reason}</div>}
-                                        {h.notes && <div className={shiftStyles.notes}><strong>{translation('notes')}: </strong>{h.notes}</div>}
+                                        {h.reason && <div className={shiftStyles.reason}><strong>{translation('reason')}: </strong>{tr(h.reason)}</div>}
+                                        {h.notes && <div className={shiftStyles.notes}><strong>{translation('notes')}: </strong>{tr(h.notes)}</div>}
                                         <div className={shiftStyles.actions}>
                                           <Button variant="primary" size="sm" onClick={() => {
                                             setPendingHandoff({brief: b, handoff: h});
@@ -1695,7 +1723,7 @@ export default function DailyBrief() {
                                   <BriefIcon name={f.type === "info" ? "info" : "finding"} size={18} />
                                 </div>
                                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                                  {showFindingText && <div>{f.description}</div>}
+                                  {showFindingText && <div>{tr(f.description)}</div>}
                                   {showFindingText && f.photo && f.photo.length > 0 && <div>
                                     <Gallery imgsURLs={f.photo} canDelete={false}></Gallery>
                                   </div>}
@@ -1871,7 +1899,7 @@ export default function DailyBrief() {
                                   roll_to_next_brief: !t.roll_to_next_brief
                                 });
                               }}><BriefIcon name="repeat" size={18} /></div>
-                              <div key={`${t.id}-task-text`}>{t.text}</div>
+                              <div key={`${t.id}-task-text`}>{tr(t.text)}</div>
                               <div key={`${t.id}-task-type`} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
                                 <span>
                                   {t.task_type}

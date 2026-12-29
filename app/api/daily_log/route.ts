@@ -5,6 +5,8 @@ import { getCurrentUser } from "@/lib/auth";
 import { managesBriefs } from "@/lib/briefs";
 import { getActionLogCategories } from "@/lib/config";
 import { schedulePush } from "@/lib/push";
+import { scheduleTranslations } from "@/lib/aiClient";
+import { imagePattern } from "@/lib/img";
 import { clearInvenassetReconcileThrottle, formatInvenassetSupplySummary, invenassetCompanyConnection, invenassetWebhookUrl, reconcileInvenassetDailyLogs, requestInvenasset, submitInvenassetSupplyRequest } from "@/lib/invenasset";
 
 export async function GET(request: NextRequest) {
@@ -340,6 +342,12 @@ export async function POST(request: NextRequest) {
         if (isInvenassetSupply || isInvenassetIssue) {
             clearInvenassetReconcileThrottle(company_id);
         }
+        const actionTexts = Array.isArray(actions)
+            ? actions.map((item: any) =>
+                typeof item?.text === "string" ? item.text.replace(imagePattern, "") : ""
+            )
+            : [];
+        scheduleTranslations(company_id, [finalText, ...actionTexts]);
         return NextResponse.json({success: true})
     } catch (error) {
         console.log(error);

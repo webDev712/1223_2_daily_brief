@@ -5,6 +5,7 @@ import { beforeCheckTime, companyDate } from "@/lib/date";
 import { getBriefs, managesBriefs, syncTimeOffAssignments } from "@/lib/briefs";
 import { getActionLogCategories } from "@/lib/config";
 import { schedulePush, type PushNotice } from "@/lib/push";
+import { scheduleTranslations } from "@/lib/aiClient";
 import { clearInvenassetReconcileThrottle, formatInvenassetMaintenanceText, formatInvenassetSupplySummary, invenassetCompanyConnection, invenassetWebhookUrl, requestInvenasset, submitInvenassetSupplyRequest } from "@/lib/invenasset";
 import { InvenassetMaintenanceStep } from "@/lib/types";
 
@@ -17,6 +18,7 @@ export async function POST(request: Request) {
     let inTransaction = false;
     try {
         const findingPushNotices: PushNotice[] = [];
+        const textsToTranslate: string[] = [];
         let preparedInvenassetUndo: { deleted?: boolean; nextPayload: Record<string, any> } | null = null;
         let preparedInvenassetComplete: { deleted?: boolean; finalText: string; nextPayload: Record<string, any> } | null = null;
         let preparedInvenassetFinding: {
@@ -426,6 +428,7 @@ export async function POST(request: Request) {
             if (!briefEditor) throw Object.assign(new Error("Forbidden"), { status: 403 });
             if (action === "notes") {
                 await client.query("UPDATE saved_brief SET notes = $1 WHERE id = $2", [body.notes, id]);
+                if (typeof body.notes === "string") textsToTranslate.push(body.notes);
             } else if (action === "driving") {
                 const targetUserId = (manager && body.user_id) ? body.user_id : user.id;
                 await client.query("UPDATE brief_duty SET driving = $1 WHERE saved_brief_id = $2 AND user_id = $3", [body.driving === true, id, targetUserId]);
@@ -451,6 +454,7 @@ export async function POST(request: Request) {
                     INSERT INTO saved_task (id, text, task_type, checked, roll_to_next_brief, saved_brief_id, company_id, user_id, created_at)
                     VALUES ($1, $2, $3, false, $4, $5, $6, $7, $8) ON CONFLICT (id) DO NOTHING
                 `, [t.id, t.text, t.task_type, t.roll_to_next_brief === true, id, user.company_id, user.id, t.created_at]);
+                if (typeof t?.text === "string") textsToTranslate.push(t.text);
             } else if (action === "task") {
                 const t = body.task;
                 const changed = await client.query(`
@@ -462,6 +466,7 @@ export async function POST(request: Request) {
                         AND (($6::text IS NULL AND $7::text IS NULL) OR user_id = $8::uuid OR $9::boolean) RETURNING id
                 `, [t.checked ?? null, t.roll_to_next_brief ?? null, t.id, id, user.company_id, t.text ?? null, t.task_type ?? null, user.id, manager]);
                 if (!changed.rows.length) throw Object.assign(new Error("Not found"), { status: 404 });
+                if (typeof t?.text === "string") textsToTranslate.push(t.text);
             } else if (action === "delete_task") {
                 const taskId = body.task_id;
                 const deleted = await client.query(`
@@ -633,6 +638,9 @@ export async function POST(request: Request) {
                     WHERE id = $2 AND NOT COALESCE(findings, '[]') @> $3::jsonb
                     RETURNING id
                 `, [JSON.stringify([finding]), id, JSON.stringify([{ id: finding.id }])]);
+                if (updatedBrief.rows.length) {
+                    textsToTranslate.push(description, actionText);
+                }
                 const briefDateParam = b.date ? `&date=${b.date.split("-").reverse().join("-")}` : "";
                 const briefUrl = `/daily-brief?brief_id=${id}&finding_id=${encodeURIComponent(finding.id)}${briefDateParam}&department_id=${b.department_id}`;
                 if (updatedBrief.rows.length && Array.isArray(body.mentioned_user_ids)) {
@@ -707,6 +715,7 @@ export async function POST(request: Request) {
                         "UPDATE daily_log SET text = $1, severity = $2 WHERE company_id = $3 AND saved_brief_id = $4 AND finding_id = $5",
                         [description, severity, user.company_id, id, findingId]
                     );
+                    textsToTranslate.push(description);
                 } else {
                     nextFindings = findings.filter(item => item !== current);
 
@@ -746,6 +755,7 @@ export async function POST(request: Request) {
         await client.query("COMMIT");
         inTransaction = false;
         if (findingPushNotices.length) schedulePush(user.company_id, findingPushNotices);
+        if (textsToTranslate.length) scheduleTranslations(user.company_id, textsToTranslate);
         const briefs = await getBriefs(user, { id });
         return NextResponse.json({ success: true, brief: briefs[0] });
     } catch (error: any) {

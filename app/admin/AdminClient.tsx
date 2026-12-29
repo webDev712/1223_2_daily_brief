@@ -7,10 +7,12 @@ import NotificationsSection from "./components/NotificationsSection";
 import LegalSection from "./components/LegalSection";
 import InvitesSection from "./components/InvitesSection";
 import WebvisorSection from "./components/WebvisorSection";
+import AiSection from "./components/AiSection";
 
 type AdminTab =
     | "overview"
     | "stripe"
+    | "ai"
     | "webvisor"
     | "notifications"
     | "terms"
@@ -34,6 +36,13 @@ const NAV_ITEMS: Array<{
         id: "stripe",
         label: "Stripe & Plans",
         subtitle: "Connect Restricted Key (rk_...), verify API scopes & manage subscription plans",
+        iconDefault: "/admin/key_0.svg",
+        iconActive: "/admin/key_1.svg",
+    },
+    {
+        id: "ai",
+        label: "AI Integrations",
+        subtitle: "Manage AI provider keys & assign models for translation and future features",
         iconDefault: "/admin/key_0.svg",
         iconActive: "/admin/key_1.svg",
     },
@@ -232,6 +241,7 @@ export default function AdminClient({
                     {activeTab === "stripe" && (
                         <StripeSection onOverviewInvalidate={loadOverview} />
                     )}
+                    {activeTab === "ai" && <AiSection />}
                     {activeTab === "webvisor" && <WebvisorSection />}
                     {activeTab === "notifications" && <NotificationsSection />}
                     {activeTab === "terms" && <LegalSection />}

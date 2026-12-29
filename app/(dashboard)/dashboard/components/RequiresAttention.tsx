@@ -8,6 +8,7 @@ import { AlertTriangleIcon, CheckCircleIcon } from "@/app/src/ui/StatusIcons";
 import UserCircle from "@/app/src/components/UserCircle";
 import TimeOffCover from "@/app/src/components/TimeOffCover";
 import { useDate } from "@/app/src/components/DateContext";
+import { useTextTranslations } from "@/app/src/hooks/useTextTranslations";
 import type { CompanyDayOff, Department, SavedBrief, Shift, TimeOffPeriod, User } from "@/lib/types";
 import { buildAttentionAlerts } from "../dashboardAttention";
 import type { AttentionAlert, AttentionSeverity, AttentionType } from "../dashboardAttention";
@@ -76,9 +77,11 @@ export default function RequiresAttention({ briefs, departments, periods, shifts
   const canManageCover = user.id === user.main_admin_id || user.role.toLowerCase() === "manager";
   const alerts = useMemo(() => buildAttentionAlerts(briefs, departments, periods ?? [], shifts, daysOff, today, timezone, now),
     [briefs, departments, periods, shifts, daysOff, today, timezone, now]);
+  const findingTexts = useMemo(() => alerts.map(alert => alert.finding?.description), [alerts]);
+  const tr = useTextTranslations(findingTexts);
   const items: AlertView[] = alerts.map(alert => ({
     ...alert,
-    title: alert.finding?.description ?? t(`title_${alert.type}`, { employee: alert.period?.employee_name ?? "" }),
+    title: alert.finding ? tr(alert.finding.description) : t(`title_${alert.type}`, { employee: alert.period?.employee_name ?? "" }),
     context: t(alert.type === "not_closed" && !alert.reports.length ? "context_reports_complete" : `context_${alert.type}`, {
       department: alert.department.name, count: alert.reports.length, from: alert.fromName ?? "", to: alert.toName ?? "",
     }),

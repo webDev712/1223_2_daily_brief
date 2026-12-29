@@ -68,6 +68,7 @@ import {
   SearchSelectOption,
 } from "@/app/src/ui";
 import { CalendarIcon, CheckCircleIcon, AlertTriangleIcon } from "@/app/src/ui/StatusIcons";
+import { useTextTranslations } from "@/app/src/hooks/useTextTranslations";
 import styles from "./actionTracker.module.css";
 
 registerLocale("es", es);
@@ -588,6 +589,23 @@ export default function ActionTracker() {
     [filtersData?.employees]
   );
 
+  const translatableTexts = useMemo(() => {
+    const items: string[] = [];
+    for (const row of auditLogData) {
+      if (row.text) items.push(row.text);
+    }
+    if (rowShowActions?.actions) {
+      for (const action of rowShowActions.actions) {
+        if (!action.text) continue;
+        const clean = action.text.replace(imagePattern, "");
+        if (clean.trim()) items.push(clean);
+      }
+    }
+    return items;
+  }, [auditLogData, rowShowActions]);
+
+  const tr = useTextTranslations(translatableTexts);
+
   const canEditTracker = user.permissions.edit_action_tracker === true;
   const unsetCount = auditLogData.filter((row) => row.status === "Unset").length;
   const inProgressCount = auditLogData.filter(
@@ -1094,7 +1112,7 @@ export default function ActionTracker() {
                           <span className={styles.mobileLabel}>
                             {t("table.issueObservation")}
                           </span>
-                          <span>{row.text}</span>
+                          <span>{tr(row.text)}</span>
                         </div>
 
                         <div className={styles.centerCell}>
@@ -1755,10 +1773,10 @@ export default function ActionTracker() {
                               alt={t("actionsList.attachmentAlt")}
                               className={styles.actionImage}
                             />
-                            <div>{action.text.replace(imagePattern, "")}</div>
+                            <div>{tr(action.text.replace(imagePattern, ""))}</div>
                           </>
                         ) : (
-                          action.text
+                          tr(action.text)
                         )}
                       </div>
                     </div>

@@ -13,6 +13,7 @@ import { Department, Finding, SavedBrief, Task, User } from "@/lib/types";
 import { Button, Field, Modal, PageHeader, Badge, Select } from "@/app/src/ui";
 import { BRIEF_HISTORY_LEGACY_UI } from "./briefHistoryConfig";
 import { ClockAlertIcon, CheckCircleIcon } from "@/app/src/ui/StatusIcons";
+import { useTextTranslations } from "@/app/src/hooks/useTextTranslations";
 import styles from "./briefHistory.module.css";
 
 function getInitials(name?: string | null): string {
@@ -339,6 +340,21 @@ function BriefHistoryContent() {
     if (!status) return allBriefs;
     return allBriefs.filter((b) => getBriefStatus(b) === status);
   }, [allBriefs, status, getBriefStatus]);
+
+  const translatableTexts = useMemo(() => {
+    const items: string[] = [];
+    for (const brief of briefs) {
+      for (const f of brief.findings ?? []) {
+        if (f.description) items.push(f.description);
+      }
+      for (const task of brief.tasks ?? []) {
+        if (task.text) items.push(task.text);
+      }
+    }
+    return items;
+  }, [briefs]);
+
+  const tr = useTextTranslations(translatableTexts);
 
   const { leadsCount, submittedCount, inProgressCount, incompleteCount, completionRate } = useMemo(() => {
     const ids = new Set<string>();
@@ -1086,7 +1102,7 @@ function BriefHistoryContent() {
                                     </span>
                                     <div className={styles.previewTextBlock}>
                                       <span className={styles.previewTitle}>
-                                        {finding.description}
+                                        {tr(finding.description)}
                                       </span>
                                       <span className={styles.previewMeta}>
                                         {finding.type}
@@ -1140,7 +1156,7 @@ function BriefHistoryContent() {
                                             : ""
                                         }`}
                                       >
-                                        {task.text}
+                                        {tr(task.text)}
                                       </span>
                                       <span className={styles.previewMeta}>
                                         {task.task_type}
@@ -1372,7 +1388,7 @@ function BriefHistoryContent() {
                                     </span>
                                     <div className={styles.previewTextBlock}>
                                       <span className={styles.previewTitle}>
-                                        {finding.description}
+                                        {tr(finding.description)}
                                       </span>
                                       {finding.photo &&
                                         finding.photo.length > 0 && (
@@ -1418,7 +1434,7 @@ function BriefHistoryContent() {
                                             : ""
                                         }`}
                                       >
-                                        {task.text}
+                                        {tr(task.text)}
                                       </span>
                                     </div>
                                   </div>
@@ -1556,7 +1572,7 @@ function BriefHistoryContent() {
                       </span>
                     </div>
                     <span className={styles.previewTitle}>
-                      {finding.description}
+                      {tr(finding.description)}
                     </span>
                     {finding.photo && finding.photo.length > 0 && (
                       <Gallery imgsURLs={finding.photo} canDelete={false} />

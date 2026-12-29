@@ -9,6 +9,7 @@ import { Button, Card, StatusLabel } from "@/app/src/ui";
 import { CheckCircleIcon } from "@/app/src/ui/StatusIcons";
 import Loader from "@/app/src/components/Loader";
 import UserCircle from "@/app/src/components/UserCircle";
+import { useTextTranslations } from "@/app/src/hooks/useTextTranslations";
 import type { CompanyDayOff, Department, SavedBrief, Shift, User } from "@/lib/types";
 import { briefHistoryHref, buildCalendarDays, getDepartmentActivities, hasDepartmentEmployees, summarizeBrief } from "../dashboardActivity";
 import type { BriefCalendarSummary, DayStatus } from "../dashboardActivity";
@@ -67,6 +68,8 @@ export default function ActivityCalendar({month, onMonthChange, selectedDate, on
   const findings = briefs
     .filter(brief => activeDepartments.some(department => department.id === brief.department_id))
     .flatMap(brief => (brief.findings ?? []).map(finding => ({brief, finding})));
+  const findingTexts = useMemo(() => findings.map(({finding}) => finding.description), [findings]);
+  const tr = useTextTranslations(findingTexts);
   const highFindings = rows.reduce((sum, row) => sum + row.highFindings, 0);
   const off = rows.filter(row => row.status === "off").length;
   const incompleteDays = Object.values(days).filter(day => day.incomplete).length;
@@ -242,7 +245,7 @@ export default function ActivityCalendar({month, onMonthChange, selectedDate, on
               return <Link className={styles.findingRow} href={`/daily-brief?${params}`} key={`${brief.id}-${finding.id ?? index}`}>
                 <svg className={styles.findingFlag} width="16" height="16" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4 17V3m0 1c4-3 8 3 12 0v8c-4 3-8-3-12 0" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
                 <div className={styles.findingText}>
-                  <strong>{finding.description}</strong>
+                  <strong>{tr(finding.description)}</strong>
                   <div className={styles.findingMeta}>{brief.department_name}{author ? ` · ${author}` : ""}</div>
                 </div>
                 <div className={styles.findingStatus}>
