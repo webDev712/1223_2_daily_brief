@@ -26,7 +26,6 @@ import type {
 } from "@/lib/types";
 import { GET as companyGet, PATCH as companyPatch } from "@/app/api/company/route";
 import { GET as departmentsGet, POST as departmentsPost, PATCH as departmentsPatch } from "@/app/api/departments/route";
-import { GET as shiftsGet } from "@/app/api/shifts/route";
 import { POST as shiftPost, PATCH as shiftPatch } from "@/app/api/shift/route";
 import { GET as daysOffGet, POST as daysOffPost, PATCH as daysOffPatch, DELETE as daysOffDelete } from "@/app/api/days-off/route";
 import { GET as usersGet } from "@/app/api/users/route";
@@ -115,7 +114,7 @@ export const MCP_CORS_HEADERS: Record<string, string> = {
   "Cache-Control": "no-store",
 };
 
-export const MCP_SCHEMA_VERSION = "2.1.0";
+export const MCP_SCHEMA_VERSION = "2.2.0";
 export const MCP_SESSION_PREFIX = `db_mcp_s_${MCP_SCHEMA_VERSION}_`;
 
 export function createMcpSessionId(): string {
@@ -834,6 +833,13 @@ const ATTENTION_TYPES = new Set<AttentionType>([
   "finding",
 ]);
 
+const DAY_LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as const;
+
+function formatWorkingDayLabels(mask: number | null | undefined): string[] {
+  const flags = maskToWorkingDays(mask);
+  return DAY_LABELS.filter((_, idx) => flags[idx]);
+}
+
 function formatBriefReportForMcp(
   r: Record<string, unknown>,
   briefDate: string,
@@ -841,7 +847,8 @@ function formatBriefReportForMcp(
   today: string,
   timezone: string,
   now: Date,
-  includeDescriptions: boolean
+  includeDescriptions: boolean,
+  includeIds = false
 ) {
   const checked = r.checked === true;
   const checkBefore = typeof r.check_before === "string" && r.check_before ? r.check_before : null;
@@ -864,35 +871,43 @@ function formatBriefReportForMcp(
           : "pending";
   const out: Record<string, unknown> = {
     id: r.id,
-    report_id: r.report_id ?? null,
     name: r.name,
     checked,
     status,
     is_missed: isMissed,
     is_overdue: isOverdue,
     is_late: isLate,
-    late_by_minutes: isLate || isOverdue ? delayMinutes : null,
-    holder_id: r.holder_id ?? null,
-    holder_name: r.holder_name ?? null,
-    planned_holder_id: r.planned_holder_id ?? null,
-    planned_holder_name: r.planned_holder_name ?? null,
-    completed_by: r.completed_by ?? null,
-    completed_by_name: r.completed_by_name ?? null,
-    check_before: checkBefore,
-    timestamp,
-    text: r.text ?? "",
-    metric: r.metric ?? null,
-    metric_range_from: r.metric_range_from ?? null,
-    metric_range_to: r.metric_range_to ?? null,
-    day_time: r.day_time ?? null,
-    shift_name: r.shift_name ?? null,
-    source: r.source ?? null,
-    transferred_from: r.transferred_from ?? null,
-    is_time_off_cover: r.is_time_off_cover === true,
   };
+  if (isLate || isOverdue) out.late_by_minutes = delayMinutes;
+  if (r.holder_name) out.holder_name = r.holder_name;
+  if (r.planned_holder_name && r.planned_holder_name !== r.holder_name) {
+    out.planned_holder_name = r.planned_holder_name;
+  }
+  if (r.completed_by_name && r.completed_by_name !== r.holder_name) {
+    out.completed_by_name = r.completed_by_name;
+  }
+  if (includeIds) {
+    if (r.report_id != null) out.report_id = r.report_id;
+    if (r.holder_id) out.holder_id = r.holder_id;
+    if (r.planned_holder_id) out.planned_holder_id = r.planned_holder_id;
+    if (r.completed_by) out.completed_by = r.completed_by;
+  }
+  if (checkBefore) out.check_before = checkBefore;
+  if (timestamp) out.timestamp = timestamp;
+  if (typeof r.text === "string" && r.text !== "") out.text = r.text;
+  if (r.metric && r.metric !== "No Metric") out.metric = r.metric;
+  if (r.metric_range_from != null) out.metric_range_from = r.metric_range_from;
+  if (r.metric_range_to != null) out.metric_range_to = r.metric_range_to;
+  if (r.day_time) out.day_time = r.day_time;
+  if (r.shift_name) out.shift_name = r.shift_name;
+  if (r.source) out.source = r.source;
+  if (r.transferred_from) out.transferred_from = r.transferred_from;
+  if (r.is_time_off_cover === true) out.is_time_off_cover = true;
   if (includeDescriptions) {
-    out.description = r.description ?? null;
-    if (r.external_payload !== undefined) out.external_payload = r.external_payload;
+    if (r.description) out.description = r.description;
+    if (r.external_payload !== undefined && r.external_payload !== null) {
+      out.external_payload = r.external_payload;
+    }
   }
   return out;
 }
@@ -906,56 +921,51 @@ function formatBriefForMcp(
 ) {
   const rawReports = Array.isArray(brief.reports) ? (brief.reports as unknown as Record<string, unknown>[]) : [];
   const reports = rawReports.map((r) =>
-    formatBriefReportForMcp(r, brief.date, Boolean(brief.freezed), today, timezone, now, includeDescriptions)
+    formatBriefReportForMcp(r, brief.date, Boolean(brief.freezed), today, timezone, now, includeDescriptions, false)
   );
   const rawTasks = Array.isArray(brief.tasks) ? (brief.tasks as unknown as Record<string, unknown>[]) : [];
-  const tasks = rawTasks.map((t) => ({
-    id: t.id,
-    text: t.text,
-    checked: t.checked === true,
-    task_type: t.task_type ?? null,
-    roll_to_next_brief: t.roll_to_next_brief === true,
-    user_id: t.user_id ?? null,
-    author_name: t.author_name ?? null,
-    created_at: t.created_at ?? null,
-  }));
+  const tasks = rawTasks.map((t) => {
+    const item: Record<string, unknown> = {
+      id: t.id,
+      text: t.text,
+      checked: t.checked === true,
+    };
+    if (t.task_type) item.task_type = t.task_type;
+    if (t.roll_to_next_brief === true) item.roll_to_next_brief = true;
+    if (t.author_name) item.author_name = t.author_name;
+    if (t.created_at) item.created_at = t.created_at;
+    return item;
+  });
   const rawFindings = Array.isArray(brief.findings) ? (brief.findings as unknown as Record<string, unknown>[]) : [];
-  const findings = rawFindings.map((f) => ({
-    id: f.id ?? null,
-    type: f.type ?? null,
-    description: f.description ?? "",
-    category: f.category ?? null,
-    resolved: f.resolved === true,
-    assigned_to_user_id: f.assigned_to_user_id ?? null,
-    created_at: f.created_at ?? null,
-  }));
+  const findings = rawFindings.map((f) => {
+    const item: Record<string, unknown> = {
+      description: f.description ?? "",
+      resolved: f.resolved === true,
+    };
+    if (f.id) item.id = f.id;
+    if (f.type) item.type = f.type;
+    if (f.category) item.category = f.category;
+    if (f.created_at) item.created_at = f.created_at;
+    return item;
+  });
   const rawDuties = Array.isArray(brief.duties) ? (brief.duties as unknown as Record<string, unknown>[]) : [];
-  const duties = rawDuties.map((d) => ({
-    user_id: d.user_id,
-    name: d.name,
-    shift_id: d.shift_id ?? null,
-    shift: d.shift ?? null,
-    driving: d.driving === true,
-    started_at: d.started_at ?? null,
-    ended_at: d.ended_at ?? null,
-    handed_to: d.handed_to ?? null,
-  }));
-  return {
+  const duties = rawDuties.map((d) => {
+    const item: Record<string, unknown> = { name: d.name };
+    if (d.shift) item.shift = d.shift;
+    if (d.driving === true) item.driving = true;
+    if (d.started_at) item.started_at = d.started_at;
+    if (d.ended_at) item.ended_at = d.ended_at;
+    if (d.handed_to) item.handed_to = d.handed_to;
+    return item;
+  });
+  const out: Record<string, unknown> = {
     id: brief.id,
     date: brief.date,
     department_id: brief.department_id,
     department_name: brief.department_name,
     freezed: Boolean(brief.freezed),
-    is_department_journal: Boolean(brief.is_department_journal),
     duty_count: brief.duty_count ?? duties.length,
-    lead_id: brief.lead_id ?? null,
-    lead_name: brief.lead_name ?? null,
-    shift: brief.shift ?? null,
-    started_at: brief.started_at ?? null,
-    notes: brief.notes ?? null,
     duties,
-    handoffs: Array.isArray(brief.handoffs) ? brief.handoffs : [],
-    covered: Array.isArray(brief.covered) ? brief.covered : [],
     findings,
     tasks,
     reports_summary: {
@@ -966,6 +976,51 @@ function formatBriefForMcp(
       late: reports.filter((r) => r.is_late === true).length,
     },
     reports,
+  };
+  if (brief.notes) out.notes = brief.notes;
+  if (Array.isArray(brief.handoffs) && brief.handoffs.length > 0) out.handoffs = brief.handoffs;
+  if (Array.isArray(brief.covered) && brief.covered.length > 0) out.covered = brief.covered;
+  return out;
+}
+
+async function handleListShiftsTool(ctx: BotAuthContext, args: Record<string, unknown>) {
+  const deptId = resolveOptionalDepartmentId(ctx, args.department_id);
+  const { limit, offset } = parsePagination(args, 50, 200);
+  const filterParams = [ctx.companyId, deptId, ctx.departmentIds];
+  const whereClause = `
+    WHERE s.archived <> TRUE
+      AND s.company_id = $1
+      AND ($2::uuid IS NULL OR s.department_id = $2::uuid OR s.department_id IS NULL)
+      AND ($3::uuid[] IS NULL OR s.department_id IS NULL OR s.department_id = ANY($3::uuid[]))
+  `;
+  const [countRows, rows] = await Promise.all([
+    sql(`SELECT COUNT(*)::int AS total FROM shift s ${whereClause}`, filterParams),
+    sql(
+      `
+        SELECT s.id, s.name, s.department_id, d.name AS department_name, s.working_days_mask
+        FROM shift s
+        LEFT JOIN department d ON d.id = s.department_id AND d.company_id = s.company_id
+        ${whereClause}
+        ORDER BY d.name ASC NULLS FIRST, s.name ASC, s.id ASC
+        LIMIT $4 OFFSET $5
+      `,
+      [...filterParams, limit, offset]
+    ),
+  ]);
+  const total = Number(countRows[0]?.total ?? 0);
+  const shifts = rows.map((row: Record<string, unknown>) => ({
+    id: row.id,
+    name: row.name,
+    department_id: row.department_id ?? null,
+    department_name: row.department_name ?? null,
+    working_days: formatWorkingDayLabels(row.working_days_mask as number | null | undefined),
+  }));
+  return {
+    shifts,
+    total,
+    limit,
+    offset,
+    has_more: offset + shifts.length < total,
   };
 }
 
@@ -1110,7 +1165,8 @@ async function handleListBriefReportsTool(ctx: BotAuthContext, args: Record<stri
       today,
       ctx.timezone,
       now,
-      includeDescriptions
+      includeDescriptions,
+      true
     ),
   }));
   if (missedOnly) {
@@ -1851,14 +1907,19 @@ const TOOLS: Record<string, ToolEntry> = {
     inputSchema: { type: "object", properties: { id: { type: "string" }, name: { type: "string" } }, required: ["id"] },
   },
   list_shifts: {
-    description: "List shifts.",
+    description: "List shift templates with optional department filter and pagination.",
     category: "read",
     check: allowAll,
-    requiresAllDepartments: true,
-    method: "GET",
-    path: "/api/shifts",
-    handler: (req) => shiftsGet(req),
-    inputSchema: { type: "object", properties: {} },
+    customHandler: handleListShiftsTool,
+    checkDeptParam: true,
+    inputSchema: {
+      type: "object",
+      properties: {
+        department_id: { type: "string", description: "Optional department UUID filter." },
+        limit: { type: "integer", description: "Max shifts to return (1-200, default 50)." },
+        offset: { type: "integer", description: "Pagination offset (default 0)." },
+      },
+    },
   },
   create_shift: {
     description: "Create a shift.",
