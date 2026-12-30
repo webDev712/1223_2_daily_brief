@@ -35,7 +35,7 @@ import { POST as reportPost, PATCH as reportPatch } from "@/app/api/report/route
 import { POST as briefPost } from "@/app/api/brief/route";
 import { POST as updateBriefPost } from "@/app/api/update_todays_brief/route";
 import { PATCH as handoffBriefPatch } from "@/app/api/handoffBrief/route";
-import { GET as dailyLogGet, POST as dailyLogPost, DELETE as dailyLogDelete } from "@/app/api/daily_log/route";
+import { POST as dailyLogPost, DELETE as dailyLogDelete } from "@/app/api/daily_log/route";
 import { POST as ppohPost } from "@/app/api/ppohMaster/route";
 import { GET as ppohEmployeeGet, PATCH as ppohEmployeePatch } from "@/app/api/ppohMaster/employee/route";
 import { GET as ppohBelow90Get, PATCH as ppohBelow90Patch } from "@/app/api/ppohMaster/below90/route";
@@ -114,7 +114,7 @@ export const MCP_CORS_HEADERS: Record<string, string> = {
   "Cache-Control": "no-store",
 };
 
-export const MCP_SCHEMA_VERSION = "2.2.0";
+export const MCP_SCHEMA_VERSION = "2.3.0";
 export const MCP_SESSION_PREFIX = `db_mcp_s_${MCP_SCHEMA_VERSION}_`;
 
 export function createMcpSessionId(): string {
@@ -279,7 +279,7 @@ export function recordAuthFailure(ip: string): void {
 }
 
 export function checkBotRequestRateLimit(tokenId: string): boolean {
-  return checkSlidingWindow(requestWindows, tokenId, 120, 60_000);
+  return checkSlidingWindow(requestWindows, tokenId, 240, 60_000);
 }
 
 export function checkRegisterRateLimit(ip: string): boolean {
@@ -1194,7 +1194,7 @@ async function handleListReportsTool(ctx: BotAuthContext, args: Record<string, u
   const archivedFilter = includeArchived ? null : (parseOptionalBool(args.archived) ?? false);
   const includeDescriptions = parseOptionalBool(args.include_descriptions) === true;
   const search = typeof args.search === "string" && args.search.trim() ? args.search.trim() : null;
-  const { limit, offset } = parsePagination(args, 15, 100);
+  const { limit, offset } = parsePagination(args, 15, 30);
   const filterParams = [ctx.companyId, deptId, holderId, archivedFilter, search ? `%${search}%` : null];
   const whereClause = `
     WHERE r.company_id = $1
@@ -1673,6 +1673,162 @@ async function handleListBriefTasksTool(ctx: BotAuthContext, args: Record<string
   };
 }
 
+function endOfWorkdayInTimezone(dateStr: string, timezone: string): Date {
+  const [y, m, d] = dateStr.split("-").map(Number);
+  const targetUtc = Date.UTC(y, m - 1, d + 1, 2, 59, 0);
+  let guess = targetUtc;
+  for (let i = 0; i < 2; i++) {
+    const parts = new Intl.DateTimeFormat("en-US", {
+      timeZone: timezone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    }).formatToParts(new Date(guess));
+    const get = (t: Intl.DateTimeFormatPartTypes) => Number(parts.find((p) => p.type === t)?.value);
+    const localAsUtc = Date.UTC(get("year"), get("month") - 1, get("day"), get("hour") % 24, get("minute"), 0);
+    guess += targetUtc - localAsUtc;
+  }
+  return new Date(guess);
+}
+
+async function handleListActionTrackerTool(ctx: BotAuthContext, args: Record<string, unknown>) {
+  const singleDate = parseOptionalDate(args.date, "date");
+  const fromDate = parseOptionalDate(args.fromDate ?? args.from ?? args.date_from, "fromDate") ?? singleDate;
+  const toDate = parseOptionalDate(args.toDate ?? args.to ?? args.date_to, "toDate") ?? singleDate;
+  if (fromDate && toDate && fromDate > toDate) {
+    throw Object.assign(new Error("fromDate must be on or before toDate"), { status: 400 });
+  }
+  const employee = parseOptionalUuid(args.employee ?? args.employee_id, "employee");
+  const department = resolveOptionalDepartmentId(ctx, args.department ?? args.department_id);
+  const status = typeof args.status === "string" && args.status.trim() ? args.status.trim() : null;
+  const severity = typeof args.severity === "string" && args.severity.trim() ? args.severity.trim() : null;
+  const category = typeof args.category === "string" && args.category.trim() ? args.category.trim() : null;
+  const includeActions = parseOptionalBool(args.include_actions) === true;
+  const rawLimit = args.limit ?? args.pageSize;
+  const limit = rawLimit !== undefined && rawLimit !== null && rawLimit !== ""
+    ? Math.min(30, Math.max(1, Math.floor(Number(rawLimit))))
+    : 15;
+  if (!Number.isFinite(limit) || limit < 1) {
+    throw Object.assign(new Error("Invalid limit"), { status: 400 });
+  }
+  let offset = 0;
+  if (args.offset !== undefined && args.offset !== null && args.offset !== "") {
+    offset = Math.max(0, Math.floor(Number(args.offset)));
+  } else if (args.page !== undefined && args.page !== null && args.page !== "") {
+    const page = Math.max(1, Math.floor(Number(args.page)));
+    offset = (page - 1) * limit;
+  }
+  if (!Number.isFinite(offset) || offset < 0) {
+    throw Object.assign(new Error("Invalid offset"), { status: 400 });
+  }
+  const filterParams = [
+    ctx.companyId,
+    fromDate,
+    toDate,
+    employee,
+    department,
+    status,
+    severity,
+    category,
+    ctx.departmentIds,
+  ];
+  const whereClause = `
+    WHERE dl.company_id = $1
+      AND u.company_id = $1
+      AND d.id = dl.department_id
+      AND u.id = dl.user_id
+      AND ($2::date IS NULL OR dl.date >= $2::date)
+      AND ($3::date IS NULL OR dl.date < ($3::date + INTERVAL '1 day'))
+      AND ($4::uuid IS NULL OR dl.user_id = $4::uuid OR dl.assigned_to_user_id = $4::uuid)
+      AND ($5::uuid IS NULL OR dl.department_id = $5::uuid)
+      AND ($6::text IS NULL OR LOWER(dl.status) = LOWER($6::text))
+      AND ($7::text IS NULL OR dl.severity = $7::text)
+      AND ($8::text IS NULL OR dl.category = $8::text)
+      AND ($9::uuid[] IS NULL OR dl.department_id = ANY($9::uuid[]))
+  `;
+  const [countRows, rows] = await Promise.all([
+    sql(
+      `
+        SELECT COUNT(*)::int AS total
+        FROM daily_log dl
+        JOIN department d ON d.id = dl.department_id
+        JOIN website_user u ON u.id = dl.user_id
+        ${whereClause}
+      `,
+      filterParams
+    ),
+    sql(
+      `
+        SELECT dl.id, dl.date::text AS date, dl.department_id, d.name AS department_name,
+          dl.user_id, u.name AS author_name, dl.assigned_to_user_id, au.name AS assigned_to_name,
+          dl.shift, dl.category, dl.severity, dl.text, dl.status, dl.date_resolved,
+          dl.saved_brief_id, dl.finding_id, dl.actions,
+          COALESCE(sb.date::text, dl.date::date::text) AS brief_date
+        FROM daily_log dl
+        JOIN department d ON d.id = dl.department_id
+        JOIN website_user u ON u.id = dl.user_id
+        LEFT JOIN website_user au ON au.id = dl.assigned_to_user_id AND au.company_id = dl.company_id
+        LEFT JOIN saved_brief sb ON sb.id = dl.saved_brief_id AND sb.company_id = dl.company_id
+        ${whereClause}
+        ORDER BY CASE dl.status
+            WHEN 'Unset' THEN 1
+            WHEN 'In progress' THEN 2
+            WHEN 'Resolved' THEN 3
+            ELSE 4
+          END, dl.date::date DESC, CASE dl.severity
+            WHEN 'High' THEN 1
+            WHEN 'Med' THEN 2
+            WHEN 'Low' THEN 3
+            ELSE 4
+          END, dl.ctid DESC
+        LIMIT $10 OFFSET $11
+      `,
+      [...filterParams, limit, offset]
+    ),
+  ]);
+  const total = Number(countRows[0]?.total ?? 0);
+  const items = rows.map((row: Record<string, unknown>) => {
+    const rawActions = Array.isArray(row.actions) ? (row.actions as Record<string, unknown>[]) : [];
+    const out: Record<string, unknown> = {
+      id: row.id,
+      date: row.brief_date ?? row.date,
+      department_id: row.department_id,
+      department_name: row.department_name,
+      author_name: row.author_name,
+      status: row.status,
+      severity: row.severity,
+      category: row.category,
+      text: row.text,
+      actions_count: rawActions.length,
+    };
+    if (row.assigned_to_name) out.assigned_to_name = row.assigned_to_name;
+    if (row.assigned_to_user_id) out.assigned_to_user_id = row.assigned_to_user_id;
+    if (row.shift) out.shift = row.shift;
+    if (row.date_resolved) out.date_resolved = row.date_resolved;
+    if (row.saved_brief_id != null) out.saved_brief_id = row.saved_brief_id;
+    if (includeActions && rawActions.length > 0) {
+      out.actions = rawActions.map((a) => ({
+        date: a.date ?? null,
+        author: a.author ?? a.user_name ?? null,
+        text: typeof a.text === "string" ? a.text.slice(0, 500) : "",
+      }));
+    }
+    return out;
+  });
+  return {
+    from_date: fromDate,
+    to_date: toDate,
+    rows: items,
+    total,
+    limit,
+    offset,
+    has_more: offset + items.length < total,
+  };
+}
+
 async function handleListRequiresAttentionTool(ctx: BotAuthContext, args: Record<string, unknown>) {
   const deptId = resolveOptionalDepartmentId(ctx, args.department_id);
   const rawSeverity = typeof args.severity === "string" && args.severity.trim() ? args.severity.trim() : null;
@@ -1685,9 +1841,14 @@ async function handleListRequiresAttentionTool(ctx: BotAuthContext, args: Record
   }
   const { limit, offset } = parsePagination(args, 50, 200);
   const today = companyDate(ctx.timezone);
-  const now = new Date();
+  const targetDate = parseOptionalDate(args.date, "date") ?? today;
+  if (targetDate > today) {
+    throw Object.assign(new Error("date cannot be in the future"), { status: 400 });
+  }
+  const isHistorical = targetDate < today;
+  const evalNow = isHistorical ? endOfWorkdayInTimezone(targetDate, ctx.timezone) : new Date();
   const [briefsRaw, deptRows, userRows, shiftRows, dayOffRows, periodRows] = await Promise.all([
-    getBriefs(buildBotActor(ctx), { from: today, to: today, department: deptId }),
+    getBriefs(buildBotActor(ctx), { from: targetDate, to: targetDate, department: deptId }),
     sql(
       `
         SELECT id, name, is_main, company_id, working_days_mask
@@ -1752,7 +1913,7 @@ async function handleListRequiresAttentionTool(ctx: BotAuthContext, args: Record
         WHERE tp.company_id = $1 AND tp.start_date <= $2::date AND tp.end_date >= $2::date
         ORDER BY tp.start_date, u.name, tp.id
       `,
-      [ctx.companyId, today]
+      [ctx.companyId, targetDate]
     ),
   ]);
   const users = userRows as User[];
@@ -1783,9 +1944,9 @@ async function handleListRequiresAttentionTool(ctx: BotAuthContext, args: Record
     periodRows as TimeOffPeriod[],
     shifts,
     daysOff,
-    today,
+    targetDate,
     ctx.timezone,
-    now
+    evalNow
   );
   const filtered = alerts.filter(
     (a) => (!rawSeverity || a.severity === rawSeverity) && (!rawType || a.type === rawType)
@@ -1838,7 +1999,8 @@ async function handleListRequiresAttentionTool(ctx: BotAuthContext, args: Record
   }));
   const page = paginateItems(serialized, limit, offset);
   return {
-    date: today,
+    date: targetDate,
+    is_historical: isHistorical,
     counts,
     alerts: page.items,
     total: page.total,
@@ -2048,7 +2210,7 @@ const TOOLS: Record<string, ToolEntry> = {
         include_archived: { type: "boolean", description: "Set true to include both active and archived reports." },
         include_descriptions: { type: "boolean", description: "Include long report description text (default false)." },
         search: { type: "string", description: "Case-insensitive search across name, source, and description." },
-        limit: { type: "integer", description: "Max reports to return (1-100, default 15)." },
+        limit: { type: "integer", description: "Max reports to return (1-30, default 15)." },
         offset: { type: "integer", description: "Pagination offset (default 0)." },
       },
     },
@@ -2169,7 +2331,7 @@ const TOOLS: Record<string, ToolEntry> = {
     },
   },
   list_requires_attention: {
-    description: "Get today's Requires Attention dashboard banners/alerts with severity, type, department filters and pagination.",
+    description: "Get Requires Attention dashboard banners/alerts for today or a past date (end-of-day evaluation), with severity, type, department filters and pagination.",
     category: "read",
     check: allowAll,
     customHandler: handleListRequiresAttentionTool,
@@ -2177,6 +2339,7 @@ const TOOLS: Record<string, ToolEntry> = {
     inputSchema: {
       type: "object",
       properties: {
+        date: { type: "string", description: "Optional date (YYYY-MM-DD). Defaults to today; past dates evaluate end-of-day alert state." },
         department_id: { type: "string", description: "Optional department UUID filter." },
         severity: { type: "string", enum: ["critical", "warning", "info"], description: "Optional severity filter." },
         type: {
@@ -2210,16 +2373,15 @@ const TOOLS: Record<string, ToolEntry> = {
     inputSchema: { type: "object", properties: {} },
   },
   list_action_tracker: {
-    description: "List action tracker items with optional filters and pagination.",
+    description: "List compact action tracker items with date, status, department, employee, severity, category filters and pagination.",
     category: "read",
     check: allowAll,
-    requiresAllDepartments: true,
-    method: "GET",
-    path: "/api/daily_log",
-    handler: (req) => dailyLogGet(req),
+    customHandler: handleListActionTrackerTool,
+    checkDeptParam: true,
     inputSchema: {
       type: "object",
       properties: {
+        date: { type: "string", description: "Optional single date (YYYY-MM-DD)." },
         fromDate: { type: "string", description: "Optional start date (YYYY-MM-DD)." },
         toDate: { type: "string", description: "Optional end date (YYYY-MM-DD)." },
         status: { type: "string", description: "Optional status filter (Unset, In progress, Resolved)." },
@@ -2227,9 +2389,11 @@ const TOOLS: Record<string, ToolEntry> = {
         department: { type: "string", description: "Optional department UUID filter." },
         severity: { type: "string", description: "Optional severity filter (High, Med, Low)." },
         category: { type: "string", description: "Optional category filter." },
-        page: { type: "integer", description: "Page number (1-based, default 1)." },
-        pageSize: { type: "integer", description: "Items per page (default 20)." },
-        rows_only: { type: "boolean", description: "Set true to omit filterArrays metadata." },
+        include_actions: { type: "boolean", description: "Include action history comments on each item (default false)." },
+        limit: { type: "integer", description: "Max items to return (1-30, default 15)." },
+        offset: { type: "integer", description: "Pagination offset (default 0)." },
+        page: { type: "integer", description: "Alternative 1-based page number." },
+        pageSize: { type: "integer", description: "Alias for limit (max 30)." },
       },
     },
   },
