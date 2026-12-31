@@ -1,3 +1,12 @@
+.page{
+    padding: 28px 32px 48px;
+    width: 100%;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+}
+
 .employee{
     display: flex;
     flex-direction: column;
@@ -221,18 +230,15 @@
 
 .briefs_table > div{
     display: flex;
-    width: 100%;
-}
-
-.briefs_table > div{
-    display: flex;
     flex-direction: row;
-    padding: 10px 0;
-    font-size: 9px;
+    align-items: center;
+    padding: 12px 0;
+    font-size: 13px;
 }
 
 .briefs_table > :first-child{
     color: var(--text-tertiary, #98A2B3);
+    font-size: 10px;
     font-weight: 700;
 }
 
@@ -261,6 +267,7 @@
 .briefs_table > div > :nth-child(5){
     flex: 7;
     color: #4361EE;
+    text-align: right;
     cursor: pointer;
 }
 
@@ -474,3 +481,27 @@
 .status_orange{ color: #B54708; }
 .status_red{ color: #F04438; }
 .status_grey{ color: #667085; }
+
+@media (max-width: 960px) {
+    .tab_overview {
+        flex-direction: column;
+    }
+
+    .four_block {
+        flex-wrap: wrap;
+    }
+}
+
+@media (max-width: 640px) {
+    .page {
+        padding: 20px 16px 36px;
+    }
+
+    .info_block {
+        flex-wrap: wrap;
+    }
+
+    .info_block > :nth-child(3) {
+        margin-left: 0;
+    }
+}

@@ -936,7 +936,7 @@ function EmployeeContent() {
     }, [user_id, todayString, todayDate]);
 
     return (
-        <div className={styles.employee} id='employee'>
+        <div className={styles.page} id='employee'>
             {loading ? (
                 <div className={styles.employee}>
                     <Loader block />
