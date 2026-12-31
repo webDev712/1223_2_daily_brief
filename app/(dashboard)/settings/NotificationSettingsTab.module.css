@@ -63,18 +63,11 @@
   background: var(--db-bg-subtle);
 }
 
-.devicePushRow {
+.pushControls {
   display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 12px 16px;
-  border: 1px solid var(--db-border-subtle);
-  border-radius: var(--db-radius-md);
-  background: var(--db-bg-subtle);
-}
-
-.fullWidth {
-  width: 100%;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
 }
 
 .masterLabel {
@@ -92,6 +85,10 @@
 .masterLabel span {
   font-size: 12px;
   color: var(--db-text-secondary);
+}
+
+.masterLabel .pushHint {
+  color: var(--db-warning-text);
 }
 
 .quickActions {
@@ -242,6 +239,12 @@ label.channelCell:has(input:disabled) {
   align-items: center;
   gap: 16px;
   flex-wrap: wrap;
+}
+
+.recipientLabel {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--db-text-secondary);
 }
 
 .recipientCheck {

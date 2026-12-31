@@ -1930,20 +1930,24 @@
   },
   "NotificationSettings": {
     "channelsTitle": "Canales de notificación",
-    "channelsSubtitle": "Elige cómo recibir alertas. Todas las notificaciones están activas por defecto.",
+    "channelsSubtitle": "Elige cómo quieres recibir las notificaciones.",
     "masterEmailTitle": "Notificaciones por correo",
-    "masterEmailDesc": "Interruptor general para todos los correos enviados a tu dirección.",
+    "masterEmailDesc": "Enviar notificaciones a tu correo electrónico.",
     "masterPushTitle": "Notificaciones push",
-    "masterPushDesc": "Interruptor general para notificaciones push en navegador y móvil.",
-    "employeeSectionTitle": "Notificaciones personales y de equipo",
-    "employeeSectionSubtitle": "Mensajes, @menciones, tus reportes asignados, Action Tracker, traspasos y suplencias.",
-    "managerSectionTitle": "Alertas de gerencia y escalaciones",
-    "managerSectionSubtitle": "Supervisión de plazos vencidos, briefs sin cerrar, casos abiertos en Action Tracker y resúmenes de producción.",
-    "companyRulesTitle": "Reglas y escalaciones de la empresa",
-    "companyRulesSubtitle": "Configura tiempos de recordatorio y umbrales automáticos de escalación para la empresa.",
-    "badgeAllUsers": "Todos los usuarios",
-    "badgeManagers": "Gerentes y Propietario",
-    "badgeCompany": "Política de empresa",
+    "masterPushDesc": "Enviar notificaciones a tu navegador o teléfono.",
+    "enableInBrowser": "Activar en el navegador",
+    "enablingInBrowser": "Activando…",
+    "browserPushEnabled": "Notificaciones push activadas en este navegador",
+    "browserPushError": "No se pudieron activar las notificaciones push en este navegador",
+    "browserPushBlocked": "Bloqueadas en tu navegador. Permite las notificaciones para este sitio para recibir alertas push.",
+    "browserPushIos": "Añade Daily Brief a tu pantalla de inicio para recibir notificaciones push.",
+    "employeeSectionTitle": "Mis notificaciones",
+    "employeeSectionSubtitle": "Elige qué notificaciones quieres recibir por correo o push.",
+    "managerSectionTitle": "Alertas del equipo",
+    "managerSectionSubtitle": "Alertas para gerentes cuando algo en el equipo requiere atención.",
+    "companyRulesTitle": "Tiempos de recordatorio",
+    "companyRulesSubtitle": "Define cuándo se envían los recordatorios y alertas por retrasos en la empresa.",
+    "badgeManagers": "Gerentes",
     "enableAll": "Activar todo",
     "disableAll": "Desactivar todo",
     "colEvent": "Notificación",
@@ -1951,65 +1955,64 @@
     "colPush": "Push",
     "saveChanges": "Guardar cambios",
     "saving": "Guardando…",
-    "saved": "Preferencias de notificación guardadas",
-    "saveError": "No se pudieron guardar las preferencias",
-    "loadError": "No se pudieron cargar las preferencias",
-    "ruleReportReminder": "Recordatorio antes del límite",
-    "ruleHandoffPending": "Escalación de traspaso sin aceptar",
-    "ruleBriefNotStarted": "Tolerancia de Daily Brief sin iniciar",
+    "saved": "Configuración de notificaciones guardada",
+    "saveError": "No se pudo guardar la configuración",
+    "loadError": "No se pudo cargar la configuración",
+    "ruleReportReminder": "Recordatorio antes del límite del reporte",
     "ruleAtOverdueDays": "Recordatorio de caso abierto",
-    "ruleMinutesHint": "Minutos (5–240)",
-    "ruleDaysHint": "Días abierto (1–30)",
-    "escalationMatrixTitle": "Escalación por días abierto (Action Tracker)",
-    "escalationMatrixDesc": "Escala automáticamente los casos sin resolver según Estado y Prioridad al superar el límite de días.",
+    "ruleMinutesHint": "Minutos antes del límite (5–240)",
+    "ruleDaysHint": "Días antes de recordar al responsable (1–30)",
+    "overdueMatrixTitle": "Alertas por casos retrasados en Action Tracker",
+    "overdueMatrixDesc": "Avisar a los gerentes cuando un caso siga abierto más de estos días.",
     "matrixStatus": "Estado",
+    "statusUnset": "Sin definir",
+    "statusInProgress": "En progreso",
     "priorityHigh": "Alta (días)",
     "priorityMed": "Media (días)",
     "priorityLow": "Baja (días)",
-    "notifyManagers": "Notificar a gerentes del departamento",
-    "notifyOwner": "Notificar al propietario",
-    "rulePpohDigestTitle": "Resumen diario de Producción < 90%",
-    "rulePpohDigestDesc": "Envía un resumen diario a los gerentes cuando haya registros PPOH por debajo del 90%.",
+    "sendToLabel": "Enviar a:",
+    "notifyManagers": "Gerentes",
+    "notifyOwner": "Propietario",
     "groups": {
       "chat_messages": {
         "title": "Mensajes de chat",
-        "desc": "Mensajes directos 1-a-1 y anuncios grupales del equipo en el chat."
+        "desc": "Mensajes directos y anuncios del equipo."
       },
       "mentions": {
         "title": "@Menciones",
-        "desc": "Todas las @menciones en hallazgos de Daily Brief, notas de Production Dashboard y Action Tracker."
+        "desc": "Cuando alguien te etiqueta en Daily Brief, Action Tracker o Production Dashboard."
       },
       "action_tracker": {
         "title": "Action Tracker",
-        "desc": "Asignaciones como responsable o autor, comentarios, reasignaciones, cierres y recordatorios."
+        "desc": "Casos asignados, nuevos comentarios, actualizaciones y recordatorios."
       },
       "reports_deadlines": {
-        "title": "Reportes, tareas y plazos",
-        "desc": "Recordatorios antes del límite, plazos vencidos, reportes/tareas asignados y métricas fuera de objetivo."
+        "title": "Reportes y tareas",
+        "desc": "Plazos próximos, reportes vencidos, tareas asignadas y números fuera de objetivo."
       },
       "handoffs": {
         "title": "Traspasos de turno",
-        "desc": "Solicitudes de traspaso recibidas, respuestas de aceptación/rechazo y traspasos pendientes."
+        "desc": "Solicitudes de traspaso y respuestas."
       },
       "time_off_coverage": {
-        "title": "Ausencias y suplencias",
-        "desc": "Cuando se programa, actualiza o cancela tu suplencia por ausencia."
+        "title": "Suplencias por ausencia",
+        "desc": "Cuando te asignan cubrir los reportes de otra persona."
       },
       "mgr_briefs_deadlines": {
-        "title": "Daily Briefs y reportes vencidos",
-        "desc": "Daily Briefs sin iniciar o sin completar a tiempo, reportes vencidos y hallazgos de alta prioridad."
+        "title": "Daily Briefs y reportes retrasados",
+        "desc": "Reportes vencidos, Daily Briefs sin terminar a tiempo y hallazgos urgentes."
       },
       "mgr_action_escalations": {
-        "title": "Escalaciones de Action Tracker",
-        "desc": "Casos que superan los límites de días abiertos según Estado × Prioridad."
+        "title": "Casos retrasados en Action Tracker",
+        "desc": "Casos que llevan abiertos más días de lo permitido."
       },
       "mgr_time_off_uncovered": {
         "title": "Ausencias sin suplente",
-        "desc": "Empleados ausentes con reportes hoy y sin reemplazo asignado."
+        "desc": "Miembros del equipo ausentes hoy sin nadie asignado para cubrir sus reportes."
       },
       "mgr_production_digest": {
-        "title": "Resumen de Producción < 90%",
-        "desc": "Resumen diario tras la sincronización SMRT con empleados por debajo del 90%."
+        "title": "Resumen de baja producción",
+        "desc": "Resumen diario cuando la eficiencia de un empleado baja del 90%."
       }
     }
   }

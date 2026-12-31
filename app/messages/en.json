@@ -1930,20 +1930,24 @@
   },
   "NotificationSettings": {
     "channelsTitle": "Notification channels",
-    "channelsSubtitle": "Choose how you receive alerts. All notifications are enabled by default.",
+    "channelsSubtitle": "Choose how you want to receive notifications.",
     "masterEmailTitle": "Email notifications",
-    "masterEmailDesc": "Master switch for all outgoing emails to your address.",
+    "masterEmailDesc": "Send notifications to your email address.",
     "masterPushTitle": "Push notifications",
-    "masterPushDesc": "Master switch for browser and mobile push notifications.",
-    "employeeSectionTitle": "Personal & Team Notifications",
-    "employeeSectionSubtitle": "Messages, @mentions, your assigned reports, Action Tracker items, handoffs, and coverage.",
-    "managerSectionTitle": "Manager & Escalation Alerts",
-    "managerSectionSubtitle": "Oversight alerts for missed deadlines, unfinished briefs, aging Action Tracker issues, and production digests.",
-    "companyRulesTitle": "Company Notification Rules & Escalations",
-    "companyRulesSubtitle": "Configure reminder lead times and automatic escalation thresholds for your company.",
-    "badgeAllUsers": "All Users",
-    "badgeManagers": "Managers & Owner",
-    "badgeCompany": "Company Policy",
+    "masterPushDesc": "Send notifications to your browser or phone.",
+    "enableInBrowser": "Enable in browser",
+    "enablingInBrowser": "Enabling…",
+    "browserPushEnabled": "Push notifications enabled in this browser",
+    "browserPushError": "Could not enable push notifications in this browser",
+    "browserPushBlocked": "Blocked in your browser settings. Allow notifications for this site to receive push alerts.",
+    "browserPushIos": "Add Daily Brief to your Home Screen to receive push notifications.",
+    "employeeSectionTitle": "My Notifications",
+    "employeeSectionSubtitle": "Choose which notifications you want to get by email or push.",
+    "managerSectionTitle": "Team Alerts",
+    "managerSectionSubtitle": "Alerts for managers when something in the team needs attention.",
+    "companyRulesTitle": "Reminder Timing",
+    "companyRulesSubtitle": "Set when reminders and overdue alerts are sent for your company.",
+    "badgeManagers": "Managers",
     "enableAll": "Enable all",
     "disableAll": "Disable all",
     "colEvent": "Notification",
@@ -1951,65 +1955,64 @@
     "colPush": "Push",
     "saveChanges": "Save changes",
     "saving": "Saving…",
-    "saved": "Notification preferences saved",
-    "saveError": "Could not save notification preferences",
-    "loadError": "Could not load notification preferences",
-    "ruleReportReminder": "Report reminder before deadline",
-    "ruleHandoffPending": "Unaccepted Handoff escalation",
-    "ruleBriefNotStarted": "Not-started Daily Brief grace",
-    "ruleAtOverdueDays": "Action Tracker open reminder",
-    "ruleMinutesHint": "Minutes (5–240)",
-    "ruleDaysHint": "Days open (1–30)",
-    "escalationMatrixTitle": "Action Tracker Days Open Escalation",
-    "escalationMatrixDesc": "Automatically escalate unresolved issues by Status and Priority once Days Open reaches the threshold.",
+    "saved": "Notification settings saved",
+    "saveError": "Could not save notification settings",
+    "loadError": "Could not load notification settings",
+    "ruleReportReminder": "Report deadline reminder",
+    "ruleAtOverdueDays": "Open issue reminder",
+    "ruleMinutesHint": "Minutes before deadline (5–240)",
+    "ruleDaysHint": "Days before reminding the assignee (1–30)",
+    "overdueMatrixTitle": "Overdue Action Tracker alerts",
+    "overdueMatrixDesc": "Alert managers when an issue stays open longer than these days.",
     "matrixStatus": "Status",
+    "statusUnset": "Unset",
+    "statusInProgress": "In progress",
     "priorityHigh": "High (days)",
-    "priorityMed": "Med (days)",
+    "priorityMed": "Medium (days)",
     "priorityLow": "Low (days)",
-    "notifyManagers": "Notify Department Managers",
-    "notifyOwner": "Notify Company Owner",
-    "rulePpohDigestTitle": "Daily Production Below 90% Digest",
-    "rulePpohDigestDesc": "Send a daily summary to managers when synced PPOH records fall below 90% efficiency.",
+    "sendToLabel": "Send to:",
+    "notifyManagers": "Managers",
+    "notifyOwner": "Owner",
     "groups": {
       "chat_messages": {
         "title": "Chat messages",
-        "desc": "Direct 1-on-1 messages and team broadcasts in Chat."
+        "desc": "Direct messages and team announcements."
       },
       "mentions": {
         "title": "@Mentions",
-        "desc": "All @mentions across Daily Brief Findings, Production Dashboard notes, and Action Tracker."
+        "desc": "When someone tags you in Daily Brief, Action Tracker, or Production Dashboard."
       },
       "action_tracker": {
         "title": "Action Tracker",
-        "desc": "Assignments as Responsible or Owner, comments, reassignments, resolutions, and open issue reminders."
+        "desc": "Assigned issues, new comments, status updates, and overdue reminders."
       },
       "reports_deadlines": {
-        "title": "Reports, tasks & deadlines",
-        "desc": "Upcoming check-before reminders, missed deadlines, assigned reports/tasks, and out-of-target metrics."
+        "title": "Reports & Tasks",
+        "desc": "Upcoming report deadlines, missed reports, assigned tasks, and out-of-range numbers."
       },
       "handoffs": {
         "title": "Shift Handoffs",
-        "desc": "Incoming handoff requests, accept/decline responses, and overdue pending handoffs."
+        "desc": "Handoff requests and responses."
       },
       "time_off_coverage": {
-        "title": "Time Off & Coverage",
-        "desc": "When coverage assignments are scheduled, updated, or cancelled for you."
+        "title": "Time Off Coverage",
+        "desc": "When you are assigned to cover someone’s reports."
       },
       "mgr_briefs_deadlines": {
-        "title": "Daily Briefs & Missed Reports",
-        "desc": "Unstarted or unfinished Daily Briefs past finish time, missed report escalations, and High-priority Findings."
+        "title": "Late Daily Briefs & Reports",
+        "desc": "Missed report deadlines, unfinished Daily Briefs, and high-priority findings."
       },
       "mgr_action_escalations": {
-        "title": "Action Tracker Escalations",
-        "desc": "Issues exceeding Status × Priority Days Open thresholds."
+        "title": "Overdue Action Tracker Issues",
+        "desc": "Issues that have stayed open longer than the allowed number of days."
       },
       "mgr_time_off_uncovered": {
         "title": "Uncovered Time Off",
-        "desc": "Absent employees with scheduled reports today and no replacement assigned."
+        "desc": "Team members who are off today with no one assigned to cover their reports."
       },
       "mgr_production_digest": {
-        "title": "Production Below 90% Digest",
-        "desc": "Daily summary after SMRT sync listing employees under 90% efficiency."
+        "title": "Low Production Summary",
+        "desc": "Daily summary when employee efficiency drops below 90%."
       }
     }
   }
