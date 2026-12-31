@@ -31,6 +31,7 @@ export function useBriefData() {
   const param_department_id = searchParams.get('department_id');
   const param_brief_id = searchParams.get('brief_id');
   const param_finding_id = searchParams.get('finding_id');
+  const param_task_id = searchParams.get('task_id');
   const [requestedId, setRequestedId] = useState(param_brief_id);
   const [activeBriefId, setActiveBriefId] = useState(param_brief_id);
   useEffect(() => {
@@ -51,7 +52,10 @@ export function useBriefData() {
   const leadsRef = useRef<User[]>([]);
   const companyPromiseRef = useRef<Promise<Company | undefined> | null>(null);
   const [loading, setLoading] = useState(true)
+  const [loadedKey, setLoadedKey] = useState<string | null>(null)
+  const [loadedDeptDate, setLoadedDeptDate] = useState<string | null>(null)
   const [updating, setUpdating] = useState(false)
+  const requestKey = activeBriefId ? `id:${activeBriefId}` : `date:${dateString}`;
   const [submitErrors, setSubmitErrors] = useState<{pending: Report[]; overdue: Report[]}>({pending: [], overdue: []});
   const requestQueue = useRef(Promise.resolve(true));
   const [savingReports, setSavingReports] = useState<number[]>([]);
@@ -204,7 +208,10 @@ export function useBriefData() {
       } catch {
         if (active) toast.error(translation("load_failed"));
       } finally {
-        if (active) setDepartmentsLoading(false);
+        if (active) {
+          setDepartmentsLoading(false);
+          setLoadedDeptDate(dateString);
+        }
       }
     }
     async function load(background = false) {
@@ -235,7 +242,10 @@ export function useBriefData() {
         if (active && !background) toast.error(translation('load_failed'));
       } finally {
         fetching = false;
-        if (active && !background) setLoading(false);
+        if (active && !background) {
+          setLoadedKey(requestKey);
+          setLoading(false);
+        }
         if (active && background) setUpdating(false);
       }
     }
@@ -263,12 +273,15 @@ export function useBriefData() {
       window.removeEventListener('focus', refresh);
       document.removeEventListener('visibilitychange', refresh);
     };
-  }, [dateString, reload, activeBriefId, todayString, param_date, param_department_id, param_lead_id, setDate, user.department_id, translation]);
+  }, [dateString, reload, activeBriefId, requestKey, todayString, param_date, param_department_id, param_lead_id, setDate, user.department_id, translation]);
+
+  const isLoading = loading || departmentsLoading || loadedKey !== requestKey || (!activeBriefId && loadedDeptDate !== dateString);
 
   return {
     allBriefs, briefs, leads, company, shifts, setShifts, daysOff, departments, departmentsLoading,
-    selectedDepartment, setSelectedDepartment, activeBriefId, setActiveBriefId, param_finding_id,
-    dateString, loading, setLoading, updating, reloadBriefs, changeBrief, updateReports, savingRef,
+    selectedDepartment, setSelectedDepartment, activeBriefId, setActiveBriefId, param_finding_id, param_task_id,
+    param_brief_id, param_department_id, param_lead_id,
+    dateString, loading: isLoading, setLoading, updating, reloadBriefs, changeBrief, updateReports, savingRef,
     savingReports, showSubmit, setShowSubmit, submitErrors, invenassetConnected, setInvenassetConnected,
     departmentsWithoutBrief
   };

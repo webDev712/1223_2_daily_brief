@@ -4,7 +4,7 @@ import { IdName } from "@/lib/types";
 import { getCurrentUser } from "@/lib/auth";
 import { managesBriefs } from "@/lib/briefs";
 import { getActionLogCategories } from "@/lib/config";
-import { schedulePush } from "@/lib/push";
+import { scheduleNotifications, type NotificationDispatchItem } from "@/lib/notifications";
 import { scheduleTranslations } from "@/lib/aiClient";
 import { imagePattern } from "@/lib/img";
 import { clearInvenassetReconcileThrottle, formatInvenassetSupplySummary, invenassetCompanyConnection, invenassetWebhookUrl, reconcileInvenassetDailyLogs, requestInvenasset, submitInvenassetSupplyRequest } from "@/lib/invenasset";
@@ -25,6 +25,24 @@ export async function GET(request: NextRequest) {
         const canSeeAll = managesBriefs(user) || user.permissions.see_all_briefs === true || user.permissions.see_dashboard === true;
             
         const { searchParams } = new URL(request.url);
+        const issueId = searchParams.get("issue_id") || null;
+        if (issueId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(issueId)) {
+            const singleRows = await sql(`
+                SELECT dl.*, d.name AS d_name, u.name AS u_name,
+                    au.name AS assigned_to_name,
+                    COALESCE(sb.date::text, dl.date::date::text) AS brief_date,
+                    COALESCE(sb.department_id, dl.department_id) AS brief_department_id
+                FROM daily_log dl
+                JOIN department d ON d.id = dl.department_id
+                JOIN website_user u ON u.id = dl.user_id
+                LEFT JOIN website_user au ON au.id = dl.assigned_to_user_id AND au.company_id = dl.company_id
+                LEFT JOIN saved_brief sb ON sb.id = dl.saved_brief_id AND sb.company_id = dl.company_id
+                WHERE dl.company_id = $1 AND dl.id = $2::uuid
+                  AND ($3::boolean OR dl.department_id = $4::uuid OR dl.user_id = $5::uuid OR dl.assigned_to_user_id = $5::uuid)
+                LIMIT 1
+            `, [company_id, issueId, canSeeAll, user.department_id ?? null, user_id]);
+            return NextResponse.json({ success: true, ok: true, rows: singleRows });
+        }
         const fromDate = searchParams.get("fromDate") || null;
         const toDate = searchParams.get("toDate") || null;
         const status = searchParams.get("status") || null;
@@ -66,6 +84,18 @@ export async function GET(request: NextRequest) {
                 AND ($9::boolean OR dl.department_id = $10::uuid OR dl.user_id = $11::uuid OR dl.assigned_to_user_id = $11::uuid)
         `;
 
+        const kpiParams = [
+            company_id,
+            fromDate,
+            toDate,
+            employee,
+            department,
+            category,
+            canSeeAll,
+            user.department_id ?? null,
+            user_id,
+        ];
+
         const queryList = () => Promise.all([
             sql(`
                 SELECT COUNT(*)
@@ -103,7 +133,27 @@ export async function GET(request: NextRequest) {
                 ) DESC NULLS LAST, dl.ctid DESC, d_name ASC, u_name ASC
                 LIMIT $12
                 OFFSET $13
-            `, [...filterParams, page_size, (page - 1) * page_size])
+            `, [...filterParams, page_size, (page - 1) * page_size]),
+            sql(`
+                SELECT
+                    COUNT(*) FILTER (WHERE LOWER(dl.status) = 'unset')::int AS unset_count,
+                    COUNT(*) FILTER (WHERE LOWER(dl.status) = 'in progress')::int AS in_progress_count,
+                    COUNT(*) FILTER (WHERE LOWER(dl.status) = 'resolved')::int AS resolved_count,
+                    COUNT(*) FILTER (WHERE dl.severity = 'High')::int AS high_severity_count
+                FROM daily_log dl
+                JOIN department d ON d.id = dl.department_id
+                JOIN website_user u ON u.id = dl.user_id
+                WHERE dl.company_id = $1
+                    AND u.company_id = $1
+                    AND d.id = dl.department_id
+                    AND u.id = dl.user_id
+                    AND ($2::date IS NULL OR dl.date >= $2::date)
+                    AND ($3::date IS NULL OR dl.date < ($3::date + INTERVAL '1 day'))
+                    AND ($4::uuid IS NULL OR dl.user_id = $4::uuid OR dl.assigned_to_user_id = $4::uuid)
+                    AND ($5::uuid IS NULL OR dl.department_id = $5::uuid)
+                    AND ($6::text IS NULL OR dl.category = $6::text)
+                    AND ($7::boolean OR dl.department_id = $8::uuid OR dl.user_id = $9::uuid OR dl.assigned_to_user_id = $9::uuid)
+            `, kpiParams)
         ]);
 
         const allRowsPromise = rowsOnly
@@ -120,10 +170,17 @@ export async function GET(request: NextRequest) {
             `, [company_id, canSeeAll, user.department_id ?? null, user_id]);
 
         const [initialList, all_rows] = await Promise.all([queryList(), allRowsPromise]);
-        let [rows_count, rows] = initialList;
+        let [rows_count, rows, kpi_rows] = initialList;
         if (sync && await reconcileInvenassetDailyLogs(company_id, rows)) {
-            [rows_count, rows] = await queryList();
+            [rows_count, rows, kpi_rows] = await queryList();
         }
+        const kpiRow = kpi_rows[0];
+        const kpiCounts = {
+            unset: Number(kpiRow?.unset_count ?? 0),
+            inProgress: Number(kpiRow?.in_progress_count ?? 0),
+            resolved: Number(kpiRow?.resolved_count ?? 0),
+            highSeverity: Number(kpiRow?.high_severity_count ?? 0),
+        };
         
         const statuses = <string[]>[];
         const employees = <IdName[]>[];
@@ -167,7 +224,7 @@ export async function GET(request: NextRequest) {
             severities: severities,
             categories: categories,
         }
-        return NextResponse.json({success: true, rows: rows, filterArrays: filterArrays, ok: true, count: rows_count[0]["count"],});
+        return NextResponse.json({success: true, rows: rows, filterArrays: filterArrays, ok: true, count: rows_count[0]["count"], kpiCounts});
     } catch (error) {
         console.log(error);
         return NextResponse.json(
@@ -205,8 +262,13 @@ export async function POST(request: NextRequest) {
             status,
             actions,
             date_resolved = null,
-            invenasset
+            invenasset,
+            reassign_to_author = false,
+            mentioned_user_ids = [],
         } = body;
+
+        const shouldReassignToAuthor =
+            reassign_to_author === true && status !== "Resolved" && date_resolved === null;
 
         let finalCategory = category;
         let finalAssignedToUserId = assigned_to_user_id || null;
@@ -280,9 +342,15 @@ export async function POST(request: NextRequest) {
             }
         }
         
-        const [assignment] = await sql`
+        const [savedResult] = await sql`
             WITH previous AS MATERIALIZED (
-                SELECT id, assigned_to_user_id FROM daily_log
+                SELECT
+                    id,
+                    user_id,
+                    assigned_to_user_id,
+                    status,
+                    COALESCE(jsonb_array_length(CASE WHEN jsonb_typeof(actions) = 'array' THEN actions ELSE '[]'::jsonb END), 0) AS prev_actions_count
+                FROM daily_log
                 WHERE id = ${id} AND company_id = ${company_id}
                 FOR UPDATE
             ), saved AS (
@@ -320,7 +388,7 @@ export async function POST(request: NextRequest) {
             DO UPDATE SET
                 date = ${date},
                 user_id = CASE WHEN daily_log.finding_id IS NOT NULL THEN daily_log.user_id ELSE ${user_id || user.id} END,
-                assigned_to_user_id = ${finalAssignedToUserId},
+                assigned_to_user_id = CASE WHEN ${shouldReassignToAuthor}::boolean THEN daily_log.user_id ELSE ${finalAssignedToUserId} END,
                 department_id = ${department_id},
                 shift = ${shift},
                 category = ${finalCategory},
@@ -330,14 +398,265 @@ export async function POST(request: NextRequest) {
                 actions = ${JSON.stringify(actions ?? [])},
                 date_resolved = ${status === 'Resolved' || date_resolved !== null ? date_resolved : null}
             WHERE daily_log.company_id = ${company_id}
-            RETURNING assigned_to_user_id
+            RETURNING id, user_id, assigned_to_user_id, status, category, severity, text
             )
-            SELECT assigned_to_user_id FROM saved
-            WHERE assigned_to_user_id IS DISTINCT FROM (SELECT assigned_to_user_id FROM previous);
-        `
-        const assignedToNotify = assignment?.assigned_to_user_id ?? null;
-        if (assignedToNotify && assignedToNotify !== user.id) {
-            schedulePush(company_id, [{ userId: assignedToNotify, kind: "responsible", url: "/action-tracker" }]);
+            SELECT
+                s.id,
+                s.user_id,
+                s.assigned_to_user_id,
+                s.status,
+                s.category,
+                s.severity,
+                s.text,
+                (SELECT id FROM previous) IS NOT NULL AS had_previous,
+                (SELECT assigned_to_user_id FROM previous) AS prev_assigned_to_user_id,
+                (SELECT status FROM previous) AS prev_status,
+                COALESCE((SELECT prev_actions_count FROM previous), 0) AS prev_actions_count
+            FROM saved s;
+        `;
+
+        const savedId = String(savedResult?.id ?? id);
+        const ownerUserId: string | null = savedResult?.user_id ? String(savedResult.user_id) : null;
+        const currentAssigneeId: string | null = savedResult?.assigned_to_user_id ? String(savedResult.assigned_to_user_id) : null;
+        const prevAssigneeId: string | null = savedResult?.prev_assigned_to_user_id ? String(savedResult.prev_assigned_to_user_id) : null;
+        const hadPrevious = Boolean(savedResult?.had_previous);
+        const prevStatus: string | null = savedResult?.prev_status ? String(savedResult.prev_status) : null;
+        const prevActionsCount = Number(savedResult?.prev_actions_count ?? 0);
+        const actionsArray = Array.isArray(actions) ? actions : [];
+        const assignedChanged = currentAssigneeId && currentAssigneeId !== prevAssigneeId;
+        const assignedToNotify = assignedChanged ? currentAssigneeId : null;
+        const issueUrl = `/action-tracker?issue_id=${encodeURIComponent(savedId)}`;
+        const shortIssue = finalText.length > 180 ? `${finalText.slice(0, 177)}...` : finalText;
+        const notifications: NotificationDispatchItem[] = [];
+
+        if (assignedToNotify && assignedToNotify !== user.id && !shouldReassignToAuthor) {
+            notifications.push({
+                eventKey: "at_assigned",
+                recipientUserIds: [assignedToNotify],
+                actorUserId: user.id,
+                title: `Assigned as Responsible (${severity})`,
+                body: `${user.name} assigned an Action Tracker issue to you: ${shortIssue}`,
+                emailSubject: `Daily Brief | Assigned as Responsible (${finalCategory}, ${severity})`,
+                ctaLabel: "Open Issue",
+                url: issueUrl,
+                tone: severity === "High" ? "danger" : "warning",
+                details: [
+                    { label: "Category", value: String(finalCategory ?? "") },
+                    { label: "Priority", value: String(severity ?? "") },
+                    { label: "Status", value: String(savedResult?.status ?? status ?? "") },
+                    { label: "Assigned by", value: user.name },
+                ],
+                chat: {
+                    fromUserId: user.id,
+                    text: `INFO: ${user.name} assigned you as Responsible in Action Tracker (${finalCategory}, ${severity}): "${shortIssue}" ${issueUrl}`,
+                },
+                localized: {
+                    en: {
+                        title: `Assigned as Responsible (${severity})`,
+                        body: `${user.name} assigned an Action Tracker issue to you: ${shortIssue}`,
+                        ctaLabel: "Open Issue",
+                    },
+                    es: {
+                        title: `Asignado como responsable (${severity})`,
+                        body: `${user.name} te asignó un caso en Action Tracker: ${shortIssue}`,
+                        ctaLabel: "Ver caso",
+                    },
+                },
+            });
+        }
+
+        if (!hadPrevious && ownerUserId && ownerUserId !== user.id && ownerUserId !== assignedToNotify) {
+            notifications.push({
+                eventKey: "at_owner_assigned",
+                recipientUserIds: [ownerUserId],
+                actorUserId: user.id,
+                title: `You are listed as Issue Owner`,
+                body: `${user.name} created an Action Tracker issue with you as owner: ${shortIssue}`,
+                emailSubject: `Daily Brief | New Action Tracker issue (${finalCategory})`,
+                ctaLabel: "Open Issue",
+                url: issueUrl,
+                details: [
+                    { label: "Category", value: String(finalCategory ?? "") },
+                    { label: "Priority", value: String(severity ?? "") },
+                    { label: "Created by", value: user.name },
+                ],
+                chat: {
+                    fromUserId: user.id,
+                    text: `INFO: ${user.name} listed you as owner of an Action Tracker issue: "${shortIssue}" ${issueUrl}`,
+                },
+                localized: {
+                    en: {
+                        title: `You are listed as Issue Owner`,
+                        body: `${user.name} created an Action Tracker issue with you as owner: ${shortIssue}`,
+                        ctaLabel: "Open Issue",
+                    },
+                    es: {
+                        title: `Te asignaron como autor del caso`,
+                        body: `${user.name} creó un caso en Action Tracker contigo como autor: ${shortIssue}`,
+                        ctaLabel: "Ver caso",
+                    },
+                },
+            });
+        }
+
+        const hasNewActions = hadPrevious && actionsArray.length > prevActionsCount;
+        const latestAction = hasNewActions ? actionsArray[actionsArray.length - 1] : null;
+        const latestActionText = typeof latestAction?.text === "string"
+            ? latestAction.text.replace(imagePattern, "").trim() || "Added an image"
+            : "";
+
+        if (shouldReassignToAuthor && ownerUserId && ownerUserId !== user.id) {
+            notifications.push({
+                eventKey: "at_reassigned_to_author",
+                recipientUserIds: [ownerUserId],
+                actorUserId: user.id,
+                title: `Issue reassigned back to you`,
+                body: `${user.name} reassigned "${shortIssue}" back to you${latestActionText ? `: ${latestActionText}` : ""}.`,
+                emailSubject: `Daily Brief | Action Tracker issue reassigned to you`,
+                ctaLabel: "Review Issue",
+                url: issueUrl,
+                tone: "warning",
+                details: [
+                    { label: "Issue", value: shortIssue },
+                    ...(latestActionText ? [{ label: "Comment", value: latestActionText }] : []),
+                    { label: "From", value: user.name },
+                ],
+                chat: {
+                    fromUserId: user.id,
+                    text: `INFO: ${user.name} reassigned issue "${shortIssue}" back to you${latestActionText ? `: ${latestActionText}` : ""}. ${issueUrl}`,
+                },
+                localized: {
+                    en: {
+                        title: `Issue reassigned back to you`,
+                        body: `${user.name} reassigned "${shortIssue}" back to you${latestActionText ? `: ${latestActionText}` : ""}.`,
+                        ctaLabel: "Review Issue",
+                    },
+                    es: {
+                        title: `Caso reasignado de vuelta a ti`,
+                        body: `${user.name} te reasignó el caso "${shortIssue}"${latestActionText ? `: ${latestActionText}` : ""}.`,
+                        ctaLabel: "Revisar caso",
+                    },
+                },
+            });
+        }
+
+        if (hasNewActions) {
+            const commentRecipients = [ownerUserId, currentAssigneeId].filter((uid): uid is string =>
+                Boolean(uid) && uid !== user.id && !(shouldReassignToAuthor && uid === ownerUserId)
+            );
+            if (commentRecipients.length) {
+                notifications.push({
+                    eventKey: "at_comment",
+                    recipientUserIds: commentRecipients,
+                    actorUserId: user.id,
+                    title: `New update on Action Tracker issue`,
+                    body: `${user.name} commented on "${shortIssue}": ${latestActionText}`,
+                    emailSubject: `Daily Brief | New update in Action Tracker`,
+                    ctaLabel: "Open Issue",
+                    url: issueUrl,
+                    tag: `at_comment:${savedId}`,
+                    emailCooldownKey: `at_comment:${savedId}`,
+                    emailCooldownMinutes: 5,
+                    details: [
+                        { label: "Issue", value: shortIssue },
+                        { label: "Update", value: latestActionText },
+                        { label: "By", value: user.name },
+                    ],
+                    chat: {
+                        fromUserId: user.id,
+                        text: `INFO: ${user.name} added an update to "${shortIssue}": ${latestActionText} ${issueUrl}`,
+                    },
+                    localized: {
+                        en: {
+                            title: `New update on Action Tracker issue`,
+                            body: `${user.name} commented on "${shortIssue}": ${latestActionText}`,
+                            ctaLabel: "Open Issue",
+                        },
+                        es: {
+                            title: `Nuevo comentario en Action Tracker`,
+                            body: `${user.name} comentó en "${shortIssue}": ${latestActionText}`,
+                            ctaLabel: "Ver caso",
+                        },
+                    },
+                });
+            }
+        }
+
+        if (hadPrevious && prevStatus !== "Resolved" && savedResult?.status === "Resolved") {
+            const resolvedRecipients = [ownerUserId, currentAssigneeId].filter((uid): uid is string => Boolean(uid) && uid !== user.id);
+            if (resolvedRecipients.length) {
+                notifications.push({
+                    eventKey: "at_status_resolved",
+                    recipientUserIds: resolvedRecipients,
+                    actorUserId: user.id,
+                    title: `Action Tracker issue resolved`,
+                    body: `${user.name} marked "${shortIssue}" as Resolved.`,
+                    emailSubject: `Daily Brief | Issue resolved (${finalCategory})`,
+                    ctaLabel: "View Issue",
+                    url: issueUrl,
+                    tone: "success",
+                    details: [
+                        { label: "Issue", value: shortIssue },
+                        { label: "Category", value: String(finalCategory ?? "") },
+                        { label: "Resolved by", value: user.name },
+                    ],
+                    localized: {
+                        en: {
+                            title: `Action Tracker issue resolved`,
+                            body: `${user.name} marked "${shortIssue}" as Resolved.`,
+                            ctaLabel: "View Issue",
+                        },
+                        es: {
+                            title: `Caso resuelto en Action Tracker`,
+                            body: `${user.name} marcó "${shortIssue}" como Resuelto.`,
+                            ctaLabel: "Ver caso",
+                        },
+                    },
+                });
+            }
+        }
+
+        const mentionIds: string[] = Array.isArray(mentioned_user_ids)
+            ? [...new Set(mentioned_user_ids.filter((uid: unknown): uid is string =>
+                typeof uid === "string" && uid !== user.id && uid !== assignedToNotify
+            ))]
+            : [];
+        if (mentionIds.length) {
+            notifications.push({
+                eventKey: "mention_action_tracker",
+                recipientUserIds: mentionIds,
+                actorUserId: user.id,
+                title: `${user.name} mentioned you in Action Tracker`,
+                body: shortIssue,
+                emailSubject: `Daily Brief | ${user.name} mentioned you in Action Tracker`,
+                ctaLabel: "Open Issue",
+                url: issueUrl,
+                details: [
+                    { label: "Category", value: String(finalCategory ?? "") },
+                    { label: "Priority", value: String(severity ?? "") },
+                    { label: "Mentioned by", value: user.name },
+                ],
+                chat: {
+                    fromUserId: user.id,
+                    text: `INFO: ${user.name} mentioned you in Action Tracker: "${shortIssue}" ${issueUrl}`,
+                },
+                localized: {
+                    en: {
+                        title: `${user.name} mentioned you in Action Tracker`,
+                        body: shortIssue,
+                        ctaLabel: "Open Issue",
+                    },
+                    es: {
+                        title: `${user.name} te mencionó en Action Tracker`,
+                        body: shortIssue,
+                        ctaLabel: "Ver caso",
+                    },
+                },
+            });
+        }
+
+        if (notifications.length) {
+            scheduleNotifications(company_id, notifications);
         }
         if (isInvenassetSupply || isInvenassetIssue) {
             clearInvenassetReconcileThrottle(company_id);
@@ -348,7 +667,7 @@ export async function POST(request: NextRequest) {
             )
             : [];
         scheduleTranslations(company_id, [finalText, ...actionTexts]);
-        return NextResponse.json({success: true})
+        return NextResponse.json({success: true, id: savedId, assigned_to_notify: assignedToNotify})
     } catch (error) {
         console.log(error);
         return NextResponse.json(

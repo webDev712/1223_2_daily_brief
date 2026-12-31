@@ -21,15 +21,14 @@ export function canEditOwnProfile(user: PermissionUser) {
 export function canSeeSection(user: PermissionUser, section: string) {
   if (user.id === user.main_admin_id) return true;
   const permissions = user.permissions;
-  if (section === "settings") return permissions.see_profile_settings === true
-    || permissions.see_app_settings === true || permissions.edit_app_settings === true
-    || permissions.manage_configuration === true;
+  if (section === "settings") return true;
   const keys: Record<string, string> = {
     dashboard: "see_dashboard",
     "daily-brief": "see_brief",
     "brief-history": "see_briefs_history",
     reports: "see_reports_page",
     "teams-and-roles": "see_team_roles",
+    employee: "see_team_roles",
     "production-dashboard": "see_production_dashboard",
   };
   return !keys[section] || permissions[keys[section]] === true;

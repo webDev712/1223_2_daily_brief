@@ -33,7 +33,7 @@ while IFS= read -r member; do
     /*|../*|*/../*|*/..) printf 'Unsafe archive path\n' >&2; exit 1 ;;
   esac
   case "$member" in
-    server.js|package.json|ecosystem.config.cjs|sync-ppoh.mjs|node_modules/*|.next/*|public/*) ;;
+    server.js|package.json|ecosystem.config.cjs|sync-ppoh.mjs|run-notifications-cron.mjs|node_modules/*|.next/*|public/*) ;;
     *) printf 'Unexpected archive member: %s\n' "$member" >&2; exit 1 ;;
   esac
   case "$member" in

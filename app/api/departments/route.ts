@@ -14,8 +14,21 @@ import {
     sqlShiftClosedOn,
     syncDepartmentReports,
 } from "@/lib/briefs";
+import { ensureNotificationSchema } from "@/lib/notifications";
+import { scheduleTranslations } from "@/lib/aiClient";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const FINISH_TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+function resolveFinishTime(raw: unknown, fallback: string | null): { valid: boolean; value: string | null } {
+    if (raw === undefined) return { valid: true, value: fallback };
+    if (raw === null || raw === "") return { valid: true, value: null };
+    if (typeof raw !== "string") return { valid: false, value: fallback };
+    const trimmed = raw.trim();
+    if (!trimmed) return { valid: true, value: null };
+    if (!FINISH_TIME_RE.test(trimmed)) return { valid: false, value: fallback };
+    return { valid: true, value: trimmed };
+}
 
 function resolveWorkingMask(body: any, fallback: number): number | null {
     if (Array.isArray(body?.working_days)) {
@@ -42,6 +55,7 @@ function serializeDepartment(row: any) {
 }
 
 async function syncScheduleToday(companyId: string) {
+    await ensureNotificationSchema();
     const client = await pool.connect();
     try {
         await client.query("BEGIN");
@@ -252,6 +266,8 @@ export async function POST(request: Request) {
               AND department_id IS NULL;
         `;
 
+        scheduleTranslations(company_id, [trimmedName]);
+
         return NextResponse.json({
             success: true,
             department: serializeDepartment(rows[0]),
@@ -306,8 +322,10 @@ export async function PATCH(request: Request) {
             return NextResponse.json({ error: "Invalid department id" }, { status: 400 });
         }
 
+        await ensureNotificationSchema();
+
         const existingRows = await sql`
-            SELECT id, name, is_main, company_id, working_days_mask
+            SELECT id, name, is_main, company_id, working_days_mask, finish_time
             FROM department
             WHERE id = ${id}::uuid AND company_id = ${company_id}
             LIMIT 1;
@@ -332,18 +350,27 @@ export async function PATCH(request: Request) {
         if (nextMask === null) {
             return NextResponse.json({ error: "Invalid working days" }, { status: 400 });
         }
+        const finishTimeRes = resolveFinishTime(body?.finish_time, existing.finish_time ?? null);
+        if (!finishTimeRes.valid) {
+            return NextResponse.json({ error: "Invalid finish time" }, { status: 400 });
+        }
 
         const rows = await sql`
             UPDATE department
             SET name = ${nextName},
                 is_main = ${nextIsMain},
-                working_days_mask = ${nextMask}
+                working_days_mask = ${nextMask},
+                finish_time = ${finishTimeRes.value}
             WHERE id = ${id}::uuid AND company_id = ${company_id}
-            RETURNING id, name, is_main, company_id, working_days_mask;
+            RETURNING id, name, is_main, company_id, working_days_mask, finish_time;
         `;
 
         if (nextMask !== existing.working_days_mask || nextIsMain !== existing.is_main) {
             await syncScheduleToday(company_id);
+        }
+
+        if (nextName !== existing.name) {
+            scheduleTranslations(company_id, [nextName]);
         }
 
         return NextResponse.json({

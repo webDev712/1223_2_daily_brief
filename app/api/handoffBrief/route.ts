@@ -3,7 +3,7 @@ import { pool } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import { companyDate } from "@/lib/date";
 import { managesBriefs } from "@/lib/briefs";
-import { schedulePush } from "@/lib/push";
+import { ensureNotificationSchema, scheduleNotifications } from "@/lib/notifications";
 import { scheduleTranslations } from "@/lib/aiClient";
 
 export async function PATCH(request: Request) {
@@ -29,6 +29,7 @@ export async function PATCH(request: Request) {
     const client = await pool.connect();
 
     try {
+        await ensureNotificationSchema();
         await client.query("BEGIN");
         await client.query("SELECT id FROM company WHERE id = $1 FOR UPDATE", [user.company_id]);
         const manager = managesBriefs(user);
@@ -61,6 +62,9 @@ export async function PATCH(request: Request) {
         }
 
         if (action === "request") {
+            if (!manager && !(user.permissions.handoff_brief && user.permissions.update_brief)) {
+                throw Object.assign(new Error("Forbidden"), { status: 403 });
+            }
             const senderDutyRes = await client.query(
                 "SELECT * FROM brief_duty WHERE saved_brief_id = $1 AND user_id = $2 AND ended_at IS NULL",
                 [actualBriefId, user.id]
@@ -119,7 +123,38 @@ export async function PATCH(request: Request) {
             ]);
 
             await client.query("COMMIT");
-            schedulePush(user.company_id, [{ userId: recipient.id, kind: "handoff", url: briefUrl }]);
+            const deptName = b.department_name ?? "Department";
+            const reasonLine = reason ? ` Reason: ${reason}` : "";
+            scheduleNotifications(user.company_id, [{
+                eventKey: "handoff_requested",
+                recipientUserIds: [recipient.id],
+                actorUserId: user.id,
+                title: `Handoff request from ${user.name}`,
+                body: `${user.name} sent you a Handoff request for ${deptName} brief.${reasonLine}`,
+                emailSubject: `Daily Brief | Handoff request from ${user.name} (${deptName})`,
+                ctaLabel: "Review Handoff",
+                url: briefUrl,
+                details: [
+                    { label: "Department", value: deptName },
+                    { label: "From", value: user.name },
+                    ...(reason ? [{ label: "Reason", value: String(reason) }] : []),
+                    ...(notes ? [{ label: "Notes", value: String(notes) }] : []),
+                ],
+                localized: {
+                    en: {
+                        title: `Handoff request from ${user.name}`,
+                        body: `${user.name} sent you a Handoff request for ${deptName} brief.${reasonLine}`,
+                        emailSubject: `Daily Brief | Handoff request from ${user.name} (${deptName})`,
+                        ctaLabel: "Review Handoff",
+                    },
+                    es: {
+                        title: `Solicitud de traspaso de ${user.name}`,
+                        body: `${user.name} te envió una solicitud de traspaso para ${deptName}.${reason ? ` Motivo: ${reason}` : ""}`,
+                        emailSubject: `Daily Brief | Solicitud de traspaso de ${user.name} (${deptName})`,
+                        ctaLabel: "Revisar traspaso",
+                    },
+                },
+            }]);
             scheduleTranslations(user.company_id, [reason, notes]);
             return NextResponse.json({ success: true, handoff_id: handoffRes.rows[0].id });
         } else if (action === "decline") {
@@ -154,6 +189,37 @@ export async function PATCH(request: Request) {
             ]);
 
             await client.query("COMMIT");
+            const deptNameDecline = b.department_name ?? "Department";
+            scheduleNotifications(user.company_id, [{
+                eventKey: "handoff_responded",
+                recipientUserIds: [h.from_user_id],
+                actorUserId: user.id,
+                title: `${user.name} declined your Handoff`,
+                body: `Handoff for ${deptNameDecline} was declined: "${decline_reason.trim()}".`,
+                emailSubject: `Daily Brief | Handoff declined by ${user.name} (${deptNameDecline})`,
+                ctaLabel: "Open Daily Brief",
+                url: briefUrl,
+                tone: "danger",
+                details: [
+                    { label: "Department", value: deptNameDecline },
+                    { label: "Declined by", value: user.name },
+                    { label: "Reason", value: decline_reason.trim() },
+                ],
+                localized: {
+                    en: {
+                        title: `${user.name} declined your Handoff`,
+                        body: `Handoff for ${deptNameDecline} was declined: "${decline_reason.trim()}".`,
+                        emailSubject: `Daily Brief | Handoff declined by ${user.name} (${deptNameDecline})`,
+                        ctaLabel: "Open Daily Brief",
+                    },
+                    es: {
+                        title: `${user.name} rechazó tu traspaso`,
+                        body: `Se rechazó el traspaso de ${deptNameDecline}: "${decline_reason.trim()}".`,
+                        emailSubject: `Daily Brief | Traspaso rechazado por ${user.name} (${deptNameDecline})`,
+                        ctaLabel: "Abrir Daily Brief",
+                    },
+                },
+            }]);
             return NextResponse.json({ success: true });
         } else if (action === "accept") {
             if (!handoff_id) throw Object.assign(new Error("invalid_action"), { status: 400 });
@@ -197,10 +263,9 @@ export async function PATCH(request: Request) {
                         "SELECT id, name FROM shift WHERE id = $1 AND company_id = $2 AND archived IS NOT TRUE AND (department_id IS NULL OR department_id = $3)",
                         [shift_id, user.company_id, b.department_id]
                     );
-                    if (sRes.rows.length) {
-                        newShiftId = sRes.rows[0].id;
-                        newShiftName = sRes.rows[0].name;
-                    }
+                    if (!sRes.rows.length) throw Object.assign(new Error("invalid_shift"), { status: 400 });
+                    newShiftId = sRes.rows[0].id;
+                    newShiftName = sRes.rows[0].name;
                 }
                 await client.query(`
                     INSERT INTO brief_duty (saved_brief_id, user_id, name, shift_id, shift, driving, started_at)
@@ -246,6 +311,36 @@ export async function PATCH(request: Request) {
             ]);
 
             await client.query("COMMIT");
+            const deptNameAccept = b.department_name ?? "Department";
+            scheduleNotifications(user.company_id, [{
+                eventKey: "handoff_responded",
+                recipientUserIds: [h.from_user_id],
+                actorUserId: user.id,
+                title: `${user.name} accepted your Handoff`,
+                body: `Your shift and unfinished reports in ${deptNameAccept} were transferred to ${user.name}.`,
+                emailSubject: `Daily Brief | Handoff accepted by ${user.name} (${deptNameAccept})`,
+                ctaLabel: "Open Daily Brief",
+                url: briefUrl,
+                tone: "success",
+                details: [
+                    { label: "Department", value: deptNameAccept },
+                    { label: "Accepted by", value: user.name },
+                ],
+                localized: {
+                    en: {
+                        title: `${user.name} accepted your Handoff`,
+                        body: `Your shift and unfinished reports in ${deptNameAccept} were transferred to ${user.name}.`,
+                        emailSubject: `Daily Brief | Handoff accepted by ${user.name} (${deptNameAccept})`,
+                        ctaLabel: "Open Daily Brief",
+                    },
+                    es: {
+                        title: `${user.name} aceptó tu traspaso`,
+                        body: `Tu turno y reportes pendientes en ${deptNameAccept} fueron transferidos a ${user.name}.`,
+                        emailSubject: `Daily Brief | Traspaso aceptado por ${user.name} (${deptNameAccept})`,
+                        ctaLabel: "Abrir Daily Brief",
+                    },
+                },
+            }]);
             return NextResponse.json({ success: true });
         } else if (action === "direct_transfer") {
             if (!manager) {
@@ -364,6 +459,64 @@ export async function PATCH(request: Request) {
             }
 
             await client.query("COMMIT");
+            const deptNameTransfer = b.department_name ?? "Department";
+            const transferNotifications = [{
+                eventKey: "report_reassigned" as const,
+                recipientUserIds: [toUser.id],
+                actorUserId: user.id,
+                title: reportsOnly ? `Reports transferred to you (${deptNameTransfer})` : `Shift & reports transferred to you (${deptNameTransfer})`,
+                body: `Manager ${user.name} transferred ${fromName}'s ${reportsOnly ? "reports" : "shift and reports"} to you in ${deptNameTransfer}.`,
+                emailSubject: `Daily Brief | ${reportsOnly ? "Reports" : "Shift & reports"} transferred to you (${deptNameTransfer})`,
+                ctaLabel: "Open Daily Brief",
+                url: briefUrl,
+                details: [
+                    { label: "Department", value: deptNameTransfer },
+                    { label: "From", value: fromName },
+                    { label: "Transferred by", value: user.name },
+                ],
+                localized: {
+                    en: {
+                        title: reportsOnly ? `Reports transferred to you (${deptNameTransfer})` : `Shift & reports transferred to you (${deptNameTransfer})`,
+                        body: `Manager ${user.name} transferred ${fromName}'s ${reportsOnly ? "reports" : "shift and reports"} to you in ${deptNameTransfer}.`,
+                        ctaLabel: "Open Daily Brief",
+                    },
+                    es: {
+                        title: reportsOnly ? `Reportes transferidos a ti (${deptNameTransfer})` : `Turno y reportes transferidos a ti (${deptNameTransfer})`,
+                        body: `El manager ${user.name} te transfirió los ${reportsOnly ? "reportes" : "turnos y reportes"} de ${fromName} en ${deptNameTransfer}.`,
+                        ctaLabel: "Abrir Daily Brief",
+                    },
+                },
+            }];
+            if (sourceUserId !== user.id) {
+                transferNotifications.push({
+                    eventKey: "report_reassigned" as const,
+                    recipientUserIds: [sourceUserId],
+                    actorUserId: user.id,
+                    title: reportsOnly ? `Your reports were transferred (${deptNameTransfer})` : `Your shift & reports were transferred (${deptNameTransfer})`,
+                    body: `Manager ${user.name} transferred your ${reportsOnly ? "reports" : "shift and reports"} to ${toName} in ${deptNameTransfer}.`,
+                    emailSubject: `Daily Brief | Your ${reportsOnly ? "reports" : "shift & reports"} were transferred (${deptNameTransfer})`,
+                    ctaLabel: "Open Daily Brief",
+                    url: briefUrl,
+                    details: [
+                        { label: "Department", value: deptNameTransfer },
+                        { label: "Transferred to", value: toName },
+                        { label: "Transferred by", value: user.name },
+                    ],
+                    localized: {
+                        en: {
+                            title: reportsOnly ? `Your reports were transferred (${deptNameTransfer})` : `Your shift & reports were transferred (${deptNameTransfer})`,
+                            body: `Manager ${user.name} transferred your ${reportsOnly ? "reports" : "shift and reports"} to ${toName} in ${deptNameTransfer}.`,
+                            ctaLabel: "Open Daily Brief",
+                        },
+                        es: {
+                            title: reportsOnly ? `Tus reportes fueron transferidos (${deptNameTransfer})` : `Tu turno y reportes fueron transferidos (${deptNameTransfer})`,
+                            body: `El manager ${user.name} transfirió tus ${reportsOnly ? "reportes" : "turnos y reportes"} a ${toName} en ${deptNameTransfer}.`,
+                            ctaLabel: "Abrir Daily Brief",
+                        },
+                    },
+                });
+            }
+            scheduleNotifications(user.company_id, transferNotifications);
             return NextResponse.json({ success: true, brief_id: actualBriefId });
         } else {
             throw Object.assign(new Error("invalid_action"), { status: 400 });

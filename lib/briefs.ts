@@ -203,9 +203,10 @@ export async function getBriefs(user: User, filters: {
                 ) r
             ), '[]'::json) AS reports,
             COALESCE((SELECT json_agg(task ORDER BY task.id) FROM (
-                SELECT st.*, author.name AS author_name
+                SELECT st.*, author.name AS author_name, assignee.name AS assigned_to_name
                 FROM saved_task st
                 LEFT JOIN website_user author ON author.id = st.user_id AND author.company_id = st.company_id
+                LEFT JOIN website_user assignee ON assignee.id = st.assigned_to_user_id AND assignee.company_id = st.company_id
                 WHERE st.saved_brief_id = b.id AND st.company_id = b.company_id
             ) task), '[]'::json) AS tasks
         FROM saved_brief b
@@ -224,6 +225,9 @@ export async function getBriefs(user: User, filters: {
                 ) OR EXISTS (
                     SELECT 1 FROM saved_report sr WHERE sr.saved_brief_id = b.id
                         AND sr.company_id = b.company_id AND sr.holder_id = $8 AND sr.cancelled_at IS NULL
+                ) OR EXISTS (
+                    SELECT 1 FROM saved_task st WHERE st.saved_brief_id = b.id
+                        AND st.company_id = b.company_id AND st.assigned_to_user_id = $8
                 ))) OR ($2::integer IS NOT NULL AND EXISTS (
                     SELECT 1 FROM daily_log dl WHERE dl.company_id = b.company_id
                         AND (dl.user_id = $8 OR dl.assigned_to_user_id = $8)
@@ -278,6 +282,9 @@ export async function getBriefPerformanceSummary(user: User, filters: {
                 ) OR EXISTS (
                     SELECT 1 FROM saved_report sr WHERE sr.saved_brief_id = b.id
                         AND sr.company_id = b.company_id AND sr.holder_id = $8 AND sr.cancelled_at IS NULL
+                ) OR EXISTS (
+                    SELECT 1 FROM saved_task st WHERE st.saved_brief_id = b.id
+                        AND st.company_id = b.company_id AND st.assigned_to_user_id = $8
                 ))) OR ($2::integer IS NOT NULL AND EXISTS (
                     SELECT 1 FROM daily_log dl WHERE dl.company_id = b.company_id
                         AND (dl.user_id = $8 OR dl.assigned_to_user_id = $8)
@@ -341,6 +348,9 @@ export async function getBriefCalendarSummary(user: User, filters: {
                 ) OR EXISTS (
                     SELECT 1 FROM saved_report sr WHERE sr.saved_brief_id = b.id
                         AND sr.company_id = b.company_id AND sr.holder_id = $8 AND sr.cancelled_at IS NULL
+                ) OR EXISTS (
+                    SELECT 1 FROM saved_task st WHERE st.saved_brief_id = b.id
+                        AND st.company_id = b.company_id AND st.assigned_to_user_id = $8
                 ))) OR ($2::integer IS NOT NULL AND EXISTS (
                     SELECT 1 FROM daily_log dl WHERE dl.company_id = b.company_id
                         AND (dl.user_id = $8 OR dl.assigned_to_user_id = $8)
@@ -358,7 +368,7 @@ export const departmentReportCandidates = `
             SELECT DISTINCT ON (b.id, sr.report_id, sr.slot_key)
                 b.id AS brief_id, b.date, b.department_id AS brief_department_id,
                 sr.report_id AS id, sr.company_id, sr.name, sr.description, sr.source, sr.metric,
-                sr.metric_range_from, sr.metric_range_to, sr.slot_key, sr.slot_position,
+                sr.metric_range_from, sr.metric_range_to, sr.target_from, sr.target_to, sr.slot_key, sr.slot_position,
                 sr.day_time, sr.shift_id, sr.shift_name, sr.planned_holder_id AS planned_holder,
                 sr.check_before, sr.holder_id, COALESCE(sr.text, '') AS text, true AS assignment_overridden,
                 false AS is_time_off_cover
@@ -372,7 +382,7 @@ export const departmentReportCandidates = `
             ORDER BY b.id, sr.report_id, sr.slot_key, sr.date DESC
         )
         SELECT b.id AS brief_id, b.date, b.department_id AS brief_department_id,
-            r.id, r.company_id, r.name, r.description, r.source, r.metric, r.metric_range_from, r.metric_range_to,
+            r.id, r.company_id, r.name, r.description, r.source, r.metric, r.metric_range_from, r.metric_range_to, r.target_from, r.target_to,
             s.slot_key::text, s.position AS slot_position, s.day_time,
             COALESCE(dept_sh.id, s.shift_id) AS shift_id, COALESCE(dept_sh.name, sh.name) AS shift_name,
             s.holder_id AS planned_holder, s.check_before,
@@ -428,7 +438,7 @@ export const departmentReportCandidates = `
         SELECT * FROM transfers
     `;
 export const departmentCarryoverTasks = `
-    SELECT t.id, t.text, t.task_type, t.user_id
+    SELECT t.id, t.text, t.task_type, t.user_id, t.assigned_to_user_id
     FROM saved_task t JOIN saved_brief b ON b.id = t.saved_brief_id AND b.company_id = t.company_id
     WHERE b.company_id = $2 AND b.department_id = $3 AND b.date = (
         SELECT max(date) FROM saved_brief WHERE company_id = $2 AND department_id = $3 AND date < $4
@@ -470,8 +480,8 @@ export async function ensureDepartmentBrief(client: any, company_id: string, dep
     `, [company_id, department_id, date, manual]);
     const id = created.rows[0].id;
     await client.query(`
-        INSERT INTO saved_task (text, checked, task_type, saved_brief_id, roll_to_next_brief, company_id, user_id)
-        SELECT t.text, false, t.task_type, $1, true, $2, t.user_id
+        INSERT INTO saved_task (text, checked, task_type, saved_brief_id, roll_to_next_brief, company_id, user_id, assigned_to_user_id)
+        SELECT t.text, false, t.task_type, $1, true, $2, t.user_id, t.assigned_to_user_id
         FROM (${departmentCarryoverTasks}) t
     `, [id, company_id, department_id, date]);
     await syncDepartmentReports(client, company_id, null, id);
@@ -604,17 +614,18 @@ export async function syncDepartmentReports(client: any, company_id: string, rep
             FROM ranked r
         )
         INSERT INTO saved_report (saved_brief_id, report_id, date, department_id, company_id,
-            name, description, source, text, checked, day_time, metric, metric_range_from, metric_range_to,
+            name, description, source, text, checked, day_time, metric, metric_range_from, metric_range_to, target_from, target_to,
             holder_id, planned_holder_id, check_before, slot_key, slot_position, shift_id, shift_name, assignment_overridden, is_time_off_cover)
         SELECT r.brief_id, r.id, r.date, r.brief_department_id, r.company_id,
-            r.name, r.description, r.source, r.text, false, r.day_time, r.metric, r.metric_range_from, r.metric_range_to,
+            r.name, r.description, r.source, r.text, false, r.day_time, r.metric, r.metric_range_from, r.metric_range_to, r.target_from, r.target_to,
             r.holder_id, r.planned_holder, r.check_before, r.slot_key, r.slot_position, r.shift_id, r.shift_name, r.assignment_overridden, r.is_time_off_cover
         FROM eligible r
         WHERE r.is_active OR r.rn <= GREATEST(0, r.candidate_count - r.active_count)
         ON CONFLICT (company_id, department_id, date, report_id, slot_key) DO UPDATE SET
             name = EXCLUDED.name, description = EXCLUDED.description, source = EXCLUDED.source, day_time = EXCLUDED.day_time,
             metric = EXCLUDED.metric, metric_range_from = EXCLUDED.metric_range_from,
-            metric_range_to = EXCLUDED.metric_range_to, planned_holder_id = EXCLUDED.planned_holder_id,
+            metric_range_to = EXCLUDED.metric_range_to, target_from = EXCLUDED.target_from, target_to = EXCLUDED.target_to,
+            planned_holder_id = EXCLUDED.planned_holder_id,
             check_before = EXCLUDED.check_before, slot_position = EXCLUDED.slot_position,
             shift_id = EXCLUDED.shift_id, shift_name = EXCLUDED.shift_name, cancelled_at = NULL,
             holder_id = CASE WHEN saved_report.assignment_overridden THEN saved_report.holder_id ELSE EXCLUDED.holder_id END,

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import sql from "@/lib/db";
 import { auth } from "@/auth";
+import { scheduleNotifications } from "@/lib/notifications";
 
 export async function GET(request: Request) {
    const session = await auth();
@@ -75,18 +76,54 @@ export async function POST(request: Request) {
             from_user,
             to_user,
             timestamp,
-            read
+            read,
+            company_id
         )
         SELECT
             ${text},
             ${id},
             id,
             ${timestamp},
-            FALSE
+            FALSE,
+            ${company_id}
         FROM website_user
         WHERE id != ${id}
             AND company_id = ${company_id}
-        RETURNING id;`
+            AND archived IS NOT TRUE
+        RETURNING id, to_user;`
+        const recipientIds = rows.map((r: { to_user: string }) => String(r.to_user));
+        if (recipientIds.length) {
+            const [sender] = await sql`
+                SELECT name FROM website_user WHERE id = ${id}::uuid AND company_id = ${company_id}::uuid LIMIT 1
+            `;
+            const senderName = String(sender?.name || session.user.name || "Team");
+            const cleanBody = String(text ?? "").replace(/^INFO:\s*/i, "").trim() || "Team announcement";
+            scheduleNotifications(company_id, [{
+                eventKey: "chat_broadcast",
+                recipientUserIds: recipientIds,
+                actorUserId: String(id),
+                title: `Team message from ${senderName}`,
+                body: cleanBody.length > 260 ? `${cleanBody.slice(0, 257)}...` : cleanBody,
+                emailSubject: `Daily Brief | Team message from ${senderName}`,
+                ctaLabel: "Open Chat",
+                url: `/daily-brief?open_chat=${encodeURIComponent(String(id))}`,
+                tag: `chat_broadcast:${id}`,
+                localized: {
+                    en: {
+                        title: `Team message from ${senderName}`,
+                        body: cleanBody.length > 260 ? `${cleanBody.slice(0, 257)}...` : cleanBody,
+                        emailSubject: `Daily Brief | Team message from ${senderName}`,
+                        ctaLabel: "Open Chat",
+                    },
+                    es: {
+                        title: `Mensaje grupal de ${senderName}`,
+                        body: cleanBody.length > 260 ? `${cleanBody.slice(0, 257)}...` : cleanBody,
+                        emailSubject: `Daily Brief | Mensaje grupal de ${senderName}`,
+                        ctaLabel: "Abrir chat",
+                    },
+                },
+            }]);
+        }
         return NextResponse.json({success: true, rows})
     }
     catch(e){

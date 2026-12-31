@@ -63,6 +63,7 @@ export default function Dashboard() {
             departments={kpiDepartments}
             daysOff={kpis.daysOff}
             shifts={shifts}
+            leads={leads}
           />)}
           <ActivityCalendar
             month={month}

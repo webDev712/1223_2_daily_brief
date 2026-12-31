@@ -10,6 +10,7 @@ import { safeUUID } from "@/lib/uuid";
 import type { StarterDepartmentTemplate } from "@/lib/starterLibrary";
 import { Badge, Button, Card, Field, Input, Modal, Select } from "@/app/src/ui";
 import Loader from "@/app/src/components/Loader";
+import { useTextTranslations } from "@/app/src/hooks/useTextTranslations";
 import { sortShifts } from "../settings/page";
 import styles from "./StarterReportsWizard.module.css";
 
@@ -364,6 +365,27 @@ export default function StarterReportsWizard({
     ? draftReportsByDept[activeSetupDept.key] ?? []
     : [];
 
+  const translatableTexts = useMemo(() => {
+    const items: string[] = [];
+    for (const dept of starterDepartments) {
+      if (dept.name) items.push(dept.name);
+      if (dept.description) items.push(dept.description);
+      for (const tpl of dept.reports) {
+        if (tpl.name) items.push(tpl.name);
+      }
+    }
+    for (const custom of customDepts) {
+      if (custom.name) items.push(custom.name);
+    }
+    for (const list of Object.values(draftReportsByDept)) {
+      for (const item of list) {
+        if (item.name) items.push(item.name);
+      }
+    }
+    return items;
+  }, [starterDepartments, customDepts, draftReportsByDept]);
+  const trText = useTextTranslations(translatableTexts);
+
   const selectedShifts = (key: string) => shiftsByDept[key] ?? [defaultStarterShift];
   const activeShifts = activeSetupDept ? selectedShifts(activeSetupDept.key) : [];
 
@@ -638,13 +660,13 @@ export default function StarterReportsWizard({
                         >
                           {(selected || isAdded) && <CheckIcon />}
                         </span>
-                        <span className={styles.deptPickName}>{dept.name}</span>
+                        <span className={styles.deptPickName}>{trText(dept.name)}</span>
                       </div>
                       {existing && (
                         <Badge tone="success">{t("setup.already_added")}</Badge>
                       )}
                     </div>
-                    <p className={styles.deptPickDesc}>{dept.description}</p>
+                    <p className={styles.deptPickDesc}>{trText(dept.description)}</p>
                     <div className={styles.deptPickFooter}>
                       <Badge tone={selected ? "brand" : "neutral"}>
                         {t("setup.suggested_count", { count: dept.reports.length })}
@@ -751,7 +773,7 @@ export default function StarterReportsWizard({
                         active ? styles.setupDeptBtnActive : ""
                       }`}
                     >
-                      <span className={styles.setupDeptBtnName}>{dept.name}</span>
+                      <span className={styles.setupDeptBtnName}>{trText(dept.name)}</span>
                       <span className={styles.setupDeptMeta}>
                         {chosen}/{list.length}
                       </span>
@@ -764,7 +786,7 @@ export default function StarterReportsWizard({
                 <div className={styles.setupMain}>
                   <div className={styles.setupDeptPanelHeader}>
                     <div className={styles.departmentTitleGroup}>
-                      <h3 className={styles.departmentTitle}>{activeSetupDept.name}</h3>
+                      <h3 className={styles.departmentTitle}>{trText(activeSetupDept.name)}</h3>
                       <Badge tone={activeSetupDept.isCustom ? "purple" : "brand"}>
                         {activeSetupDept.isCustom
                           ? t("setup.custom_badge")
@@ -873,7 +895,7 @@ export default function StarterReportsWizard({
                               {item.included && <CheckIcon />}
                             </span>
                             <div className={styles.setupReportInfo}>
-                              <span className={styles.setupReportTitle}>{item.name}</span>
+                              <span className={styles.setupReportTitle}>{trText(item.name)}</span>
                               <div className={styles.setupReportPills}>
                                 <Badge tone="neutral">{item.source}</Badge>
                                 <Badge tone="brand">

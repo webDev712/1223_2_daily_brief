@@ -33,7 +33,8 @@ import {
   Switch,
 } from "@/app/src/ui";
 import { SETTINGS_LEGACY_UI } from "./settingsConfig";
-import PushNotifications from "@/app/src/components/PushNotifications";
+import NotificationSettingsTab from "./NotificationSettingsTab";
+import { useTextTranslations } from "@/app/src/hooks/useTextTranslations";
 import { useInvenasset } from "./useInvenasset";
 import styles from "./settings.module.css";
 
@@ -54,7 +55,7 @@ export function sortShifts(shifts: Shift[]): Shift[] {
   });
 }
 
-type SettingsTab = "departments" | "days_off" | "my" | "company" | "data";
+type SettingsTab = "notifications" | "departments" | "days_off" | "my" | "company" | "data";
 
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
 const DEFAULT_WORKING_DAYS = [true, true, true, true, true, true, false];
@@ -260,6 +261,8 @@ export default function Settings() {
   const [shiftTo, setShiftTo] = useState("16:00");
 
   const [selectedSettings, setSelectedSettings] = useState<SettingsTab>("my");
+  const [savingFinishTime, setSavingFinishTime] = useState(false);
+  const [finishTimeDraft, setFinishTimeDraft] = useState<Record<string, string>>({});
 
   const [deptWorkingDays, setDeptWorkingDays] = useState<Record<string, boolean[]>>({});
   const [shiftDaysMap, setShiftDaysMap] = useState<Record<string, boolean[]>>({});
@@ -283,8 +286,9 @@ export default function Settings() {
 
   const isManager = !!user && hasConfigurationAccess(user);
 
-  const canSeeProfile = Boolean(user?.permissions.see_profile_settings);
-  const canEditProfile = Boolean(user && canEditOwnProfile(user));
+  const canSeeProfile = Boolean(user);
+  const canEditBasicProfile = Boolean(user);
+  const canEditFullProfile = Boolean(user && canEditOwnProfile(user));
   const canManageConfiguration = Boolean(
     user?.permissions.manage_configuration || isManager
   );
@@ -304,6 +308,10 @@ export default function Settings() {
 
   useEffect(() => {
     const url = new URL(window.location.href);
+    const tabParam = url.searchParams.get("tab");
+    if (tabParam === "notifications") {
+      setSelectedSettings("notifications");
+    }
     const result = url.searchParams.get("invenasset");
     if (!["connected", "cancelled", "error"].includes(result || "")) return;
     if (SETTINGS_LEGACY_UI.showDataSecurityTab && canSeeDataSecurity) {
@@ -425,7 +433,7 @@ export default function Settings() {
   };
 
   const saveUser = () => {
-    if (!canEditProfile || !user) return;
+    if (!canEditBasicProfile || !user) return;
     setLoading(true);
     fetch("/api/user", {
       method: "PATCH",
@@ -448,7 +456,7 @@ export default function Settings() {
   };
 
   const archiveUserAccount = (targetUser: User | null | undefined) => {
-    if (!targetUser || !canEditProfile) return;
+    if (!targetUser || !canEditFullProfile) return;
     fetch("/api/user", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -616,6 +624,16 @@ export default function Settings() {
     [departments]
   );
 
+  const translatableTexts = useMemo(() => {
+    const items: string[] = [];
+    for (const dep of departments) {
+      if (dep.name) items.push(dep.name);
+    }
+    if (user?.department) items.push(user.department);
+    return items;
+  }, [departments, user?.department]);
+  const tr = useTextTranslations(translatableTexts);
+
   const departmentShifts = useMemo(() => {
     if (!selectedDepartment) return [];
     const depId = String(selectedDepartment.id);
@@ -720,11 +738,44 @@ export default function Settings() {
     [departmentShifts]
   );
 
+  const updateDepartmentFinishTime = async (nextTime: string | null) => {
+    if (!selectedDepartment || !canManageConfiguration || savingFinishTime) return;
+    const deptId = String(selectedDepartment.id);
+    const prevTime = selectedDepartment.finish_time ?? null;
+    setDepartments((prev) =>
+      prev.map((d) => (String(d.id) === deptId ? { ...d, finish_time: nextTime } : d))
+    );
+    setSavingFinishTime(true);
+    try {
+      const res = await fetch("/api/departments", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: deptId, finish_time: nextTime }),
+      });
+      if (!res.ok) throw new Error("save_failed");
+      const data = await res.json();
+      if (data?.department) {
+        setDepartments((prev) =>
+          prev.map((d) => (String(d.id) === deptId ? { ...d, ...data.department } : d))
+        );
+      }
+      toast.success(t("v2.finishTimeSaved"));
+    } catch {
+      setDepartments((prev) =>
+        prev.map((d) => (String(d.id) === deptId ? { ...d, finish_time: prevTime } : d))
+      );
+      toast.error(t("toast.companySaveError"));
+    } finally {
+      setSavingFinishTime(false);
+    }
+  };
+
   const tabOptions = useMemo(() => {
     const base: { value: SettingsTab; label: string }[] = [];
     if (SETTINGS_LEGACY_UI.showMyProfileTab && canSeeProfile) {
       base.push({ value: "my", label: t("tabs.myProfile") });
     }
+    base.push({ value: "notifications", label: t("tabs.notifications") });
     if (SETTINGS_LEGACY_UI.showCompanyTab && isCompanyOwner) {
       base.push({ value: "company", label: t("tabs.company") });
     }
@@ -899,6 +950,8 @@ export default function Settings() {
         </Card>
       )}
 
+      {selectedSettings === "notifications" && <NotificationSettingsTab />}
+
       {selectedSettings === "departments" && canManageConfiguration && (
         <div className={styles.splitLayout}>
           <Card className={styles.departmentsCard}>
@@ -938,7 +991,7 @@ export default function Settings() {
                     }}
                     className={styles.deptSelectBtn}
                   >
-                    <span className={styles.deptName}>{dep.name}</span>
+                    <span className={styles.deptName}>{tr(dep.name)}</span>
                     <span className={styles.deptMeta}>
                       {t("v2.departmentMeta", {
                         shifts: depShiftCount,
@@ -968,7 +1021,7 @@ export default function Settings() {
           {selectedDepartment && (
             <div className={styles.detailColumn}>
               <div className={styles.detailTitleRow}>
-                <h3 className={styles.detailTitle}>{selectedDepartment.name}</h3>
+                <h3 className={styles.detailTitle}>{tr(selectedDepartment.name)}</h3>
                 <p className={styles.caption}>
                   {t("v2.membersSubtitle", { count: departmentMembers.length })}
                 </p>
@@ -1081,6 +1134,60 @@ export default function Settings() {
                       time: autoCloseTime ?? t("v2.autoCloseFallback"),
                     })}
                   </span>
+                </div>
+
+                <div className={styles.finishTimeRow}>
+                  <div className={styles.cardHeaderText}>
+                    <strong className={styles.finishTimeTitle}>
+                      {t("v2.finishTimeTitle")}
+                    </strong>
+                    <p className={styles.caption}>{t("v2.finishTimeSubtitle")}</p>
+                  </div>
+                  <div className={styles.finishTimeControls}>
+                    <Input
+                      type="time"
+                      aria-label={t("v2.finishTimeTitle")}
+                      disabled={!canManageConfiguration}
+                      value={finishTimeDraft[String(selectedDepartment.id)] ?? selectedDepartment.finish_time ?? ""}
+                      onChange={(e) => {
+                        const deptId = String(selectedDepartment.id);
+                        setFinishTimeDraft((prev) => ({ ...prev, [deptId]: e.target.value }));
+                      }}
+                      onBlur={() => {
+                        const deptId = String(selectedDepartment.id);
+                        const draft = finishTimeDraft[deptId];
+                        if (draft === undefined) return;
+                        const normalized = draft.trim() || null;
+                        setFinishTimeDraft((prev) => {
+                          const next = { ...prev };
+                          delete next[deptId];
+                          return next;
+                        });
+                        if (normalized !== (selectedDepartment.finish_time ?? null)) {
+                          void updateDepartmentFinishTime(normalized);
+                        }
+                      }}
+                      className={styles.finishTimeInput}
+                    />
+                    {(finishTimeDraft[String(selectedDepartment.id)] ?? selectedDepartment.finish_time) && canManageConfiguration && (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        disabled={savingFinishTime}
+                        onClick={() => {
+                          const deptId = String(selectedDepartment.id);
+                          setFinishTimeDraft((prev) => {
+                            const next = { ...prev };
+                            delete next[deptId];
+                            return next;
+                          });
+                          void updateDepartmentFinishTime(null);
+                        }}
+                      >
+                        {t("v2.finishTimeClear")}
+                      </Button>
+                    )}
+                  </div>
                 </div>
               </Card>
 
@@ -1311,14 +1418,14 @@ export default function Settings() {
                     <Badge tone="brand">{getRoles(user.role)}</Badge>
                   </div>
                   <p className={styles.caption}>
-                    {user.email} · {user.department || t("v2.unassignedDepartment")}
+                    {user.email} · {user.department ? tr(user.department) : t("v2.unassignedDepartment")}
                   </p>
                 </div>
               </div>
               <Button
                 variant="primary"
                 size="sm"
-                disabled={!dataChanged || !canEditProfile}
+                disabled={!dataChanged || !canEditBasicProfile}
                 onClick={saveUser}
               >
                 {t("common.saveChanges")}
@@ -1332,16 +1439,13 @@ export default function Settings() {
                 <h3 className={styles.cardTitle}>{t("v2.personalInfoTitle")}</h3>
                 <p className={styles.caption}>{t("v2.personalInfoSubtitle")}</p>
               </div>
-              {!canEditProfile && (
-                <Badge tone="neutral">{t("v2.profileReadonlyNote")}</Badge>
-              )}
             </div>
 
             <div className={styles.formGrid}>
               <Field label={t("v2.fullName")}>
                 <Input
                   value={user.name}
-                  disabled={!canEditProfile}
+                  disabled={!canEditBasicProfile}
                   onChange={(e) => changeUser({ ...user, name: e.target.value })}
                 />
               </Field>
@@ -1351,7 +1455,7 @@ export default function Settings() {
               <Field label={t("v2.email")}>
                 <Input
                   value={user.email}
-                  disabled={!canEditProfile}
+                  disabled={!canEditFullProfile}
                   onChange={(e) => changeUser({ ...user, email: e.target.value })}
                 />
               </Field>
@@ -1361,7 +1465,7 @@ export default function Settings() {
                   inputMode="tel"
                   placeholder={t("profile.phonePlaceholder")}
                   value={user?.phone ?? ""}
-                  disabled={!canEditProfile}
+                  disabled={!canEditBasicProfile}
                   onChange={(e) =>
                     changeUser({
                       ...user,
@@ -1372,7 +1476,7 @@ export default function Settings() {
               </Field>
               <Field label={t("v2.department")}>
                 <Input
-                  value={user.department ?? ""}
+                  value={user.department ? tr(user.department) : ""}
                   placeholder={t("v2.unassignedDepartment")}
                   disabled
                 />
@@ -1380,37 +1484,28 @@ export default function Settings() {
             </div>
           </Card>
 
-          <Card className={styles.sectionCard}>
-            <div className={styles.cardHeader}>
-              <div className={styles.cardHeaderText}>
-                <h3 className={styles.cardTitle}>{t("v2.deviceNotificationsTitle")}</h3>
-                <p className={styles.caption}>{t("v2.deviceNotificationsSubtitle")}</p>
-              </div>
-            </div>
-            <PushNotifications mode="inline" />
-          </Card>
-
-          <Card className={`${styles.sectionCard} ${styles.dangerCard}`}>
-            <div className={styles.dangerBanner}>
-              <div className={styles.cardLeadGroup}>
-                <span className={`${styles.iconTile} ${styles.iconTileDanger}`}>
-                  <AlertIcon />
-                </span>
-                <div className={styles.cardHeaderText}>
-                  <h3 className={styles.cardTitle}>{t("profile.dangerZone")}</h3>
-                  <p className={styles.caption}>{t("profile.dangerDescription")}</p>
+          {canEditFullProfile && (
+            <Card className={`${styles.sectionCard} ${styles.dangerCard}`}>
+              <div className={styles.dangerBanner}>
+                <div className={styles.cardLeadGroup}>
+                  <span className={`${styles.iconTile} ${styles.iconTileDanger}`}>
+                    <AlertIcon />
+                  </span>
+                  <div className={styles.cardHeaderText}>
+                    <h3 className={styles.cardTitle}>{t("profile.dangerZone")}</h3>
+                    <p className={styles.caption}>{t("profile.dangerDescription")}</p>
+                  </div>
                 </div>
+                <Button
+                  variant="danger"
+                  size="sm"
+                  onClick={() => setShowSubmitArchive(true)}
+                >
+                  {t("profile.archiveButton")}
+                </Button>
               </div>
-              <Button
-                variant="danger"
-                size="sm"
-                disabled={!canEditProfile}
-                onClick={() => setShowSubmitArchive(true)}
-              >
-                {t("profile.archiveButton")}
-              </Button>
-            </div>
-          </Card>
+            </Card>
+          )}
         </div>
       )}
 
@@ -1712,7 +1807,7 @@ export default function Settings() {
           showDeleteDepartment && departmentToDelete?.users && canManageConfiguration
         )}
         onClose={() => setShowDeleteDepartment(false)}
-        title={t("department.deleteTitle", { name: departmentToDelete?.name ?? "" })}
+        title={t("department.deleteTitle", { name: tr(departmentToDelete?.name ?? "") })}
         footer={
           <>
             <Button variant="secondary" onClick={() => setShowDeleteDepartment(false)}>
@@ -1921,7 +2016,7 @@ export default function Settings() {
                       checked={dayOffForm.departmentIds.includes(depId)}
                       onChange={() => toggleDayOffDepartment(depId)}
                     />
-                    <span>{dep.name}</span>
+                    <span>{tr(dep.name)}</span>
                   </label>
                 );
               })}
@@ -1944,7 +2039,7 @@ export default function Settings() {
                       checked={dayOffForm.shiftIds.includes(shiftId)}
                       onChange={() => toggleDayOffShift(shiftId)}
                     />
-                    <span>{depName ? `${shift.name} — ${depName}` : shift.name}</span>
+                    <span>{depName ? `${shift.name} — ${tr(depName)}` : shift.name}</span>
                   </label>
                 );
               })}
@@ -1954,7 +2049,7 @@ export default function Settings() {
       </Modal>
 
       <Modal
-        open={Boolean(showSubmitArchive && canEditProfile)}
+        open={Boolean(showSubmitArchive && canEditFullProfile)}
         onClose={() => setShowSubmitArchive(false)}
         title={t("archive.title")}
         footer={

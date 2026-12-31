@@ -1,6 +1,16 @@
 "use client";
 
 import { canViewProduction } from "@/lib/productionAccess";
+import {
+  addDays,
+  addMonths,
+  format,
+  isLastDayOfMonth,
+  parseISO,
+  startOfMonth,
+  subDays,
+  subMonths,
+} from "date-fns";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useLocale, useTranslations } from "next-intl";
@@ -77,6 +87,31 @@ function CloseIcon() {
   );
 }
 
+type PeriodOption = "3" | "6" | "12" | "custom";
+type CustomAnchor = "from" | "to";
+
+function defaultCustomPeriod(todayIso: string) {
+  const year = Number(todayIso.slice(0, 4));
+  const month = Number(todayIso.slice(5, 7));
+  if (month >= 7) {
+    return { from: `${year}-01-01`, to: `${year}-06-30` };
+  }
+  return { from: `${year - 1}-07-01`, to: `${year - 1}-12-31` };
+}
+
+function sixMonthEndFromStart(startIso: string, maxIso: string) {
+  const endIso = format(subDays(addMonths(parseISO(startIso), 6), 1), "yyyy-MM-dd");
+  return endIso > maxIso ? maxIso : endIso;
+}
+
+function sixMonthStartFromEnd(endIso: string) {
+  const endDate = parseISO(endIso);
+  const startDate = isLastDayOfMonth(endDate)
+    ? startOfMonth(subMonths(endDate, 5))
+    : addDays(subMonths(endDate, 6), 1);
+  return format(startDate, "yyyy-MM-dd");
+}
+
 export default function Below90Report({ onSaved }: { onSaved: () => void }) {
   const t = useTranslations("ProductionDashboard.below90");
   const locale = useLocale();
@@ -84,7 +119,11 @@ export default function Below90Report({ onSaved }: { onSaved: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const detailsDialog = useRef<HTMLDialogElement>(null);
   const [opened, setOpened] = useState(false);
-  const [months, setMonths] = useState(6);
+  const todayIso = new Intl.DateTimeFormat("sv-SE", { timeZone: user.timezone }).format(new Date());
+  const [period, setPeriod] = useState<PeriodOption>("6");
+  const [customAnchor, setCustomAnchor] = useState<CustomAnchor>("from");
+  const [customFrom, setCustomFrom] = useState(() => defaultCustomPeriod(todayIso).from);
+  const [customTo, setCustomTo] = useState(() => defaultCustomPeriod(todayIso).to);
   const [summary, setSummary] = useState<EmployeeSummary[]>([]);
   const [selected, setSelected] = useState<EmployeeSummary | null>(null);
   const [days, setDays] = useState<BelowDay[]>([]);
@@ -98,6 +137,18 @@ export default function Below90Report({ onSaved }: { onSaved: () => void }) {
   const detailsOpened = opened && selected !== null;
   const visibleDays = days.filter((day) => !hiddenOperations.includes(day.department));
   const dateFormat = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "UTC" });
+  const periodQuery =
+    period === "custom"
+      ? customAnchor === "to"
+        ? `to=${encodeURIComponent(customTo)}`
+        : `from=${encodeURIComponent(customFrom)}`
+      : `months=${period}`;
+  const periodLabel =
+    period === "custom"
+      ? `${dateFormat.format(new Date(`${customFrom}T00:00:00Z`))} – ${dateFormat.format(
+          new Date(`${customTo}T00:00:00Z`)
+        )}`
+      : t("lastMonths", { months: Number(period) });
 
   useEffect(() => {
     if (!opened) return;
@@ -120,7 +171,7 @@ export default function Below90Report({ onSaved }: { onSaved: () => void }) {
       setLoading(true);
       setError("");
       try {
-        const response = await fetch(`/api/ppohMaster/below90?months=${months}`, {
+        const response = await fetch(`/api/ppohMaster/below90?${periodQuery}`, {
           signal: controller.signal,
         });
         if (!response.ok) throw new Error("loadError");
@@ -139,15 +190,13 @@ export default function Below90Report({ onSaved }: { onSaved: () => void }) {
     }
     load();
     return () => controller.abort();
-  }, [opened, months, reload]);
+  }, [opened, periodQuery, reload]);
 
   useEffect(() => {
     if (!opened || !selected) return;
     const controller = new AbortController();
-    const params = new URLSearchParams({
-      months: String(months),
-      employee: String(selected.external_id),
-    });
+    const params = new URLSearchParams(periodQuery);
+    params.set("employee", String(selected.external_id));
     async function load() {
       setLoadingDays(true);
       setDays([]);
@@ -167,7 +216,7 @@ export default function Below90Report({ onSaved }: { onSaved: () => void }) {
     }
     load();
     return () => controller.abort();
-  }, [opened, months, selected]);
+  }, [opened, periodQuery, selected]);
 
   if (!canViewProduction(user)) {
     return null;
@@ -223,21 +272,72 @@ export default function Below90Report({ onSaved }: { onSaved: () => void }) {
                   <label className={styles.fieldLabel}>{t("period")}</label>
                   <select
                     className={styles.selectInput}
-                    value={months}
+                    value={period}
                     onChange={(event) => {
-                      setMonths(Number(event.target.value));
+                      const next = event.target.value as PeriodOption;
+                      setPeriod(next);
                       setSummary([]);
                       setSelected(null);
                       setStatus("");
                     }}
                   >
-                    {[3, 6, 12].map((value) => (
+                    {(["3", "6", "12"] as const).map((value) => (
                       <option key={value} value={value}>
-                        {t("lastMonths", { months: value })}
+                        {t("lastMonths", { months: Number(value) })}
                       </option>
                     ))}
+                    <option value="custom">{t("customSixMonths")}</option>
                   </select>
                 </div>
+
+                {period === "custom" && (
+                  <>
+                    <div className={styles.fieldGroup}>
+                      <label className={styles.fieldLabel} htmlFor="below90-custom-from">
+                        {t("startDate")}
+                      </label>
+                      <input
+                        id="below90-custom-from"
+                        type="date"
+                        className={styles.dateInput}
+                        max={todayIso}
+                        value={customFrom}
+                        onChange={(event) => {
+                          const value = event.target.value;
+                          if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || value > todayIso) return;
+                          setCustomAnchor("from");
+                          setCustomFrom(value);
+                          setCustomTo(sixMonthEndFromStart(value, todayIso));
+                          setSummary([]);
+                          setSelected(null);
+                          setStatus("");
+                        }}
+                      />
+                    </div>
+                    <div className={styles.fieldGroup}>
+                      <label className={styles.fieldLabel} htmlFor="below90-custom-to">
+                        {t("endDate")}
+                      </label>
+                      <input
+                        id="below90-custom-to"
+                        type="date"
+                        className={styles.dateInput}
+                        max={todayIso}
+                        value={customTo}
+                        onChange={(event) => {
+                          const value = event.target.value;
+                          if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || value > todayIso) return;
+                          setCustomAnchor("to");
+                          setCustomTo(value);
+                          setCustomFrom(sixMonthStartFromEnd(value));
+                          setSummary([]);
+                          setSelected(null);
+                          setStatus("");
+                        }}
+                      />
+                    </div>
+                  </>
+                )}
               </div>
 
               <p className={styles.infoBanner}>{t("countingRule")}</p>
@@ -342,7 +442,7 @@ export default function Below90Report({ onSaved }: { onSaved: () => void }) {
                   {t("detailsFor", { name: selected.employee_name })}
                 </h2>
                 <p className={styles.dialogSubtitle}>
-                  {t("lastMonths", { months })}
+                  {periodLabel}
                 </p>
               </div>
               <button

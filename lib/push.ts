@@ -1,19 +1,23 @@
-import { after } from "next/server";
 import webPush from "web-push";
 import sql, { pool } from "@/lib/db";
-import en from "@/app/messages/en.json";
-import es from "@/app/messages/es.json";
 import {
     decryptPlatformSecret,
     encryptPlatformSecret,
     getPlatformSetting,
     setPlatformSetting,
 } from "@/lib/platformAdmin";
+import { isOutboundPushBlocked } from "@/lib/outboundGuard";
 
-export type PushNotice = {
+export type DynamicPushPayload = {
     userId: string;
-    kind: keyof typeof en.Push.events;
+    title: string;
+    body: string;
     url: string;
+    tag?: string;
+    localized?: {
+        en?: { title?: string; body?: string };
+        es?: { title?: string; body?: string };
+    };
 };
 
 export interface StoredPushSettings {
@@ -212,44 +216,70 @@ export function isPushEndpoint(value: unknown): value is string {
     }
 }
 
-export function schedulePush(companyId: string, notices: PushNotice[]) {
-    if (!notices.length) return;
-    const byUser = new Map(notices.map(notice => [notice.userId, notice]));
-    after(async () => {
-        try {
-            const vapidDetails = await getActivePushConfig();
-            if (!vapidDetails) return;
-            const subscriptions: { endpoint: string; user_id: string; p256dh: string; auth_secret: string; locale: string }[] = await sql`
-                SELECT p.endpoint, p.user_id, p.p256dh, p.auth_secret, p.locale
-                FROM push_subscription p
-                JOIN website_user u ON u.id = p.user_id AND u.company_id = p.company_id
-                WHERE p.company_id = ${companyId} AND p.user_id = ANY(${[...byUser.keys()]}::uuid[])
-                    AND u.archived IS NOT TRUE
-            `;
-            await Promise.all(subscriptions.map(async subscription => {
+export async function sendPushPayloads(
+    companyId: string,
+    payloads: DynamicPushPayload[]
+): Promise<Set<number>> {
+    const deliveredIndices = new Set<number>();
+    if (!payloads.length) return deliveredIndices;
+    const blockedReason = isOutboundPushBlocked();
+    if (blockedReason) {
+        return deliveredIndices;
+    }
+    try {
+        await ensurePushSubscriptionSchema();
+        const vapidDetails = await getActivePushConfig();
+        if (!vapidDetails) return deliveredIndices;
+        const byUser = new Map<string, Array<{ index: number; payload: DynamicPushPayload }>>();
+        payloads.forEach((payload, index) => {
+            const list = byUser.get(payload.userId);
+            if (list) list.push({ index, payload });
+            else byUser.set(payload.userId, [{ index, payload }]);
+        });
+        const subscriptions: { endpoint: string; user_id: string; p256dh: string; auth_secret: string; locale: string }[] = await sql`
+            SELECT p.endpoint, p.user_id, p.p256dh, p.auth_secret, p.locale
+            FROM push_subscription p
+            JOIN website_user u ON u.id = p.user_id AND u.company_id = p.company_id
+            WHERE p.company_id = ${companyId} AND p.user_id = ANY(${[...byUser.keys()]}::uuid[])
+                AND u.archived IS NOT TRUE
+        `;
+        const concurrency = Math.min(10, Math.max(1, subscriptions.length));
+        let cursor = 0;
+        await Promise.all(Array.from({ length: concurrency }, async () => {
+            while (true) {
+                const idx = cursor++;
+                if (idx >= subscriptions.length) break;
+                const subscription = subscriptions[idx];
                 const { endpoint, p256dh, auth_secret, locale, user_id } = subscription;
-                const notice = byUser.get(user_id);
-                if (!notice || !isPushEndpoint(endpoint)) return;
-                const copy = locale === "es" ? es.Push : en.Push;
-                try {
-                    await webPush.sendNotification(
-                        { endpoint, keys: { p256dh, auth: auth_secret } },
-                        JSON.stringify({ title: "Daily Brief", body: copy.events[notice.kind], url: notice.url }),
-                        { vapidDetails, TTL: 3600, timeout: 5000 }
-                    );
-                } catch (error) {
-                    const status = (error as { statusCode?: number }).statusCode;
-                    if (status === 404 || status === 410) {
-                        await sql`DELETE FROM push_subscription
-                            WHERE endpoint = ${endpoint} AND user_id = ${user_id} AND company_id = ${companyId}
-                                AND auth_secret = ${auth_secret}`;
-                    } else {
-                        console.error("Daily Brief push delivery failed", status);
+                const userPayloads = byUser.get(user_id);
+                if (!userPayloads?.length || !isPushEndpoint(endpoint)) continue;
+                const lang = locale === "es" ? "es" : "en";
+                for (const { index, payload: notice } of userPayloads) {
+                    const title = notice.localized?.[lang]?.title || notice.title;
+                    const body = notice.localized?.[lang]?.body || notice.body;
+                    try {
+                        await webPush.sendNotification(
+                            { endpoint, keys: { p256dh, auth: auth_secret } },
+                            JSON.stringify({ title, body, url: notice.url, tag: notice.tag }),
+                            { vapidDetails, TTL: 3600, timeout: 5000 }
+                        );
+                        deliveredIndices.add(index);
+                    } catch (error) {
+                        const status = (error as { statusCode?: number }).statusCode;
+                        if (status === 404 || status === 410) {
+                            await sql`DELETE FROM push_subscription
+                                WHERE endpoint = ${endpoint} AND user_id = ${user_id} AND company_id = ${companyId}
+                                    AND auth_secret = ${auth_secret}`;
+                            break;
+                        } else {
+                            console.error("Daily Brief push delivery failed", status);
+                        }
                     }
                 }
-            }));
-        } catch {
-            console.error("Daily Brief push subscriptions unavailable");
-        }
-    });
+            }
+        }));
+    } catch {
+        console.error("Daily Brief push subscriptions unavailable");
+    }
+    return deliveredIndices;
 }

@@ -3,6 +3,7 @@ import http from "node:http";
 import https from "node:https";
 import { getCurrentUser } from "@/lib/auth";
 import { ensureDepartmentBrief } from "@/lib/briefs";
+import { ensureNotificationSchema } from "@/lib/notifications";
 import { companyDate } from "@/lib/date";
 import sql, { pool } from "@/lib/db";
 import { InvenassetMaintenancePayload, InvenassetMaintenanceStep } from "@/lib/types";
@@ -603,6 +604,7 @@ async function runSyncInvenassetMaintenanceTasks(companyId: string, date: string
         }
     }
 
+    await ensureNotificationSchema();
     const client = await pool.connect();
     try {
         await client.query("BEGIN");

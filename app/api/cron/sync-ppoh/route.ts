@@ -1,19 +1,11 @@
-import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { pool } from "@/lib/db";
+import { isAuthorized } from "@/lib/cronAuth";
 import { syncAllCompanies } from "@/lib/smrtSync.mjs";
+import { notifyPpohBelow90ForCompany } from "@/lib/notificationCron";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-
-export function isAuthorized(request: Request, secret: string): boolean {
-  const authHeader = request.headers.get("authorization") || "";
-  const expected = `Bearer ${secret}`;
-  const a = Buffer.from(authHeader);
-  const b = Buffer.from(expected);
-  if (a.length !== b.length) return false;
-  return timingSafeEqual(a, b);
-}
 
 function parseSyncOptions(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -59,6 +51,25 @@ async function handleSync(request: Request) {
 
   try {
     const results = await syncAllCompanies(pool, options);
+    const now = new Date();
+    for (const r of results as Array<{ ok?: boolean; companyId?: string; dates?: string[]; timeZone?: string }>) {
+      if (r.ok && r.companyId && Array.isArray(r.dates) && r.dates.length) {
+        const companyToday = new Intl.DateTimeFormat("en-CA", {
+          timeZone: r.timeZone || "America/Los_Angeles",
+          year: "numeric",
+          month: "2-digit",
+          day: "2-digit",
+        }).format(now);
+        const completedDates = [...r.dates]
+          .filter((d) => typeof d === "string" && d < companyToday)
+          .sort();
+        for (const dateIso of completedDates) {
+          await notifyPpohBelow90ForCompany(r.companyId, dateIso).catch((err) => {
+            console.error("PPOH below 90 notification failed:", err);
+          });
+        }
+      }
+    }
     const allOk = results.every(r => r.ok);
     return NextResponse.json(
       { ok: allOk, syncedAt: new Date().toISOString(), results },

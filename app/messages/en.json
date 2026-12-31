@@ -273,6 +273,7 @@
     "time_off_cover_open": "Open {department}",
     "finding_responsible": "Responsible",
     "task_created_by": "Created by <privateName>{name}</privateName>",
+    "task_assigned_to": "Assigned to <privateName>{name}</privateName>",
     "report_completed_by": "Completed by <privateName>{name}</privateName>",
     "edit_task": "Edit task",
     "edit_finding": "Edit finding",
@@ -311,7 +312,23 @@
     "before_submit_title": "Before your brief is submitted",
     "reports_still_to_do": "{count, plural, one {# report still to do} other {# reports still to do}}",
     "auto_submit_note": "Your brief submits automatically when your last report is done · the shift auto-closes at midnight",
-    "carry_over_note": "Hand it off, or carry it over to tomorrow with a reason — your manager is notified. (pending confirmation)"
+    "carry_over_note": "Hand it off, or carry it over to tomorrow with a reason — your manager is notified. (pending confirmation)",
+    "view_by_departments": "By Departments",
+    "view_by_employees": "By Employees",
+    "choose_employee": "Choose employee",
+    "employee_work_today": "{name}'s work today",
+    "employee_shift_title": "{name}'s shift",
+    "group_by_department": "Department",
+    "col_department": "DEPARTMENT",
+    "department_label": "Department",
+    "unassigned_overview": "Unassigned reports by department",
+    "unassigned_dept_count": "{count, plural, one {# unassigned} other {# unassigned}}",
+    "open_department": "Open",
+    "join_shift_auto_departments": "You'll also join the matching shift in: {departments}",
+    "join_shift_for_department": "Shift for {department}",
+    "join_shift_dept_prompt": "Not on shift in {department} yet",
+    "no_brief_for_employee": "No scheduled reports for this employee today.",
+    "no_active_shifts_employee": "Not on shift yet."
   },
   "Sidebar": {
     "dashboard": "Dashboard",
@@ -382,6 +399,7 @@
       "reassign": "Reassign",
       "review": "Review",
       "open_brief": "Open brief",
+      "open_production": "Open Production",
       "no_holder": "No holder",
       "deadline": "Due before {time}",
       "requested_at": "Sent {time}",
@@ -392,6 +410,7 @@
       "type_overdue": "Overdue reports",
       "type_handoff": "Unaccepted handoff",
       "type_finding": "Unresolved finding",
+      "type_ppoh_mention": "Production @mention",
       "title_uncovered": "Employee out · {employee}, no cover",
       "title_not_started": "Department has not started work",
       "title_not_closed": "Department brief not submitted",
@@ -432,7 +451,7 @@
       "departments_started": "Departments started",
       "departments_review": "Departments that need a look",
       "department_not_started": "Department has not started work",
-      "reports_remaining": "{count, plural, one {# report left unfinished} other {# reports left unfinished}}",
+      "reports_remaining": "{count, plural, one {# report left} other {# reports left}}",
       "report_progress_counts": "{completed} done · {remaining} left",
       "departments_completed": "{count, plural, one {# department fully completed} other {# departments fully completed}}",
       "started": "started",
@@ -497,7 +516,27 @@
       "high_priority": "{count} high priority",
       "moderate_priority": "{count} moderate priority",
       "tasks": "Tasks",
-      "no_tasks": "No tasks today"
+      "no_tasks": "No tasks today",
+      "modal_departments_title": "{count} Departments",
+      "modal_reports_title": "{count} Reports",
+      "modal_findings_title": "{count} Findings",
+      "modal_tasks_title": "{count} Tasks",
+      "status_submitted": "Submitted",
+      "status_in_progress": "In progress",
+      "status_not_started": "Not started",
+      "status_off": "Off today",
+      "status_no_reports": "No Reports",
+      "status_completed": "Completed",
+      "status_remaining": "Remaining",
+      "status_unassigned": "Unassigned",
+      "priority_high": "High",
+      "priority_moderate": "Moderate",
+      "resolved": "Resolved",
+      "open_brief": "Open brief",
+      "empty_departments": "No active departments today.",
+      "empty_reports": "No Reports in started briefs today.",
+      "empty_findings": "No findings recorded today.",
+      "empty_tasks": "No tasks today."
     },
     "production_no_data": "No SMRT production data for {date}.",
     "production_show_available": "Show data for {date}",
@@ -674,6 +713,7 @@
     "no_tasks": "No Tasks in this brief",
     "view_brief": "View This Daily Brief ➯",
     "created_by": "Created by",
+    "assigned_to": "Assigned to {name}",
     "department": "Department",
     "at": "at",
     "list_of_findings": "List of Findings",
@@ -745,7 +785,8 @@
     "errors": {
       "invalid_schedule": "Choose at least one slot with valid days, shift and deadline.",
       "invalid_assignment": "Choose an active employee from the assigned department, or Any employee.",
-      "metric_conflict": "A report has an entered result. Its metric cannot be changed. Nothing was saved."
+      "metric_conflict": "A report has an entered result. Its metric cannot be changed. Nothing was saved.",
+      "invalid_value": "Enter a valid report value."
     },
     "confirm_delete_title": "Confirm Deleting this Report?",
     "delete_warning": "After deleting <strong>you will not be able to restore it.</strong>",
@@ -755,6 +796,9 @@
     "add_title": "Add report",
     "edit_title": "Edit report",
     "field_metric": "Metric",
+    "target_from": "Target min (optional)",
+    "target_to": "Target max (optional)",
+    "target_hint": "Values outside this range highlight red and alert Lead & Manager.",
     "field_name": "Name",
     "field_description": "Description (optional)",
     "field_source": "Source",
@@ -927,6 +971,10 @@
       "employeeId": "Employee ID (2 symbols XX)",
       "department": "Department",
       "noDepartment": "No department",
+      "smrtEmployee": "SMRT employee (Production KPI)",
+      "smrtEmployeePlaceholder": "Link SMRT employee...",
+      "smrtLinkedTo": "linked to {name}",
+      "smrtInactive": "inactive",
       "submit": "Add new User"
     },
     "editUser": {
@@ -1140,6 +1188,9 @@
       "closeDetails": "Back to employee list",
       "period": "Period",
       "lastMonths": "Last {months} months",
+      "customSixMonths": "Custom 6-month period",
+      "startDate": "Start date",
+      "endDate": "End date",
       "employee": "Employee",
       "department": "Department / operation",
       "cases": "Cases",
@@ -1423,10 +1474,10 @@
       "category": "CATEGORY",
       "severity": "SEVERITY",
       "issueObservation": "ISSUE / OBSERVATION",
-      "actions": "ACTIONS",
+      "actions": "COMMENTS",
       "daysOpen": "DAYS OPEN",
       "status": "STATUS",
-      "showList": "Show List",
+      "showList": "Comments",
       "edit": "Edit",
       "displayedRows": "Displayed {shown} rows from {total} rows",
       "back": "< Back",
@@ -1465,11 +1516,15 @@
       "resolvedSuccessfully": "-- RESOLVED SUCCESSFULLY --",
       "addAction": "Add Action",
       "issueResolved": "Issue Resolved?",
+      "reassignToAuthor": "Reassign to author",
+      "reassignToAuthorNamed": "Reassign to author ({name})",
       "newActionPlaceholder": "New action...",
       "defaultUser": "User",
       "notification": "INFO: Added new action by this User to the Issue / Observation, you've added ({issue}...): {action}",
+      "reassignedNotification": "INFO: Added new action and reassigned the Issue / Observation ({issue}...) back to you: {action}",
       "mentionedNotification": "INFO: You were mentioned in an action: \"{action}...\" Open Action Tracker to see it.",
       "youAreActionOwner": "INFO: You was selected as an Issue / Observation owner \"{action}...\" Open Action Tracker to see it.",
+      "responsibleAssigned": "INFO: You were assigned as Responsible for \"{action}...\" Open Action Tracker to see it.",
       "addedImage": "Added image",
       "close": "Close",
       "attachmentAlt": "Attachment",
@@ -1487,12 +1542,14 @@
       "deleted": "Deleted Action Tracker row.",
       "sendRowError": "Error while sending Action Tracker row.",
       "deleteRowError": "Failed to delete Action Tracker row.",
-      "ownerNotified": "Issue / Observation owner was notified about the new action!"
+      "ownerNotified": "Issue / Observation owner was notified about the new action!",
+      "ownerReassigned": "Issue / Observation was reassigned back to the author and they were notified!"
     }
   },
   "settings": {
     "tabs": {
       "myProfile": "My Profile",
+      "notifications": "Notifications",
       "company": "Company",
       "dataSecurity": "Data & Security",
       "lists": "Lists",
@@ -1518,6 +1575,10 @@
       "noShifts": "No shifts configured yet.",
       "autoCloseNote": "Production closes automatically {time} — 15 min after the last shift ends. Open reports are saved as Not done.",
       "autoCloseFallback": "15 min after the last shift ends",
+      "finishTimeTitle": "Daily Brief finish time (notification deadline)",
+      "finishTimeSubtitle": "Notify managers if this department's Daily Brief is still unfinished after this time. Leave blank to use the end of the last shift.",
+      "finishTimeClear": "Use shift end",
+      "finishTimeSaved": "Department finish time saved",
       "workingDaysTitle": "Working days",
       "workingDaysSubtitle": "Days the Production board opens. Company days off are added on top.",
       "workingDaysAll": "Open every day",
@@ -1866,5 +1927,90 @@
     "demoOwnerManager": "Owner / Manager",
     "demoSignIn": "Sign In →",
     "demoFooter": "Demo environment · Test Manager, Department Lead, and Lead roles"
+  },
+  "NotificationSettings": {
+    "channelsTitle": "Notification channels",
+    "channelsSubtitle": "Choose how you receive alerts. All notifications are enabled by default.",
+    "masterEmailTitle": "Email notifications",
+    "masterEmailDesc": "Master switch for all outgoing emails to your address.",
+    "masterPushTitle": "Push notifications",
+    "masterPushDesc": "Master switch for browser and mobile push notifications.",
+    "employeeSectionTitle": "Personal & Team Notifications",
+    "employeeSectionSubtitle": "Messages, @mentions, your assigned reports, Action Tracker items, handoffs, and coverage.",
+    "managerSectionTitle": "Manager & Escalation Alerts",
+    "managerSectionSubtitle": "Oversight alerts for missed deadlines, unfinished briefs, aging Action Tracker issues, and production digests.",
+    "companyRulesTitle": "Company Notification Rules & Escalations",
+    "companyRulesSubtitle": "Configure reminder lead times and automatic escalation thresholds for your company.",
+    "badgeAllUsers": "All Users",
+    "badgeManagers": "Managers & Owner",
+    "badgeCompany": "Company Policy",
+    "enableAll": "Enable all",
+    "disableAll": "Disable all",
+    "colEvent": "Notification",
+    "colEmail": "Email",
+    "colPush": "Push",
+    "saveChanges": "Save changes",
+    "saving": "Saving…",
+    "saved": "Notification preferences saved",
+    "saveError": "Could not save notification preferences",
+    "loadError": "Could not load notification preferences",
+    "ruleReportReminder": "Report reminder before deadline",
+    "ruleHandoffPending": "Unaccepted Handoff escalation",
+    "ruleBriefNotStarted": "Not-started Daily Brief grace",
+    "ruleAtOverdueDays": "Action Tracker open reminder",
+    "ruleMinutesHint": "Minutes (5–240)",
+    "ruleDaysHint": "Days open (1–30)",
+    "escalationMatrixTitle": "Action Tracker Days Open Escalation",
+    "escalationMatrixDesc": "Automatically escalate unresolved issues by Status and Priority once Days Open reaches the threshold.",
+    "matrixStatus": "Status",
+    "priorityHigh": "High (days)",
+    "priorityMed": "Med (days)",
+    "priorityLow": "Low (days)",
+    "notifyManagers": "Notify Department Managers",
+    "notifyOwner": "Notify Company Owner",
+    "rulePpohDigestTitle": "Daily Production Below 90% Digest",
+    "rulePpohDigestDesc": "Send a daily summary to managers when synced PPOH records fall below 90% efficiency.",
+    "groups": {
+      "chat_messages": {
+        "title": "Chat messages",
+        "desc": "Direct 1-on-1 messages and team broadcasts in Chat."
+      },
+      "mentions": {
+        "title": "@Mentions",
+        "desc": "All @mentions across Daily Brief Findings, Production Dashboard notes, and Action Tracker."
+      },
+      "action_tracker": {
+        "title": "Action Tracker",
+        "desc": "Assignments as Responsible or Owner, comments, reassignments, resolutions, and open issue reminders."
+      },
+      "reports_deadlines": {
+        "title": "Reports, tasks & deadlines",
+        "desc": "Upcoming check-before reminders, missed deadlines, assigned reports/tasks, and out-of-target metrics."
+      },
+      "handoffs": {
+        "title": "Shift Handoffs",
+        "desc": "Incoming handoff requests, accept/decline responses, and overdue pending handoffs."
+      },
+      "time_off_coverage": {
+        "title": "Time Off & Coverage",
+        "desc": "When coverage assignments are scheduled, updated, or cancelled for you."
+      },
+      "mgr_briefs_deadlines": {
+        "title": "Daily Briefs & Missed Reports",
+        "desc": "Unstarted or unfinished Daily Briefs past finish time, missed report escalations, and High-priority Findings."
+      },
+      "mgr_action_escalations": {
+        "title": "Action Tracker Escalations",
+        "desc": "Issues exceeding Status × Priority Days Open thresholds."
+      },
+      "mgr_time_off_uncovered": {
+        "title": "Uncovered Time Off",
+        "desc": "Absent employees with scheduled reports today and no replacement assigned."
+      },
+      "mgr_production_digest": {
+        "title": "Production Below 90% Digest",
+        "desc": "Daily summary after SMRT sync listing employees under 90% efficiency."
+      }
+    }
   }
 }

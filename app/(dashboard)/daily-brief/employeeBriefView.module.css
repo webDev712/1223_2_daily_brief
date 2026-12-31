@@ -1,0 +1,374 @@
+.container {
+  display: flex;
+  flex-direction: row;
+  gap: 20px;
+  width: calc(100% - 64px);
+  margin: 0 auto;
+  font-family: var(--db-font-sans);
+}
+
+.mainColumn {
+  flex: 7 1 0;
+  min-width: 0;
+}
+
+.sideColumn {
+  flex: 3 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.reportsCard {
+  background: var(--db-bg-surface);
+  border: 1px solid var(--db-border-subtle);
+  border-radius: var(--db-radius-lg);
+  box-shadow: var(--db-shadow-sm);
+  overflow: visible;
+}
+
+.progressBlock {
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--db-bg-muted);
+}
+
+.progressLabel {
+  margin: 0 0 6px;
+  color: var(--db-text-secondary);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.progressCounts {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.progressPrimary {
+  margin: 0;
+  color: var(--db-text-primary);
+  font-size: 16px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.progressSecondary {
+  color: var(--db-text-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.progressTrack {
+  width: 100%;
+  height: 7px;
+  border-radius: var(--db-radius-pill);
+  background: var(--db-bg-muted);
+  overflow: hidden;
+}
+
+.progressFill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--db-success);
+  transition: width 0.2s ease;
+}
+
+.dayTimeBar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 10px 16px;
+}
+
+.dayTimeLabel {
+  color: var(--db-text-muted);
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  margin-right: 4px;
+}
+
+.dayTimeChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 11px;
+  border: 1px solid var(--db-border-subtle);
+  border-radius: var(--db-radius-pill);
+  background: var(--db-bg-surface);
+  color: var(--db-text-secondary);
+  font-family: var(--db-font-sans);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.2;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.dayTimeChip:hover {
+  border-color: var(--db-border-strong);
+  color: var(--db-text-primary);
+}
+
+.dayTimeChipSelected {
+  background: var(--db-brand-tint);
+  border-color: var(--db-brand);
+  color: var(--db-brand);
+  font-weight: 600;
+}
+
+.dayTimeCount {
+  color: var(--db-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.dayTimeChipSelected .dayTimeCount {
+  color: var(--db-brand);
+}
+
+.emptyState {
+  padding: 28px 20px;
+  text-align: center;
+  color: var(--db-text-secondary);
+  font-size: 13px;
+}
+
+.sideCard {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.sideHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sideTitle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--db-text-primary);
+}
+
+.sideActionButton {
+  line-height: 1.2;
+  text-box: normal;
+}
+
+.sideActionButton > svg {
+  display: block;
+}
+
+.deptMetaBadge {
+  margin-bottom: 4px;
+}
+
+.deptChipButton {
+  font-family: var(--db-font-sans);
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--db-radius-pill);
+  background: var(--db-bg-muted);
+  color: var(--db-text-secondary);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.deptChipButton:hover {
+  background: var(--db-brand-tint);
+  border-color: var(--db-brand-border);
+  color: var(--db-brand);
+}
+
+.itemList {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.emptyMuted {
+  margin: 0;
+  padding: 6px 0;
+  text-align: center;
+  color: var(--db-text-secondary);
+  font-size: 13px;
+  font-style: italic;
+}
+
+.findingItem {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--db-radius-md);
+  background: var(--db-bg-page);
+  border: 1px solid var(--db-border-subtle);
+}
+
+.findingMain {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  flex: 1;
+  min-width: 0;
+}
+
+.findingBody {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  font-size: 13px;
+  color: var(--db-text-primary);
+  overflow-wrap: anywhere;
+}
+
+.findingMeta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--db-text-muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.findingSub {
+  font-size: 12px;
+  color: var(--db-text-secondary);
+}
+
+.severityHigh { color: var(--db-danger); }
+.severityModerate { color: var(--db-warning); }
+.severityInfo { color: var(--db-brand); }
+
+.taskRow {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 0;
+  border-top: 1px solid var(--db-bg-muted);
+  cursor: pointer;
+}
+
+.taskRow:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.taskDisabled {
+  opacity: 0.7;
+  cursor: default;
+}
+
+.taskContent {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.taskText {
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--db-text-primary);
+  overflow-wrap: anywhere;
+}
+
+.taskMetaRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11.5px;
+  color: var(--db-text-muted);
+}
+
+.rollBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--db-text-muted);
+  cursor: pointer;
+  flex: none;
+}
+
+.rollActive {
+  color: var(--db-brand);
+}
+
+.handoffForm {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.reminderCard {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.reminderItem {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  font-size: 12px;
+  color: var(--db-text-secondary);
+  line-height: 1.45;
+}
+
+.dotDanger,
+.dotWarning {
+  width: 7px;
+  height: 7px;
+  border-radius: var(--db-radius-pill);
+  margin-top: 5px;
+  flex: none;
+}
+
+.dotDanger { background: var(--db-danger); }
+.dotWarning { background: var(--db-warning); }
+
+.reminderFoot {
+  font-size: 11px;
+  color: var(--db-text-muted);
+}
+
+@media (max-width: 1100px) {
+  .container {
+    flex-direction: column;
+  }
+}
+
+@media (max-width: 760px) {
+  .container {
+    width: calc(100% - 32px);
+  }
+}

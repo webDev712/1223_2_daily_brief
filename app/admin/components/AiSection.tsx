@@ -476,7 +476,7 @@ export default function AiSection() {
                     <div>
                         <h2 className="pa-card-title">Translation</h2>
                         <p className="pa-card-sub">
-                            Automatic EN ↔ ES translation for Action Tracker, Findings, Tasks, and Handoff notes. Everyone writes and reads in their own language.
+                            Automatic EN ↔ ES translation for departments, reports, Action Tracker, Findings, Tasks, and Handoff notes. Everyone writes and reads in their own language.
                         </p>
                     </div>
                     <span className={`pa-badge ${config?.features.translation.enabled ? "is-success" : "is-neutral"}`}>

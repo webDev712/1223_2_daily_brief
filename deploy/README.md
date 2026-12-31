@@ -14,7 +14,7 @@
 
 GitHub Actions устанавливает зависимости по lockfile, собирает Next.js в режиме standalone на Ubuntu 22.04 с Node.js 20.19.6 и передаёт архив по SSH пользователем учётной записью сайта.
 
-В архив входят только `server.js`, `package.json`, необходимые runtime-зависимости, `.next`, статические ресурсы `public`, конфигурация процесса PM2 и скрипт существующей синхронизации PPOH. `.git`, `.env*`, SQL, дампы и `public/uploads` исключены. На сервере до распаковки проверяются SHA-256 и пути архива.
+В архив входят только `server.js`, `package.json`, необходимые runtime-зависимости, `.next`, статические ресурсы `public`, конфигурация процесса PM2, скрипт синхронизации PPOH `sync-ppoh.mjs` и скрипт cron уведомлений `run-notifications-cron.mjs`. `.git`, `.env*`, SQL, дампы и `public/uploads` исключены. На сервере до распаковки проверяются SHA-256 и пути архива.
 
 ## Постоянные данные
 
@@ -56,7 +56,15 @@ GitHub Actions устанавливает зависимости по lockfile, 
 
 ## Расписание
 
-Существующее расписание `/api/cron/sync-ppoh` переносится с Vercel: каждый день в 08:00 UTC. Задание запускает `node --env-file=<root>/shared/runtime.env <root>/current/sync-ppoh.mjs`, использует секрет из окружения процесса и обращается к локальному API. Оно не устанавливается заново каждым деплоем. Остальные cron-маршруты не получают новых расписаний автоматически.
+Существующее расписание `/api/cron/sync-ppoh` переносится с Vercel: каждый день в 08:00 UTC. Задание запускает `node --env-file=<root>/shared/runtime.env <root>/current/sync-ppoh.mjs`, использует секрет из окружения процесса и обращается к локальному API.
+
+Для единой системы уведомлений (дедлайны отчётов до/после `check_before`, незавершённые и неначатые Daily Brief, просроченные Handoff, незакрытые Time Off, эскалации Action Tracker) добавить в cron один вызов каждые 10 минут:
+
+```cron
+*/10 * * * * node --env-file=$HOME/dailybrief/shared/runtime.env $HOME/dailybrief/current/run-notifications-cron.mjs >> $HOME/dailybrief/shared/logs/notifications-cron.log 2>&1
+```
+
+При сборке и деплое `deploy/run-notifications-cron.mjs` упаковывается в корень релиза как `<root>/current/run-notifications-cron.mjs` рядом с `sync-ppoh.mjs`. Задание cron на сервере не переустанавливается автоматически каждым деплоем.
 
 ## Ручной откат
 

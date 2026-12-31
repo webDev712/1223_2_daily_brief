@@ -120,6 +120,8 @@ export interface Report {
   metric?: string;
   metric_range_from?: number;
   metric_range_to?: number;
+  target_from?: number | null;
+  target_to?: number | null;
   department_id?: number;
   holder_id?: string | null;
   default_holder_id?: string;
@@ -200,6 +202,8 @@ export interface Task {
   roll_to_next_brief: boolean;
   user_id?: string | null;
   author_name?: string | null;
+  assigned_to_user_id?: string | null;
+  assigned_to_name?: string | null;
   created_at?: Date | null;
 }
 
@@ -249,6 +253,8 @@ export interface User {
   company_id: string,
   main_admin_id: string | null,
   timezone: string,
+  created_at?: Date | string | null,
+  smrt_employee_ids?: number[],
 }
 
 export interface UserForChat extends User {
@@ -284,6 +290,7 @@ export interface Department {
   is_main: boolean,
   working_days_mask?: number,
   working_days?: boolean[],
+  finish_time?: string | null,
   users?: User[],
 }
 
@@ -345,6 +352,7 @@ export interface ProductionRow {
   efficiency: number,
   notes: string,
   waitingForEndEdit: boolean,
+  user_id?: string | null,
 }
 
 export interface Message {

@@ -50,7 +50,7 @@ function parseFileAttachment(text: string): ChatFileAttachment | null {
 function parseBriefLink(
   text: string
 ): { cleanText: string; url: string } | null {
-  const urlMatch = text.match(/(\/daily-brief\?\S+)/);
+  const urlMatch = text.match(/(\/(?:daily-brief|action-tracker|production-dashboard)\?\S+)/);
   if (urlMatch) {
     return {
       cleanText: text
@@ -164,8 +164,8 @@ function CloseIcon() {
 
 export const sendMessageGlobal = async (
   message: NewMessage,
-  from_user: User,
-  to_user: User | undefined,
+  _from_user: User,
+  _to_user: User | undefined,
   successMessage?: string
 ) => {
   const chatRes = await fetch("/api/chat", {
@@ -178,17 +178,6 @@ export const sendMessageGlobal = async (
     return;
   }
   if (successMessage) toast.success(successMessage);
-  if (!to_user) return;
-  await fetch("/api/email", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      from_user_name: from_user.name,
-      to_user_email: to_user.email,
-      to_user_name: to_user.name,
-      message: message.text,
-    }),
-  });
 };
 
 const Chat = ({
@@ -249,10 +238,22 @@ const Chat = ({
     selectedUserIdRef.current = selectedUserId;
   }, [selectedUserId]);
 
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const url = new URL(window.location.href);
+    const peerId = url.searchParams.get("open_chat");
+    if (!peerId) return;
+    setOpenChat(true);
+    setSelectedUserId(peerId);
+    setLoading(true);
+    url.searchParams.delete("open_chat");
+    window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+  }, [setOpenChat]);
+
   const sendMessage = async (
     message: NewMessage,
-    fromUser: User,
-    toUser: User | undefined
+    _fromUser: User,
+    _toUser: User | undefined
   ) => {
     const chatRes = await fetch("/api/chat", {
       method: "POST",
@@ -266,17 +267,6 @@ const Chat = ({
     setMessageText("");
     setReloadChats((prev) => prev + 1);
     setReloadMessages((prev) => prev + 1);
-    if (!toUser) return;
-    await fetch("/api/email", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        from_user_name: fromUser.name,
-        to_user_email: toUser.email,
-        to_user_name: toUser.name,
-        message: message.text,
-      }),
-    });
   };
 
   const updateMessage = async (message: Message) => {

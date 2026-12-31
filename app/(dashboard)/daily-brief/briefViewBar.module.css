@@ -1,0 +1,128 @@
+.bar {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 0 32px 12px;
+  font-family: var(--db-font-sans);
+}
+
+.modeRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.selectorRow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.employeeSelectorRow {
+  padding: 6px 0 8px;
+}
+
+.label {
+  color: var(--db-text-muted);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  line-height: 1;
+  margin-right: 4px;
+  white-space: nowrap;
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border: 1px solid var(--db-border-subtle);
+  border-radius: var(--db-radius-pill);
+  background: var(--db-bg-surface);
+  color: var(--db-text-secondary);
+  font-family: var(--db-font-sans);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.3;
+  cursor: pointer;
+  white-space: nowrap;
+  user-select: none;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.pill:hover {
+  border-color: var(--db-border-strong);
+  color: var(--db-text-primary);
+}
+
+.pillSelected {
+  background: var(--db-brand-tint);
+  border-color: var(--db-brand);
+  color: var(--db-brand);
+  font-weight: 600;
+}
+
+.pillSelected:hover {
+  border-color: var(--db-brand);
+  color: var(--db-brand);
+}
+
+.pillUnassigned {
+  border-style: dashed;
+}
+
+.pillDashed {
+  border-style: dashed;
+  border-color: var(--db-border-strong);
+  background: transparent;
+}
+
+.pillDashed:hover {
+  background: var(--db-bg-surface);
+}
+
+.pillUnassignedSelected {
+  background: var(--db-warning-tint);
+  border-color: var(--db-warning);
+  border-style: solid;
+  color: var(--db-warning-text);
+  font-weight: 600;
+}
+
+.pillUnassignedSelected:hover {
+  border-color: var(--db-warning);
+  color: var(--db-warning-text);
+}
+
+.counter {
+  display: inline-flex;
+  padding: 2px 6px;
+  border-radius: var(--db-radius-pill);
+  font-size: 11px;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+
+.dutyDot {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--db-radius-pill);
+  background: var(--db-success);
+  flex: none;
+}
+
+.youTag {
+  color: var(--db-brand);
+  font-weight: 600;
+}
+
+@media (max-width: 760px) {
+  .bar {
+    padding: 0 16px 12px;
+  }
+}

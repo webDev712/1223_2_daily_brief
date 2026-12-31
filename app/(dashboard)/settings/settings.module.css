@@ -630,6 +630,31 @@
   cursor: pointer;
 }
 
+.finishTimeRow {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-top: 12px;
+  border-top: 1px solid var(--db-border-subtle);
+}
+
+.finishTimeTitle {
+  font-size: 13px;
+  color: var(--db-text-primary);
+}
+
+.finishTimeControls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.finishTimeInput {
+  width: 140px;
+}
+
 @media (max-width: 960px) {
   .splitLayout {
     flex-direction: column;

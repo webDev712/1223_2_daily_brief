@@ -25,8 +25,19 @@ import coverNoticeStyles from "./timeOffCoverNotice.module.css";
 import groupByStyles from "./reportGroupBy.module.css";
 import GroupBySelect from "./GroupBySelect";
 import modalStyles from './dailyBriefModals.module.css';
-import departmentStyles from './departmentSelector.module.css';
-import { Badge, Button, Field, Input, Modal, Select, Switch, Textarea } from '@/app/src/ui';
+import BriefViewBar from './BriefViewBar';
+import EmployeeBriefView from './EmployeeBriefView';
+import {
+  type BriefViewMode,
+  UNASSIGNED_EMPLOYEE_ID,
+  getDayJournalBriefs,
+  getDepartmentShiftOptions,
+  getEmployeeOptions,
+  getEmployeeRelevantBriefs,
+  getUnjoinedBriefTargets,
+  resolveMultiDeptShiftMatches,
+} from './employeeBriefHelpers';
+import { Button, Field, Input, Modal, Select, Switch, Textarea } from '@/app/src/ui';
 import TimeOffCover from '@/app/src/components/TimeOffCover';
 import { downloadPDF, generateEmailHTML } from '@/lib/documents';
 import SmallLoader from '@/app/src/components/SmallLoader';
@@ -38,7 +49,6 @@ import { getActionLogCategories } from '@/lib/config';
 import { formatDeadlineDelay, getDeadlineDelayMinutes } from '@/lib/date';
 import { safeUUID } from '@/lib/uuid';
 import MentionsHelper from '@/app/src/components/MentionsHelper';
-import { sendMessageGlobal } from '@/app/src/components/Chat';
 import { useTextTranslations } from '@/app/src/hooks/useTextTranslations';
 import InvenassetSupplyPicker, {
   InvenassetSupplyDraftItem,
@@ -90,11 +100,21 @@ export default function DailyBrief() {
     || (!manager && (noAccessEditShort(b) || !(user.permissions.update_brief && (user.department_id === b.department_id || r.holder_id === user.id))));
   const {
     allBriefs, briefs, leads, company, shifts, setShifts, daysOff, departments, departmentsLoading,
-    selectedDepartment, setSelectedDepartment, activeBriefId, setActiveBriefId, param_finding_id,
+    selectedDepartment, setSelectedDepartment, activeBriefId, setActiveBriefId, param_finding_id, param_task_id,
+    param_brief_id, param_department_id, param_lead_id,
     dateString, loading, setLoading, updating, reloadBriefs, changeBrief, updateReports, savingRef,
     savingReports, showSubmit, setShowSubmit, submitErrors, invenassetConnected, setInvenassetConnected,
     departmentsWithoutBrief
   } = useBriefData();
+  const [viewMode, setViewMode] = useState<BriefViewMode>(() => {
+    if (param_brief_id || param_department_id) return 'department';
+    if (param_lead_id) return 'employee';
+    return manager ? 'department' : 'employee';
+  });
+  const effectiveViewMode: BriefViewMode = activeBriefId ? 'department' : viewMode;
+  const [selectedEmployeeId, setSelectedEmployeeId] = useState<string>(() => param_lead_id || user.id);
+  const [joinTargetDeptId, setJoinTargetDeptId] = useState<string | null>(null);
+  const [extraShifts, setExtraShifts] = useState<Record<string, string>>({});
   const [reportTransfer, setReportTransfer] = useState<{briefId: number; report: Report} | null>(null);
   const [handoffConfirm, setHandoffConfirm] = useState<{
     briefId: string | number;
@@ -110,9 +130,8 @@ export default function DailyBrief() {
   const [savingCover, setSavingCover] = useState(false)
   const [savingFinding, setSavingFinding] = useState(false)
   const [coverModal, setCoverModal] = useState<{ brief: SavedBrief; driverId: string; cover?: Covered } | null>(null)
-  const [showCallout, setShowCallout] = useState(false)
+  const [calloutTarget, setCalloutTarget] = useState<{ brief: SavedBrief; report: Report } | null>(null)
   const [exportingPDF, setExportingPDF] = useState<number | null>(null)
-  const [reportToCallout, setReportToCallout] = useState<Report>()
   const [invenassetStepModal, setInvenassetStepModal] = useState<{
     brief: SavedBrief;
     report: Report;
@@ -142,10 +161,40 @@ export default function DailyBrief() {
   const startMyBrief = async () => {
     setLoading(true);
     try {
+      let payload: Record<string, unknown>;
+      if (effectiveViewMode === 'employee' && joinShiftTargets.length > 0 && joinPrimaryDeptId) {
+        const entries: { department_id: string; shift_id: number; manual: boolean }[] = [
+          {
+            department_id: joinPrimaryDeptId,
+            shift_id: Number(selectedShift),
+            manual: joinShiftTargets[0]?.manual === true,
+          },
+          ...multiShiftResolution.matched.map(m => ({
+            department_id: m.departmentId,
+            shift_id: Number(m.shiftId),
+            manual: m.manual,
+          })),
+          ...multiShiftResolution.unmatched
+            .filter(u => extraShifts[u.departmentId])
+            .map(u => ({
+              department_id: u.departmentId,
+              shift_id: Number(extraShifts[u.departmentId]),
+              manual: u.manual,
+            })),
+        ];
+        payload = { date: dateString, entries };
+      } else {
+        payload = {
+          department_id: departmentBrief?.department_id ?? selectedDepartment,
+          shift_id: Number(selectedShift),
+          date: dateString,
+          manual: departmentsWithoutBrief.some(d => d.id === selectedDepartment),
+        };
+      }
       const res = await fetch("/api/brief", {
         method: "POST",
         headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({department_id: departmentBrief?.department_id ?? selectedDepartment, shift_id: Number(selectedShift), date: dateString, manual: departmentsWithoutBrief.some(d => d.id === selectedDepartment),}),
+        body: JSON.stringify(payload),
       });
       if (!res.ok) {
         toast.error(translation('start_failed'));
@@ -153,6 +202,8 @@ export default function DailyBrief() {
       }
       setShowSelectShift(false);
       setSelectedShift("");
+      setJoinTargetDeptId(null);
+      setExtraShifts({});
       reloadBriefs();
     } catch {
       toast.error(translation('start_failed'));
@@ -169,27 +220,12 @@ export default function DailyBrief() {
     if (savingFinding) return;
     setSavingFinding(true);
     findingDraftId.current ??= safeUUID();
-    const ok = await changeBrief(b, 'finding', {finding: {id: findingDraftId.current, ...finding}});
+    const ok = await changeBrief(b, 'finding', {
+      finding: {id: findingDraftId.current, ...finding},
+      mentioned_user_ids: mentionedUsers.filter(user_id => user_id !== user?.id),
+    });
     setSavingFinding(false);
     if (ok) {
-      const notificationText = translation('mentionedNotification', {
-        action: finding.description.slice(0, 20),
-        date: b.date,
-        department: b.department_name
-      }) + ` /daily-brief?date=${format(parse(b.date, "yyyy-MM-dd", new Date()), 'dd-MM-yyyy')}&department_id=${b.department_id}`;
-
-      mentionedUsers
-        .filter(user_id => user_id !== user?.id)
-        .forEach(user_id => {
-          sendMessageGlobal({
-            text: notificationText,
-            from_user: user!.id,
-            to_user: user_id,
-            timestamp: new Date(),
-          },
-          user!,
-          leads.find((a: User) => a.id === user_id));
-        });
       if (mentionedUsers.length > 0) toast.success(translation('mentioned_users_notified'))
       toast.success(translation('added_new_finding'))
       findingDraftId.current = null;
@@ -206,10 +242,13 @@ export default function DailyBrief() {
     if (task.checked !== previous?.checked) changes.checked = task.checked;
     if (task.roll_to_next_brief !== previous?.roll_to_next_brief) changes.roll_to_next_brief = task.roll_to_next_brief;
     if (task.task_type !== undefined && task.task_type !== previous?.task_type) changes.task_type = task.task_type;
+    if (task.assigned_to_user_id !== undefined && (task.assigned_to_user_id ?? null) !== (previous?.assigned_to_user_id ?? null)) {
+      changes.assigned_to_user_id = task.assigned_to_user_id ?? null;
+    }
     return await changeBrief(b, 'task', {task: changes});
   };
 
-  const addTask = async (b: SavedBrief, task: Pick<Task, 'id' | 'text' | 'task_type' | 'created_at'> & {custom_id: string}) => {
+  const addTask = async (b: SavedBrief, task: Pick<Task, 'id' | 'text' | 'task_type' | 'created_at' | 'assigned_to_user_id'> & {custom_id: string}) => {
     if (await changeBrief(b, 'add_task', {task})) {
       setShowAddTask(null);
       setEditingTask(null);
@@ -434,7 +473,7 @@ export default function DailyBrief() {
     };
   }, [findingFormOpen, isInvenassetSupply, setInvenassetConnected]);
   const [showAddTask, setShowAddTask] = useState<number | null>(null);
-  const [editingTask, setEditingTask] = useState<{id: string; text: string; taskType: string; confirmingDelete?: boolean} | null>(null);
+  const [editingTask, setEditingTask] = useState<{id: string; text: string; taskType: string; assignedToUserId: string; confirmingDelete?: boolean} | null>(null);
   const [editingFinding, setEditingFinding] = useState<{id: string; text: string; type: string; confirmingDelete?: boolean} | null>(null);
   const [calloutHolderId, setCalloutHolderId] = useState<string>('NULL');
   const privateName = (name: React.ReactNode) => <span className="rr-mask">{name}</span>;
@@ -498,7 +537,7 @@ export default function DailyBrief() {
     return (
       <div className="report-name" key={`invenasset_info_${r.id}`}>
         <div>
-          {r.name}
+          {tr(r.name)}
           {r.description && <details className="report-description"
             onToggle={event => {
               if (event.currentTarget.open) document.querySelectorAll('.report-description[open]').forEach(node => { if (node !== event.currentTarget) node.removeAttribute('open'); });
@@ -506,7 +545,7 @@ export default function DailyBrief() {
             <summary aria-label={translation('report_description')} aria-describedby={`report-description-${b.id}-${r.id}`}>
               <BriefIcon name="info" size={18} />
             </summary>
-            <span role="tooltip" id={`report-description-${b.id}-${r.id}`}>{r.description}</span>
+            <span role="tooltip" id={`report-description-${b.id}-${r.id}`}>{tr(r.description)}</span>
           </details>}
         </div>
         {r.transferred_from && <small className="text-muted d-block"><BriefIcon name="calendar" size={14} /> {translation('report_transferred_from', {date: transferDate.format(new Date(r.transferred_from))})}</small>}
@@ -532,7 +571,7 @@ export default function DailyBrief() {
 
   const renderReportActions = (r: Report, b: SavedBrief) => (
     <div className="report-actions">
-      <button type="button" className={icons.action + " " + icons.warning} title={translation('report_finding_tooltip')} aria-label={translation('report_finding_tooltip')} disabled={noAccessEdit(b)} onClick={() => addReportFinding(r, b)}><BriefIcon name="finding" size={17} /></button>
+      <button type="button" className={icons.action + " " + icons.warning} title={translation('report_finding_tooltip')} aria-label={translation('report_finding_tooltip')} disabled={readOnly(b) || (!manager && noAccessEdit(b))} onClick={() => addReportFinding(r, b)}><BriefIcon name="finding" size={17} /></button>
       {!r.transfer_at && canRescheduleReport(r, b) && (
         <button type="button" className={icons.action} title={translation('transfer_report')} aria-label={translation('transfer_report')} disabled={savingReports.includes(r.id)}
           onClick={() => setReportTransfer({briefId: b.id, report: r})}><BriefIcon name="calendar" /></button>
@@ -592,9 +631,26 @@ export default function DailyBrief() {
   }
 
   const departmentBrief = briefs.find(b => b.is_department_journal);
+  const dayBriefs = useMemo(() => getDayJournalBriefs(allBriefs, dateString), [allBriefs, dateString]);
   const translatableTexts = useMemo(() => {
     const items: string[] = [];
-    for (const brief of briefs) {
+    for (const dep of departments) {
+      if (dep.name) items.push(dep.name);
+    }
+    for (const dep of departmentsWithoutBrief) {
+      if (dep.name) items.push(dep.name);
+    }
+    if (user.department) items.push(user.department);
+    for (const lead of leads) {
+      if (lead.department) items.push(lead.department);
+    }
+    const sourceBriefs = effectiveViewMode === 'employee' ? dayBriefs : briefs;
+    for (const brief of sourceBriefs) {
+      if (brief.department_name) items.push(brief.department_name);
+      for (const r of brief.reports ?? []) {
+        if (r.name) items.push(r.name);
+        if (r.description) items.push(r.description);
+      }
       for (const f of brief.findings ?? []) {
         if (f.description) items.push(f.description);
       }
@@ -608,13 +664,19 @@ export default function DailyBrief() {
       if (brief.notes) items.push(brief.notes);
     }
     return items;
-  }, [briefs]);
+  }, [briefs, dayBriefs, departments, departmentsWithoutBrief, effectiveViewMode, leads, user.department]);
   const tr = useTextTranslations(translatableTexts);
   const localizeBriefForExport = (brief?: SavedBrief) => {
     if (!brief) return brief;
     return {
       ...brief,
+      department_name: brief.department_name ? tr(brief.department_name) : brief.department_name,
       notes: brief.notes ? tr(brief.notes) : brief.notes,
+      reports: brief.reports?.map((r) => ({
+        ...r,
+        name: tr(r.name),
+        description: r.description ? tr(r.description) : r.description,
+      })) ?? brief.reports,
       findings: brief.findings?.map((f) => ({ ...f, description: tr(f.description) })) ?? brief.findings,
       tasks: brief.tasks?.map((task) => ({ ...task, text: tr(task.text) })) ?? brief.tasks,
     };
@@ -632,7 +694,7 @@ export default function DailyBrief() {
       const response = await fetch('/api/shift', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, department_id: activeDeptId || undefined }),
+        body: JSON.stringify({ name, department_id: joinPrimaryDeptId || activeDeptId || undefined }),
       });
       if (!response.ok) throw new Error('shift');
       const { shift }: { shift: Shift } = await response.json();
@@ -670,6 +732,11 @@ export default function DailyBrief() {
       setTimeout(() => scrollToElement(`finding_div_${param_finding_id}`), 150);
     }
   }, [loading, param_finding_id, briefs.length]);
+  useEffect(() => {
+    if (!loading && param_task_id && briefs.length > 0) {
+      setTimeout(() => scrollToElement(`task_label_${param_task_id}`), 150);
+    }
+  }, [loading, param_task_id, briefs.length]);
 
   useEffect(() => {
     if (!invenassetConnected || (!manager && !user.permissions.update_brief)) return;
@@ -685,8 +752,79 @@ export default function DailyBrief() {
     setFindingBrief(b);
     setShowAddReportFinding(true);
   }
-  const departments_to_display = departments.filter(d => manager || user?.permissions.see_all_briefs
-    || d.id === user?.department_id || allBriefs.some(b => b.department_id === d.id));
+  const departments_to_display = useMemo(
+    () => departments.filter(d => manager || user?.permissions.see_all_briefs
+      || d.id === user?.department_id || allBriefs.some(b => b.department_id === d.id)),
+    [departments, manager, user, allBriefs]
+  );
+  const { employees: employeeOptions, unassignedCount } = useMemo(
+    () => getEmployeeOptions({ leads, currentUser: user, dayBriefs, departmentsToDisplay: departments_to_display }),
+    [leads, user, dayBriefs, departments_to_display]
+  );
+  const isUnassignedView = effectiveViewMode === 'employee' && manager
+    && selectedEmployeeId === UNASSIGNED_EMPLOYEE_ID && unassignedCount > 0;
+  const activeEmployeeId = isUnassignedView
+    ? UNASSIGNED_EMPLOYEE_ID
+    : (employeeOptions.some(e => e.id === selectedEmployeeId) ? selectedEmployeeId : user.id);
+  const selectedEmployee = isUnassignedView
+    ? null
+    : (employeeOptions.find(e => e.id === activeEmployeeId) ?? null);
+  const unjoinedTargets = useMemo(
+    () => getUnjoinedBriefTargets({
+      dayBriefs,
+      departments,
+      departmentsWithoutBrief,
+      daysOff,
+      shifts,
+      user,
+      manager,
+      dateString,
+      todayString,
+    }),
+    [dayBriefs, departments, departmentsWithoutBrief, daysOff, shifts, user, manager, dateString, todayString]
+  );
+  const joinShiftTargets = effectiveViewMode !== 'employee' || pendingHandoff
+    ? []
+    : (joinTargetDeptId
+      ? unjoinedTargets.filter(t => t.departmentId === joinTargetDeptId)
+      : unjoinedTargets);
+  const joinPrimaryDeptId = pendingHandoff?.brief.department_id
+    ?? (effectiveViewMode === 'employee' ? joinShiftTargets[0]?.departmentId : null)
+    ?? departmentBrief?.department_id
+    ?? selectedDepartment;
+  const joinModalShifts = getDepartmentShiftOptions(shifts, joinPrimaryDeptId);
+  const multiShiftResolution = (effectiveViewMode !== 'employee' || pendingHandoff || joinShiftTargets.length <= 1 || !selectedShift || !joinPrimaryDeptId)
+    ? { matched: [], unmatched: [] }
+    : resolveMultiDeptShiftMatches({
+        primaryShiftId: selectedShift,
+        primaryDepartmentId: joinPrimaryDeptId,
+        targets: joinShiftTargets,
+        shifts,
+      });
+  const openEmployeeJoinShift = (deptId?: string) => {
+    setPendingHandoff(null);
+    setJoinTargetDeptId(deptId ?? null);
+    setExtraShifts({});
+    const targetDeptId = deptId ?? unjoinedTargets[0]?.departmentId ?? null;
+    const activeOwnDuty = dayBriefs
+      .flatMap(b => b.duties ?? [])
+      .find(d => d.user_id === user.id && !d.ended_at && d.shift);
+    let initialShift = "";
+    if (targetDeptId && activeOwnDuty?.shift) {
+      const deptOptions = getDepartmentShiftOptions(shifts, targetDeptId);
+      const matched = deptOptions.find(s => s.name.trim().toLowerCase() === activeOwnDuty.shift.trim().toLowerCase());
+      if (matched) initialShift = String(matched.id);
+    }
+    setSelectedShift(initialShift);
+    setShowSelectShift(true);
+  };
+  const exportTargetBrief = effectiveViewMode === 'employee'
+    ? (isUnassignedView ? undefined : getEmployeeRelevantBriefs({
+        dayBriefs,
+        employeeId: activeEmployeeId,
+        employeeDepartmentId: selectedEmployee?.departmentId ?? user.department_id ?? null,
+      })[0])
+    : briefs.find(b => b.department_id === selectedDepartment);
   const selectedDepObj = departments.find((d) => String(d.id) === String(selectedDepartment));
   const timeOffCoverNotices = loading || dateString !== todayString ? [] : departments
     .filter(d => d.id !== selectedDepartment)
@@ -924,7 +1062,7 @@ export default function DailyBrief() {
                   </optgroup>
                   <optgroup label={translation('other_employees')}>
                     {leads.filter(u => !u.archived && u.department_id !== targetBrief.department_id).map(u => (
-                      <option key={u.id} value={u.id}>{u.department ? `${u.name} - ${u.department}` : u.name}</option>
+                      <option key={u.id} value={u.id}>{u.department ? `${u.name} - ${tr(u.department)}` : u.name}</option>
                     ))}
                   </optgroup>
                 </Select>
@@ -940,22 +1078,26 @@ export default function DailyBrief() {
   const needsReports = dateString === todayString && !activeBriefId && !loading && company?.has_reports === false
     && !allBriefs.some(b => b.date === todayString && b.reports?.length);
 
-  const CantSeeDepartment = () => {
-    if (!allBriefs.some(b =>
-      b.date === todayString && (
-        b.is_department_journal
-          ? b.duties?.some(d => d.user_id === user.id)
-          : b.lead_id === user.id
-      )
-    ) && !loading && canStart && departmentsWithoutBrief.length > 0) return <div className="lead cant-see-department" onClick={() => {setShowCreateBrief(true)}}>Can't see your department?</div>
-    return <></>
-  }
+  const showCantSeeDepartment = !allBriefs.some(b =>
+    b.date === todayString && (
+      b.is_department_journal
+        ? b.duties?.some(d => d.user_id === user.id)
+        : b.lead_id === user.id
+    )
+  ) && !loading && canStart && departmentsWithoutBrief.length > 0;
   return (
     <div className="daily-brief">
       <div className='db-header flex _1'>
         <div>
           <div className='flex _2'>
-            <h1>{departments.find((dep) => dep.id === selectedDepartment)?.name ?? (selectedDepartment === user.department_id ? user.department : null) ?? translation('daily_work')} <span style={{ color: '#98A2B3' }}>— {tSidebar('daily_brief')}</span></h1>
+            <h1>
+              {effectiveViewMode === 'employee'
+                ? (isUnassignedView
+                  ? translation('group_unassigned_name')
+                  : (activeEmployeeId === user.id ? translation('my_work') : (selectedEmployee?.name || translation('daily_work'))))
+                : (tr(departments.find((dep) => dep.id === selectedDepartment)?.name ?? (selectedDepartment === user.department_id ? user.department : null)) || translation('daily_work'))}
+              {' '}<span style={{ color: '#98A2B3' }}>— {tSidebar('daily_brief')}</span>
+            </h1>
             <div className='role'>{user?.role && capitalize(user?.role)}</div>
           </div>
           <div className='time'>{format(date, isEs ? "EEEE, d 'de' MMMM 'de' yyyy" : 'EEEE, MMMM dd, yyyy', { locale: dateLocale })} · {getGreeting()}, {user?.name}{updating && <span className='spinner-border brief-updating' role='status' aria-label={translation('updating')} />}</div>
@@ -964,14 +1106,19 @@ export default function DailyBrief() {
           <DatePicker className="picker input button-w" locale={isEs ? 'es' : undefined} selected={date} onChange={(d: Date | null) => d && setDate(d)} dateFormat={`${isToday(date) ? `'${tDashboard('production.today').replace(/'/g, "''")}' · ` : isYesterday(date) ? `'${tDashboard('production.yesterday').replace(/'/g, "''")}' · ` : ""}${isEs ? 'EEE, dd MMM' : 'EEE, MMM dd'}`} maxDate={new Date()}></DatePicker>
           <VideoGuide />
           {user && <TimeOffCover userId={user.id} onSaved={reloadBriefs} />}
-          <div className='button-w email' onClick={() => {generateEmailHTML(localizeBriefForExport(briefs.find((b) => b.department_id === selectedDepartment)))}} ><BriefIcon name="mail" /> {translation('copy_for_email')}</div>
-          <div className={'button-w pdf' + (exportingPDF !== null ? ' d' : '')} aria-busy={exportingPDF === departmentBrief?.id} onClick={async () => {
-            const targetBrief = briefs.find((b) => b.department_id === selectedDepartment);
-            if (!targetBrief || exportingPDF !== null) return;
-            setExportingPDF(targetBrief.id);
-            try { await downloadPDF(localizeBriefForExport(targetBrief)!); } finally { setExportingPDF(null); }
-          }}>{exportingPDF === departmentBrief?.id ? <span className='spinner-border brief-updating' role='status' aria-label={translation('updating')} /> : <BriefIcon name="file" />} {translation('save_as_pdf')}</div>
-          {canStart && user && !((departmentBrief?.duties ?? duties).some((d) => d.user_id === user.id && !d.ended_at)) && (<div className='button-w join-shift' onClick={() => {setPendingHandoff(null); setSelectedShift(""); setShowSelectShift(true)}}>{translation('start_duty')}</div>)}
+          <div className={'button-w email' + (!exportTargetBrief ? ' d' : '')} onClick={() => { if (exportTargetBrief) generateEmailHTML(localizeBriefForExport(exportTargetBrief)); }} ><BriefIcon name="mail" /> {translation('copy_for_email')}</div>
+          <div className={'button-w pdf' + (!exportTargetBrief || exportingPDF !== null ? ' d' : '')} aria-busy={exportingPDF !== null && exportingPDF === exportTargetBrief?.id} onClick={async () => {
+            if (!exportTargetBrief || exportingPDF !== null) return;
+            setExportingPDF(exportTargetBrief.id);
+            try { await downloadPDF(localizeBriefForExport(exportTargetBrief)!); } finally { setExportingPDF(null); }
+          }}>{exportingPDF !== null && exportingPDF === exportTargetBrief?.id ? <span className='spinner-border brief-updating' role='status' aria-label={translation('updating')} /> : <BriefIcon name="file" />} {translation('save_as_pdf')}</div>
+          {effectiveViewMode === 'employee'
+            ? (unjoinedTargets.length > 0 && (
+              <div className='button-w join-shift' onClick={() => openEmployeeJoinShift()}>{translation('start_duty')}</div>
+            ))
+            : (canStart && user && !((departmentBrief?.duties ?? duties).some((d) => d.user_id === user.id && !d.ended_at)) && (
+              <div className='button-w join-shift' onClick={() => {setPendingHandoff(null); setJoinTargetDeptId(null); setExtraShifts({}); setSelectedShift(""); setShowSelectShift(true)}}>{translation('start_duty')}</div>
+            ))}
         </div>
       </div>
       <div>
@@ -989,51 +1136,44 @@ export default function DailyBrief() {
         </div>
         {canSetUpReports && <Link className={setupStyles.link} href="/reports">{translation("setup_reports")} <span aria-hidden="true">→</span></Link>}
       </section>}
-        {departmentsLoading ? (
-          <div className="leads" style={{display: "flex", gap: "10px", alignItems: "center"}}>
-            <div className='choose'>
-              <span>{translation('choose_department')}</span>
-            </div>
-            <CantSeeDepartment></CantSeeDepartment>
-            <Loader block small className="brief-leads-skeleton" />
-          </div>
-        ) : (departments_to_display.length > 0 ? (
-          <div className="leads" style={{display: departments_to_display.length > 0 ? "flex" : "none", gap: "10px"}}>
-            <div className='choose'>
-              <span>{translation('choose_department')}</span>
-            </div>
-            {departments_to_display.sort((a, b) => a.name.localeCompare(b.name)).map((d) => {
-              const departmentBriefs = allBriefs.filter(b => b.department_id === d.id && b.date === dateString);
-              const journals = departmentBriefs.filter(b => b.is_department_journal);
-              const assignedReports = new Map((journals.length ? journals : departmentBriefs)
-                .flatMap(b => b.reports)
-                .filter(r => r.holder_id === user.id && !r.archived && !r.cancelled_at && !r.transfer_at)
-                .map(r => [r.id, r]));
-              const assigned = assignedReports.size;
-              const done = [...assignedReports.values()].filter(r => r.checked).length;
-              const progressLabel = !loading && assigned > 0
-                ? translation('my_assigned_report_progress', { done, assigned }) : undefined;
-
-              return (
-                <label className={'lead ' + departmentStyles.department + (selectedDepartment === d.id ? ' selected' : '')} key={d.id} title={progressLabel}>
-                  <input type='radio' name='lead' checked={selectedDepartment === d.id} aria-label={progressLabel ? `${d.name}: ${progressLabel}` : d.name} onChange={() => {setActiveBriefId(null); setSelectedDepartment(d.id); setFilters(prev => {return {...prev, duty: null, user_id: '', day_time: ""}})}} />
-                  {d.name}
-                  {progressLabel && (
-                    <Badge tone={done === assigned ? 'success' : 'warning'} className={departmentStyles.counter}>
-                      {done}/{assigned}
-                    </Badge>
-                  )}
-                </label>)
-            })}
-            <CantSeeDepartment></CantSeeDepartment>
-
-          </div>
-        ) : (
-          <div className="leads">
-            <CantSeeDepartment></CantSeeDepartment>
-          </div>
-        ))}
-        {!loading && briefs.length > 0 && (<div style={{display: 'flex', justifyContent: 'space-between'}}>
+        <BriefViewBar
+          viewMode={effectiveViewMode}
+          onChangeViewMode={next => {
+            setActiveBriefId(null);
+            setViewMode(next);
+            setShowAddFinding(false);
+            setShowAddTask(null);
+            setEditingTask(null);
+            setEditingFinding(null);
+          }}
+          loading={loading}
+          departmentsLoading={departmentsLoading}
+          departmentsToDisplay={departments_to_display}
+          selectedDepartment={selectedDepartment}
+          onSelectDepartment={deptId => {
+            setActiveBriefId(null);
+            setSelectedDepartment(deptId);
+            setFilters(prev => ({ ...prev, duty: null, user_id: '', day_time: '' }));
+          }}
+          allBriefs={allBriefs}
+          dateString={dateString}
+          user={user}
+          manager={manager}
+          employees={employeeOptions}
+          selectedEmployeeId={activeEmployeeId}
+          onSelectEmployee={empId => {
+            setSelectedEmployeeId(empId);
+            setShowAddFinding(false);
+            setShowAddTask(null);
+            setEditingTask(null);
+            setEditingFinding(null);
+          }}
+          unassignedCount={unassignedCount}
+          showCantSeeDepartment={showCantSeeDepartment}
+          onCantSeeDepartment={() => setShowCreateBrief(true)}
+          tr={tr}
+        />
+        {effectiveViewMode === 'department' && !loading && briefs.length > 0 && (<div style={{display: 'flex', justifyContent: 'space-between'}}>
           <div className='duties-filter'>
             {(departmentBrief?.duties ?? duties).map((duty) => {
               return (
@@ -1049,7 +1189,7 @@ export default function DailyBrief() {
             {filters.duty && translation('duty_opened_at', { time: briefTime.format(new Date(filters.duty.started_at)), name: leads?.find((user: User) => filters.duty && user.id === filters.duty.user_id)?.name ?? '' })}
           </div>
         </div>)}
-        {timeOffCoverNotices.map(notice => (
+        {(effectiveViewMode === 'department' || activeEmployeeId !== user.id) && timeOffCoverNotices.map(notice => (
           <section className={coverNoticeStyles.notice} key={notice.department.id}>
             <svg className={coverNoticeStyles.icon} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <circle cx="12" cy="12" r="9" />
@@ -1057,17 +1197,18 @@ export default function DailyBrief() {
             </svg>
             <div className={coverNoticeStyles.content}>
               <p className={coverNoticeStyles.title}>
-                {translation('time_off_cover_title', { count: notice.count, department: notice.department.name })}
+                {translation('time_off_cover_title', { count: notice.count, department: tr(notice.department.name) })}
               </p>
               <p className={coverNoticeStyles.body}>
-                {translation.rich('time_off_cover_body', { count: notice.count, name: notice.names, department: notice.department.name, privateName })}
+                {translation.rich('time_off_cover_body', { count: notice.count, name: notice.names, department: tr(notice.department.name), privateName })}
               </p>
             </div>
             <Button variant="primary" size="sm" className={coverNoticeStyles.open} onClick={() => {
               setActiveBriefId(null);
+              setViewMode('department');
               setSelectedDepartment(notice.department.id);
               setFilters(prev => ({ ...prev, duty: null, user_id: '', day_time: '' }));
-            }}>{translation('time_off_cover_open', { department: notice.department.name })}</Button>
+            }}>{translation('time_off_cover_open', { department: tr(notice.department.name) })}</Button>
           </section>
         ))}
         {loading ?
@@ -1075,16 +1216,268 @@ export default function DailyBrief() {
          : (<div className='briefs'>
                 <ShiftDialogs
                   open={showSelectShift}
-                  shifts={departmentShifts}
+                  shifts={joinModalShifts}
                   selectedShift={selectedShift}
-                  setSelectedShift={setSelectedShift}
-                  onClose={() => { setShowSelectShift(false); setPendingHandoff(null); }}
+                  setSelectedShift={value => {
+                    setSelectedShift(value);
+                    setExtraShifts({});
+                  }}
+                  onClose={() => { setShowSelectShift(false); setPendingHandoff(null); setJoinTargetDeptId(null); setExtraShifts({}); }}
                   onAdd={canAddShift ? addShift : undefined}
+                  autoMatchedDepartments={multiShiftResolution.matched.map(m => tr(m.departmentName))}
+                  unmatchedDepartments={multiShiftResolution.unmatched.map(u => ({ ...u, departmentName: tr(u.departmentName) }))}
+                  extraShifts={extraShifts}
+                  onExtraShiftChange={(deptId, shiftId) => setExtraShifts(prev => ({ ...prev, [deptId]: shiftId }))}
                   onConfirm={() => {
                     if (pendingHandoff) handoffBrief(pendingHandoff.brief, 'accept', pendingHandoff.handoff, Number(selectedShift));
                     else startMyBrief();
                   }}
                 />
+                {(() => {
+                  const transferBrief = reportTransfer ? allBriefs.find(b => b.id === reportTransfer.briefId) : undefined;
+                  const submitBriefTarget = showSubmit ? allBriefs.find(b => b.id === showSubmit.briefId) : undefined;
+                  const handoffConfirmBrief = handoffConfirm ? allBriefs.find(b => String(b.id) === String(handoffConfirm.briefId)) : undefined;
+                  const calloutBrief = calloutTarget ? (allBriefs.find(b => b.id === calloutTarget.brief.id) ?? calloutTarget.brief) : undefined;
+                  return (
+                    <>
+                      <Modal
+                        open={Boolean(reportTransfer && transferBrief && !readOnly(transferBrief))}
+                        onClose={() => setReportTransfer(null)}
+                        title={translation('transfer_report')}
+                        subtitle={tr(reportTransfer?.report.name)}
+                        footer={
+                          transferBrief ? (
+                            <div className={modalStyles.footerEnd}>
+                              <Button variant="secondary" size="md" disabled={reportTransfer ? savingReports.includes(reportTransfer.report.id) : false} onClick={() => setReportTransfer(null)}>{translation('cancel')}</Button>
+                              <Button variant="primary" size="md" type="submit" form={`transfer-report-form-${transferBrief.id}`} disabled={reportTransfer ? savingReports.includes(reportTransfer.report.id) : false}>{translation('transfer_report')}</Button>
+                            </div>
+                          ) : null
+                        }
+                      >
+                        {reportTransfer && transferBrief && (
+                          <form id={`transfer-report-form-${transferBrief.id}`} className={modalStyles.stack} onSubmit={async (event) => {
+                            event.preventDefault();
+                            const transferAt = new FormData(event.currentTarget).get('transfer_at');
+                            if (await changeBrief(transferBrief, 'transfer', {report_id: reportTransfer.report.id, transfer_at: transferAt})) setReportTransfer(null);
+                          }}>
+                            <Field label={translation('date')}>
+                              <Input name='transfer_at' type='date' required
+                                min={format(addDays(parse(transferBrief.date, 'yyyy-MM-dd', new Date()), 1), 'yyyy-MM-dd')} />
+                            </Field>
+                          </form>
+                        )}
+                      </Modal>
+                      <Modal
+                        open={Boolean(showSubmit && submitBriefTarget)}
+                        onClose={async () => {
+                          if (showSubmit && submitBriefTarget && await changeBrief(submitBriefTarget, showSubmit.action, {report_id: showSubmit.reportId})) setShowSubmit(null);
+                        }}
+                        title={`${translation('submit_daily_brief')}?`}
+                        footer={
+                          showSubmit && submitBriefTarget ? (
+                            <div className={modalStyles.footerEnd}>
+                              <Button variant="secondary" size="md" onClick={async () => {
+                                if (await changeBrief(submitBriefTarget, showSubmit.action, {report_id: showSubmit.reportId})) setShowSubmit(null);
+                              }}>{translation(showSubmit.action === 'remove_transfer' ? 'cancel_submit_transfer' : 'cancel_submit')}</Button>
+                              <Button
+                                variant="primary"
+                                size="md"
+                                disabled={Boolean(submitErrors.pending.length || submitErrors.overdue.length)}
+                                onClick={() => {if (!submitErrors.pending.length && !submitErrors.overdue.length) submitBrief(submitBriefTarget)}}
+                              >
+                                {translation('submit_brief')}
+                              </Button>
+                            </div>
+                          ) : null
+                        }
+                      >
+                        {showSubmit && submitBriefTarget && (
+                          <div className={modalStyles.stack}>
+                            {!submitErrors.pending.length && !submitErrors.overdue.length && (
+                              <p className={modalStyles.modalBodyText}>{translation(submitBriefTarget.reports.some(r => r.transfer_at) ? 'submit_transferred_reports' : 'submit_whole_day')}</p>
+                            )}
+                            <div className={modalStyles.warningBanner}>
+                              <div>{translation('after_submission')} <strong>{translation('read_only')}</strong></div>
+                              <div>{translation('freezed')}</div>
+                              <div>{translation(showSubmit.action === 'remove_transfer' ? 'cancel_submit_transfer_notice' : 'cancel_submit_notice')}</div>
+                            </div>
+                            {submitErrors.pending.length > 0 && (
+                              <div className={modalStyles.warningBanner}>
+                                <strong>{translation('pending_reports')}</strong>
+                                <ul className={modalStyles.reportList}>{submitErrors.pending.map(r => <li key={r.id}>{[tr(r.name), capitalize(r.day_time), r.shift_name].filter(Boolean).join(', ')}</li>)}</ul>
+                              </div>
+                            )}
+                            {submitErrors.overdue.length > 0 && (
+                              <div className={modalStyles.dangerBanner}>
+                                <strong>{translation('overdue_reports')}</strong>
+                                <ul className={modalStyles.reportList}>{submitErrors.overdue.map(r => <li key={r.id}>{[tr(r.name), capitalize(r.day_time), r.shift_name, r.check_before].filter(Boolean).join(', ')}</li>)}</ul>
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </Modal>
+                      <Modal
+                        open={Boolean(handoffConfirm && handoffConfirmBrief)}
+                        onClose={() => setHandoffConfirm(null)}
+                        title={handoffConfirm ? `${translation(handoffConfirm.reportsOnly ? 'transfer_reports' : handoffConfirm.isDirect ? 'transfer_shift' : 'handoff_daily_brief')}?` : ''}
+                        footer={
+                          handoffConfirm && handoffConfirmBrief ? (
+                            <div className={modalStyles.footerEnd}>
+                              <Button variant="secondary" size="md" onClick={() => setHandoffConfirm(null)}>{translation('cancel')}</Button>
+                              <Button
+                                variant="primary"
+                                size="md"
+                                onClick={() => {
+                                  handoffBrief(
+                                    handoffConfirmBrief,
+                                    handoffConfirm.isDirect ? 'direct_transfer' : 'request',
+                                    undefined,
+                                    handoffConfirm.shiftId,
+                                    undefined,
+                                    handoffConfirm.fromUserId,
+                                    handoffConfirm.newLeadId,
+                                    handoffConfirm.reason,
+                                    handoffConfirm.notes,
+                                    handoffConfirm.reportsOnly
+                                  );
+                                  setHandoffConfirm(null);
+                                }}
+                              >
+                                {translation(handoffConfirm.isDirect ? 'confirm' : 'hand_off_this_brief')}
+                              </Button>
+                            </div>
+                          ) : null
+                        }
+                      >
+                        {handoffConfirm && (
+                          <p className={modalStyles.modalBodyText}>{translation(handoffConfirm.reportsOnly ? 'transfer_reports_only' : handoffConfirm.isDirect ? 'transfer_immediate' : 'handoff_same_day')}</p>
+                        )}
+                      </Modal>
+                      <Modal
+                        open={Boolean(calloutTarget && calloutBrief)}
+                        onClose={() => setCalloutTarget(null)}
+                        title={`${translation('call_out_report')} "${tr(calloutTarget?.report.name ?? '')}"?`}
+                        subtitle={translation('assign_another')}
+                        footer={
+                          calloutTarget && calloutBrief ? (
+                            <div className={modalStyles.footerEnd}>
+                              <Button variant="secondary" size="md" onClick={() => setCalloutTarget(null)}>{translation('cancel')}</Button>
+                              <Button
+                                variant="primary"
+                                size="md"
+                                onClick={async () => {
+                                  if (await changeBrief(calloutBrief, 'reassign', {
+                                    report_id: calloutTarget.report.id,
+                                    holder_id: calloutHolderId === 'NULL' ? null : calloutHolderId
+                                  })) setCalloutTarget(null);
+                                }}
+                              >
+                                {translation('confirm')}
+                              </Button>
+                            </div>
+                          ) : null
+                        }
+                      >
+                        {calloutBrief && (
+                          <Field label={translation('assignee')}>
+                            <Select id='new_holder_id' value={calloutHolderId} onChange={(e) => setCalloutHolderId(e.target.value)}>
+                              <option value="NULL">{translation('dont_assign')}</option>
+                              {[true, false].map(local => (
+                                <optgroup key={String(local)} label={translation(local ? 'department_employees' : 'other_employees')}>
+                                  {leads.filter(u => !u.archived && (u.permissions.update_brief || u.id === company?.main_admin_id)
+                                    && (u.department_id === calloutBrief.department_id) === local)
+                                    .sort((a, b) => a.name.localeCompare(b.name)).map(u => (
+                                      <option value={u.id} key={u.id}>{u.name}</option>
+                                    ))}
+                                </optgroup>
+                              ))}
+                            </Select>
+                          </Field>
+                        )}
+                      </Modal>
+                      <Modal
+                        open={Boolean(invenassetStepModal)}
+                        onClose={() => setInvenassetStepModal(null)}
+                        title={translation('invenasset_complete_task')}
+                        subtitle={tr(invenassetStepModal?.report.name)}
+                        footer={
+                          invenassetStepModal ? (
+                            <div className={modalStyles.footerEnd}>
+                              <Button variant="secondary" size="md" onClick={() => setInvenassetStepModal(null)}>{translation('cancel')}</Button>
+                              <Button
+                                variant="primary"
+                                size="md"
+                                disabled={savingReports.includes(invenassetStepModal.report.id)}
+                                onClick={async () => {
+                                  if (savingReports.includes(invenassetStepModal.report.id)) return;
+                                  const modal = invenassetStepModal;
+                                  const steps = modal.report.external_payload?.steps ?? [];
+                                  const meterSteps = steps.filter(s => Number(s.meter_id) > 0);
+                                  for (const s of meterSteps) {
+                                    const val = (modal.values[String(s.step_id)] ?? '').trim();
+                                    if (!val || !Number.isFinite(Number(val))) {
+                                      toast.error(translation('invenasset_enter_all_metrics'));
+                                      return;
+                                    }
+                                  }
+                                  const summary = meterSteps
+                                    .map(s => `${s.meter_name || tReports('metric_metric')}: ${(modal.values[String(s.step_id)] ?? '').trim()}`)
+                                    .join(', ');
+                                  const ok = await changeBrief(modal.brief, 'complete', {
+                                    report_id: modal.report.id,
+                                    text: summary,
+                                    step_values: modal.values,
+                                  });
+                                  if (ok) setInvenassetStepModal(null);
+                                }}
+                              >
+                                {translation('invenasset_confirm_complete')}
+                              </Button>
+                            </div>
+                          ) : null
+                        }
+                      >
+                        {invenassetStepModal && (
+                          <div className={modalStyles.stack}>
+                            <p className={modalStyles.modalBodyText}>{translation('invenasset_complete_description')}</p>
+                            <div className={modalStyles.stepList}>
+                              {(invenassetStepModal.report.external_payload?.steps ?? []).map((step, idx) => {
+                                const sid = String(step.step_id);
+                                const hasMeter = Number(step.meter_id) > 0;
+                                return (
+                                  <div className={modalStyles.stepItem} key={`${sid}-${idx}`}>
+                                    <label className={modalStyles.stepRow}>
+                                      <ReportMark checked />
+                                      <span>{idx + 1}. {step.text || step.meter_name}</span>
+                                    </label>
+                                    {hasMeter && (
+                                      <div className={modalStyles.stepMetric}>
+                                        <span className={modalStyles.stepMetricLabel}>{step.meter_name || tReports('metric_metric')}:</span>
+                                        <Input
+                                          type='number'
+                                          step='any'
+                                          placeholder={translation('metric_value_placeholder')}
+                                          value={invenassetStepModal.values[sid] ?? ''}
+                                          onChange={(e) => {
+                                            const val = e.target.value;
+                                            setInvenassetStepModal(prev => prev ? ({
+                                              ...prev,
+                                              values: { ...prev.values, [sid]: val },
+                                            }) : null);
+                                          }}
+                                        />
+                                      </div>
+                                    )}
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        )}
+                      </Modal>
+                    </>
+                  );
+                })()}
                 {coverModal && (
                   <CoverageModal
                     brief={allBriefs.find(b => b.id === coverModal.brief.id) ?? coverModal.brief}
@@ -1134,7 +1527,7 @@ export default function DailyBrief() {
                     setShowAddReportFinding(false);
                     resetFindingForm();
                   }}
-                  title={translation('add_finding_modal', {name: findingReport?.name?.trim() || ""})}
+                  title={translation('add_finding_modal', {name: tr(findingReport?.name?.trim() || "")})}
                   footer={
                     findingBrief ? (() => {
                       const disabled = isFindingSubmitDisabled(findingBrief);
@@ -1156,7 +1549,7 @@ export default function DailyBrief() {
                             variant="primary"
                             size="md"
                             disabled={disabled}
-                            onClick={() => submitFindingForm(findingBrief, 'modal', translation('finding_related_to_report', { name: findingReport?.name?.trim() || '' }))}
+                            onClick={() => submitFindingForm(findingBrief, 'modal', translation('finding_related_to_report', { name: tr(findingReport?.name?.trim() || '') }))}
                           >
                             {translation('add_finding')}
                           </Button>
@@ -1201,10 +1594,99 @@ export default function DailyBrief() {
             >
               <Select id={`start_new_brief`} value={newBriefDepartment} onChange={(e) => setNewBriefDepartment(e.target.value)}>
                 <option value="">Select department</option>
-                {departmentsWithoutBrief.map(d => (<option key={d.id} value={d.id}>{d.name}</option>))}
+                {departmentsWithoutBrief.map(d => (<option key={d.id} value={d.id}>{tr(d.name)}</option>))}
               </Select>
             </Modal>
-            {briefs.length == 0 || !user
+            {effectiveViewMode === 'employee' && user ? (
+              <EmployeeBriefView
+                user={user}
+                leads={leads}
+                shifts={shifts}
+                company={company}
+                manager={manager}
+                dateString={dateString}
+                todayString={todayString}
+                timezone={timezone}
+                locale={locale}
+                dayBriefs={dayBriefs}
+                selectedEmployeeId={activeEmployeeId}
+                selectedEmployee={selectedEmployee}
+                isUnassignedView={isUnassignedView}
+                unjoinedTargets={unjoinedTargets}
+                briefTime={briefTime}
+                tr={tr}
+                privateName={privateName}
+                readOnly={readOnly}
+                noAccessEditShort={noAccessEditShort}
+                noAccessEdit={noAccessEdit}
+                noAccessHandoff={noAccessHandoff}
+                noAccessReport={noAccessReport}
+                reportDelay={reportDelay}
+                renderReportDeadline={renderReportDeadline}
+                renderReportTitle={renderReportTitle}
+                renderReportSource={renderReportSource}
+                renderReportActions={renderReportActions}
+                renderReportStatus={renderReportStatus}
+                getReportMetricLabel={getReportMetricLabel}
+                savingReports={savingReports}
+                savingCover={savingCover}
+                savingFinding={savingFinding}
+                updateReports={updateReports}
+                openInvenassetStepModal={openInvenassetStepModal}
+                onCallout={(report, brief) => {
+                  setCalloutTarget({ brief, report });
+                  setCalloutHolderId('NULL');
+                }}
+                changeShift={changeShift}
+                changeDriving={changeDrivingStatus}
+                addCover={(brief, driverId) => setCoverModal({ brief, driverId })}
+                editCover={(brief, cover) => setCoverModal({ brief, driverId: cover.driver_id ?? user.id, cover })}
+                removeCover={removeCover}
+                onJoinShift={openEmployeeJoinShift}
+                onAcceptHandoff={(brief, handoff, defaultShift) => {
+                  setPendingHandoff({ brief, handoff });
+                  setJoinTargetDeptId(null);
+                  setExtraShifts({});
+                  setSelectedShift(defaultShift);
+                  setShowSelectShift(true);
+                }}
+                onDeclineHandoff={(brief, handoff) => {
+                  setDecliningHandoff({ brief, handoff });
+                  setDeclineReason("");
+                }}
+                onOpenDepartment={deptId => {
+                  setActiveBriefId(null);
+                  setViewMode('department');
+                  setSelectedDepartment(deptId);
+                  setFilters(prev => ({ ...prev, duty: null, user_id: '', day_time: '' }));
+                }}
+                canEditFinding={canEditFinding}
+                editingFinding={editingFinding}
+                setEditingFinding={setEditingFinding}
+                saveFinding={saveFinding}
+                deleteFinding={deleteFinding}
+                showAddFinding={showAddFinding}
+                setShowAddFinding={setShowAddFinding}
+                resetFindingForm={resetFindingForm}
+                renderFindingFormFields={renderFindingFormFields}
+                isFindingSubmitDisabled={isFindingSubmitDisabled}
+                submitFindingForm={submitFindingForm}
+                showAddTask={showAddTask}
+                setShowAddTask={setShowAddTask}
+                editingTask={editingTask}
+                setEditingTask={setEditingTask}
+                changeTask={changeTask}
+                addTask={addTask}
+                deleteTask={deleteTask}
+                handoffFrom={handoffFrom}
+                setHandoffFrom={setHandoffFrom}
+                handoffTo={handoffTo}
+                setHandoffTo={setHandoffTo}
+                handoffShift={handoffShift}
+                setHandoffShift={setHandoffShift}
+                onRequestHandoffConfirm={setHandoffConfirm}
+              />
+            ) : briefs.length == 0 || !user
               ? (<div></div>) 
               : briefs.map((b: SavedBrief) => {
                 if (user){
@@ -1252,10 +1734,10 @@ export default function DailyBrief() {
                       savingReports={savingReports}
                       updateReports={updateReports}
                       openInvenassetStepModal={openInvenassetStepModal}
-                      onCallout={report => {
-                        setReportToCallout(report);
+                      tr={tr}
+                      onCallout={(report, brief) => {
+                        setCalloutTarget({ brief, report });
                         setCalloutHolderId('NULL');
-                        setShowCallout(true);
                       }}
                     />
                 );
@@ -1267,237 +1749,6 @@ export default function DailyBrief() {
                 );
                 return (
                   <div className='brief' id={`b-${b.id}`} key={`b-${b.id}`}>
-                    <Modal
-                      open={Boolean(reportTransfer?.briefId === b.id && !readOnly(b))}
-                      onClose={() => setReportTransfer(null)}
-                      title={translation('transfer_report')}
-                      subtitle={reportTransfer?.report.name}
-                      footer={
-                        <div className={modalStyles.footerEnd}>
-                          <Button variant="secondary" size="md" disabled={reportTransfer ? savingReports.includes(reportTransfer.report.id) : false} onClick={() => setReportTransfer(null)}>{translation('cancel')}</Button>
-                          <Button variant="primary" size="md" type="submit" form={`transfer-report-form-${b.id}`} disabled={reportTransfer ? savingReports.includes(reportTransfer.report.id) : false}>{translation('transfer_report')}</Button>
-                        </div>
-                      }
-                    >
-                      {reportTransfer && (
-                        <form id={`transfer-report-form-${b.id}`} className={modalStyles.stack} onSubmit={async (event) => {
-                          event.preventDefault();
-                          const transferAt = new FormData(event.currentTarget).get('transfer_at');
-                          if (await changeBrief(b, 'transfer', {report_id: reportTransfer.report.id, transfer_at: transferAt})) setReportTransfer(null);
-                        }}>
-                          <Field label={translation('date')}>
-                            <Input name='transfer_at' type='date' required
-                              min={format(addDays(parse(b.date, 'yyyy-MM-dd', new Date()), 1), 'yyyy-MM-dd')} />
-                          </Field>
-                        </form>
-                      )}
-                    </Modal>
-                    <Modal
-                      open={showSubmit?.briefId === b.id}
-                      onClose={async () => {
-                        if (showSubmit && await changeBrief(b, showSubmit.action, {report_id: showSubmit.reportId})) setShowSubmit(null);
-                      }}
-                      title={`${translation('submit_daily_brief')}?`}
-                      footer={
-                        showSubmit ? (
-                          <div className={modalStyles.footerEnd}>
-                            <Button variant="secondary" size="md" onClick={async () => {
-                              if (await changeBrief(b, showSubmit.action, {report_id: showSubmit.reportId})) setShowSubmit(null);
-                            }}>{translation(showSubmit.action === 'remove_transfer' ? 'cancel_submit_transfer' : 'cancel_submit')}</Button>
-                            <Button
-                              variant="primary"
-                              size="md"
-                              disabled={Boolean(submitErrors.pending.length || submitErrors.overdue.length)}
-                              onClick={() => {if (!submitErrors.pending.length && !submitErrors.overdue.length) submitBrief(b)}}
-                            >
-                              {translation('submit_brief')}
-                            </Button>
-                          </div>
-                        ) : null
-                      }
-                    >
-                      {showSubmit && (
-                        <div className={modalStyles.stack}>
-                          {!submitErrors.pending.length && !submitErrors.overdue.length && (
-                            <p className={modalStyles.modalBodyText}>{translation(b.reports.some(r => r.transfer_at) ? 'submit_transferred_reports' : 'submit_whole_day')}</p>
-                          )}
-                          <div className={modalStyles.warningBanner}>
-                            <div>{translation('after_submission')} <strong>{translation('read_only')}</strong></div>
-                            <div>{translation('freezed')}</div>
-                            <div>{translation(showSubmit.action === 'remove_transfer' ? 'cancel_submit_transfer_notice' : 'cancel_submit_notice')}</div>
-                          </div>
-                          {submitErrors.pending.length > 0 && (
-                            <div className={modalStyles.warningBanner}>
-                              <strong>{translation('pending_reports')}</strong>
-                              <ul className={modalStyles.reportList}>{submitErrors.pending.map(r => <li key={r.id}>{[r.name, capitalize(r.day_time), r.shift_name].filter(Boolean).join(', ')}</li>)}</ul>
-                            </div>
-                          )}
-                          {submitErrors.overdue.length > 0 && (
-                            <div className={modalStyles.dangerBanner}>
-                              <strong>{translation('overdue_reports')}</strong>
-                              <ul className={modalStyles.reportList}>{submitErrors.overdue.map(r => <li key={r.id}>{[r.name, capitalize(r.day_time), r.shift_name, r.check_before].filter(Boolean).join(', ')}</li>)}</ul>
-                            </div>
-                          )}
-                        </div>
-                      )}
-                    </Modal>
-                    <Modal
-                      open={Boolean(handoffConfirm && handoffConfirm.briefId === b.id)}
-                      onClose={() => setHandoffConfirm(null)}
-                      title={handoffConfirm ? `${translation(handoffConfirm.reportsOnly ? 'transfer_reports' : handoffConfirm.isDirect ? 'transfer_shift' : 'handoff_daily_brief')}?` : ''}
-                      footer={
-                        handoffConfirm ? (
-                          <div className={modalStyles.footerEnd}>
-                            <Button variant="secondary" size="md" onClick={() => setHandoffConfirm(null)}>{translation('cancel')}</Button>
-                            <Button
-                              variant="primary"
-                              size="md"
-                              onClick={() => {
-                                handoffBrief(
-                                  b,
-                                  handoffConfirm.isDirect ? 'direct_transfer' : 'request',
-                                  undefined,
-                                  handoffConfirm.shiftId,
-                                  undefined,
-                                  handoffConfirm.fromUserId,
-                                  handoffConfirm.newLeadId,
-                                  handoffConfirm.reason,
-                                  handoffConfirm.notes,
-                                  handoffConfirm.reportsOnly
-                                );
-                                setHandoffConfirm(null);
-                              }}
-                            >
-                              {translation(handoffConfirm.isDirect ? 'confirm' : 'hand_off_this_brief')}
-                            </Button>
-                          </div>
-                        ) : null
-                      }
-                    >
-                      {handoffConfirm && (
-                        <p className={modalStyles.modalBodyText}>{translation(handoffConfirm.reportsOnly ? 'transfer_reports_only' : handoffConfirm.isDirect ? 'transfer_immediate' : 'handoff_same_day')}</p>
-                      )}
-                    </Modal>
-                    <Modal
-                      open={showCallout}
-                      onClose={() => setShowCallout(false)}
-                      title={`${translation('call_out_report')} "${reportToCallout?.name ?? ''}"?`}
-                      subtitle={translation('assign_another')}
-                      footer={
-                        <div className={modalStyles.footerEnd}>
-                          <Button variant="secondary" size="md" onClick={() => setShowCallout(false)}>{translation('cancel')}</Button>
-                          <Button
-                            variant="primary"
-                            size="md"
-                            onClick={async () => {
-                              if (reportToCallout && await changeBrief(b, 'reassign', {
-                                report_id: reportToCallout.id,
-                                holder_id: calloutHolderId === 'NULL' ? null : calloutHolderId
-                              })) setShowCallout(false);
-                            }}
-                          >
-                            {translation('confirm')}
-                          </Button>
-                        </div>
-                      }
-                    >
-                      <Field label={translation('assignee')}>
-                        <Select id='new_holder_id' value={calloutHolderId} onChange={(e) => setCalloutHolderId(e.target.value)}>
-                          <option value="NULL">{translation('dont_assign')}</option>
-                          {[true, false].map(local => (
-                            <optgroup key={String(local)} label={translation(local ? 'department_employees' : 'other_employees')}>
-                              {leads.filter(u => !u.archived && (u.permissions.update_brief || u.id === company?.main_admin_id)
-                                && (u.department_id === b.department_id) === local)
-                                .sort((a, b) => a.name.localeCompare(b.name)).map(u => (
-                                  <option value={u.id} key={u.id}>{u.name}</option>
-                                ))}
-                            </optgroup>
-                          ))}
-                        </Select>
-                      </Field>
-                    </Modal>
-                    <Modal
-                      open={Boolean(invenassetStepModal && invenassetStepModal.brief.id === b.id)}
-                      onClose={() => setInvenassetStepModal(null)}
-                      title={translation('invenasset_complete_task')}
-                      subtitle={invenassetStepModal?.report.name}
-                      footer={
-                        invenassetStepModal ? (
-                          <div className={modalStyles.footerEnd}>
-                            <Button variant="secondary" size="md" onClick={() => setInvenassetStepModal(null)}>{translation('cancel')}</Button>
-                            <Button
-                              variant="primary"
-                              size="md"
-                              disabled={savingReports.includes(invenassetStepModal.report.id)}
-                              onClick={async () => {
-                                if (savingReports.includes(invenassetStepModal.report.id)) return;
-                                const modal = invenassetStepModal;
-                                const steps = modal.report.external_payload?.steps ?? [];
-                                const meterSteps = steps.filter(s => Number(s.meter_id) > 0);
-                                for (const s of meterSteps) {
-                                  const val = (modal.values[String(s.step_id)] ?? '').trim();
-                                  if (!val || !Number.isFinite(Number(val))) {
-                                    toast.error(translation('invenasset_enter_all_metrics'));
-                                    return;
-                                  }
-                                }
-                                const summary = meterSteps
-                                  .map(s => `${s.meter_name || tReports('metric_metric')}: ${(modal.values[String(s.step_id)] ?? '').trim()}`)
-                                  .join(', ');
-                                const ok = await changeBrief(modal.brief, 'complete', {
-                                  report_id: modal.report.id,
-                                  text: summary,
-                                  step_values: modal.values,
-                                });
-                                if (ok) setInvenassetStepModal(null);
-                              }}
-                            >
-                              {translation('invenasset_confirm_complete')}
-                            </Button>
-                          </div>
-                        ) : null
-                      }
-                    >
-                      {invenassetStepModal && (
-                        <div className={modalStyles.stack}>
-                          <p className={modalStyles.modalBodyText}>{translation('invenasset_complete_description')}</p>
-                          <div className={modalStyles.stepList}>
-                            {(invenassetStepModal.report.external_payload?.steps ?? []).map((step, idx) => {
-                              const sid = String(step.step_id);
-                              const hasMeter = Number(step.meter_id) > 0;
-                              return (
-                                <div className={modalStyles.stepItem} key={`${sid}-${idx}`}>
-                                  <label className={modalStyles.stepRow}>
-                                    <ReportMark checked />
-                                    <span>{idx + 1}. {step.text || step.meter_name}</span>
-                                  </label>
-                                  {hasMeter && (
-                                    <div className={modalStyles.stepMetric}>
-                                      <span className={modalStyles.stepMetricLabel}>{step.meter_name || tReports('metric_metric')}:</span>
-                                      <Input
-                                        type='number'
-                                        step='any'
-                                        placeholder={translation('metric_value_placeholder')}
-                                        value={invenassetStepModal.values[sid] ?? ''}
-                                        onChange={(e) => {
-                                          const val = e.target.value;
-                                          setInvenassetStepModal(prev => prev ? ({
-                                            ...prev,
-                                            values: { ...prev.values, [sid]: val },
-                                          }) : null);
-                                        }}
-                                      />
-                                    </div>
-                                  )}
-                                </div>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      )}
-                    </Modal>
-
-                    
                     <div className='reports'>
                       <div className='flex'>
                         <div className='duties-filter'>
@@ -1803,8 +2054,14 @@ export default function DailyBrief() {
                           <div className={(!manager && noAccessEdit(b)) || readOnly(b) ? 'd button-w' : 'button-w'} onClick={() => {if((manager || !noAccessEdit(b)) && !readOnly(b)) { setEditingTask(null); setShowAddTask(b.id); }}}><BriefIcon name="plus" size={14} /> {translation('add_task')}</div>
                         </div>
                         <div>
-                          {b.tasks && b.tasks?.length > 0 ? b.tasks.map(t => (
-                            editingTask?.id === t.id ? (
+                          {b.tasks && b.tasks?.length > 0 ? b.tasks.map(t => {
+                            const taskAssigneeName = t.assigned_to_name || (t.assigned_to_user_id ? leads.find((u: User) => u.id === t.assigned_to_user_id)?.name : '') || '';
+                            if (editingTask?.id === t.id) {
+                              const archivedTaskAssignee = editingTask.assignedToUserId
+                                && !leads.some(u => !u.archived && u.id === editingTask.assignedToUserId)
+                                ? (leads.find(u => u.id === editingTask.assignedToUserId)?.name || t.assigned_to_name || '')
+                                : '';
+                              return (
                               <div className={modalStyles.inlineCard} key={`edit_${t.id}`} style={{ marginTop: 4, marginBottom: 8 }}>
                                 {editingTask.confirmingDelete && (
                                   <div className={modalStyles.dangerBanner}>{translation('confirm_delete_task')}</div>
@@ -1828,6 +2085,28 @@ export default function DailyBrief() {
                                     <option value='Shop / vehicle'>{translation('shop_vehicle')}</option>
                                     <option value='Admin'>{translation('admin')}</option>
                                     <option value='Other'>{translation('other')}</option>
+                                  </Select>
+                                </Field>
+                                <Field label={translation('assignee')}>
+                                  <Select
+                                    disabled={Boolean(editingTask.confirmingDelete) || (!manager && noAccessEdit(b)) || readOnly(b)}
+                                    value={editingTask.assignedToUserId}
+                                    onChange={(e) => setEditingTask(prev => prev ? { ...prev, assignedToUserId: e.target.value } : prev)}
+                                  >
+                                    <option value="">{translation('dont_assign')}</option>
+                                    {archivedTaskAssignee && (
+                                      <option value={editingTask.assignedToUserId}>{archivedTaskAssignee}</option>
+                                    )}
+                                    <optgroup label={translation('department_employees')}>
+                                      {leads.filter(u => !u.archived && u.department_id === b.department_id).map(u => (
+                                        <option key={u.id} value={u.id}>{u.name}</option>
+                                      ))}
+                                    </optgroup>
+                                    <optgroup label={translation('other_employees')}>
+                                      {leads.filter(u => !u.archived && u.department_id !== b.department_id).map(u => (
+                                        <option key={u.id} value={u.id}>{u.department ? `${u.name} - ${tr(u.department)}` : u.name}</option>
+                                      ))}
+                                    </optgroup>
                                   </Select>
                                 </Field>
                                 {editingTask.confirmingDelete ? (
@@ -1874,6 +2153,7 @@ export default function DailyBrief() {
                                             ...t,
                                             text: editingTask.text,
                                             task_type: editingTask.taskType,
+                                            assigned_to_user_id: editingTask.assignedToUserId || null,
                                           });
                                           if (ok) setEditingTask(null);
                                         }}
@@ -1884,7 +2164,9 @@ export default function DailyBrief() {
                                   </div>
                                 )}
                               </div>
-                            ) : (
+                              );
+                            }
+                            return (
                             <label key={`task_label_${t.id || safeUUID()}`} id={`task_label_${t.id || safeUUID()}`} className={(!manager && noAccessEdit(b)) || readOnly(b) ? 'task d' : 'task'}>
                               <RoundCheck aria-label={t.text} checked={t.checked ?? false} disabled={(!manager && noAccessEdit(b)) || readOnly(b)} onChange={() => { if ((manager || !noAccessEdit(b)) && !readOnly(b)) changeTask(b, {
                                     ...t,
@@ -1903,6 +2185,7 @@ export default function DailyBrief() {
                               <div key={`${t.id}-task-type`} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
                                 <span>
                                   {t.task_type}
+                                  {taskAssigneeName ? <> · {translation.rich('task_assigned_to', { name: taskAssigneeName, privateName })}</> : null}
                                   {t.author_name ? <> · {translation.rich('task_created_by', { name: t.author_name, privateName })}</> : null}
                                   {t.created_at ? <> · {format(t.created_at, 'hh:mm aa')}</> : null}
                                 </span>
@@ -1921,6 +2204,7 @@ export default function DailyBrief() {
                                           id: t.id,
                                           text: t.text,
                                           taskType: t.task_type || 'Report follow-up',
+                                          assignedToUserId: t.assigned_to_user_id ?? '',
                                           confirmingDelete: false,
                                         });
                                       }}
@@ -1933,8 +2217,8 @@ export default function DailyBrief() {
                                   </span>
                                 )}
                               </div>
-                            </label>)
-                          )) : (showAddTask !== b.id ? <h3>{translation('no_tasks_yet')}</h3> : null)
+                            </label>);
+                          }) : (showAddTask !== b.id ? <h3>{translation('no_tasks_yet')}</h3> : null)
                           }
                           {showAddTask === b.id && (
                             <div className={modalStyles.inlineCard} key={`new-${b.id}`}>
@@ -1958,6 +2242,25 @@ export default function DailyBrief() {
                                   <option value='Other'>{translation('other')}</option>
                                 </Select>
                               </Field>
+                              <Field label={translation('assignee')}>
+                                <Select
+                                  disabled={(!manager && noAccessEdit(b)) || readOnly(b)}
+                                  id={`new_t_assignee_${b.id}`}
+                                  defaultValue=""
+                                >
+                                  <option value="">{translation('dont_assign')}</option>
+                                  <optgroup label={translation('department_employees')}>
+                                    {leads.filter(u => !u.archived && u.department_id === b.department_id).map(u => (
+                                      <option key={u.id} value={u.id}>{u.name}</option>
+                                    ))}
+                                  </optgroup>
+                                  <optgroup label={translation('other_employees')}>
+                                    {leads.filter(u => !u.archived && u.department_id !== b.department_id).map(u => (
+                                      <option key={u.id} value={u.id}>{u.department ? `${u.name} - ${tr(u.department)}` : u.name}</option>
+                                    ))}
+                                  </optgroup>
+                                </Select>
+                              </Field>
                               <div className={modalStyles.inlineActions}>
                                 <Button
                                   variant="secondary"
@@ -1973,12 +2276,14 @@ export default function DailyBrief() {
                                   onClick={() => {
                                     const text = (document.getElementById(`new_t_name_${b.id}`) as HTMLTextAreaElement)?.value || '';
                                     const taskType = (document.getElementById(`new_t_type_${b.id}`) as HTMLSelectElement)?.value || '';
+                                    const assignedToUserId = (document.getElementById(`new_t_assignee_${b.id}`) as HTMLSelectElement)?.value || '';
                                     const custom_id = safeUUID();
                                     addTask(b, {
                                       id: custom_id,
                                       custom_id: custom_id,
                                       task_type: taskType,
                                       text,
+                                      assigned_to_user_id: assignedToUserId || null,
                                       created_at: new Date(),
                                     });
                                   }}

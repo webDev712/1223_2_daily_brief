@@ -1,0 +1,273 @@
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 24px;
+}
+
+.cardHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.cardHeaderText {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.titleRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.cardTitle {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--db-text-primary);
+}
+
+.caption {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--db-text-secondary);
+}
+
+.masterList {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.masterRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 16px;
+  border: 1px solid var(--db-border-subtle);
+  border-radius: var(--db-radius-md);
+  background: var(--db-bg-subtle);
+}
+
+.devicePushRow {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 16px;
+  border: 1px solid var(--db-border-subtle);
+  border-radius: var(--db-radius-md);
+  background: var(--db-bg-subtle);
+}
+
+.fullWidth {
+  width: 100%;
+}
+
+.masterLabel {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.masterLabel strong {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--db-text-primary);
+}
+
+.masterLabel span {
+  font-size: 12px;
+  color: var(--db-text-secondary);
+}
+
+.quickActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.categoryGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.categoryTitle {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--db-text-muted);
+}
+
+.table {
+  width: 100%;
+  border: 1px solid var(--db-border-subtle);
+  border-radius: var(--db-radius-md);
+  overflow: hidden;
+}
+
+.tableHead,
+.tableRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 76px 76px;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+}
+
+.tableHead {
+  background: var(--db-bg-subtle);
+  border-bottom: 1px solid var(--db-border-subtle);
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--db-text-muted);
+}
+
+.tableRow {
+  border-bottom: 1px solid var(--db-border-subtle);
+  background: var(--db-bg-surface);
+}
+
+.tableRow:last-child {
+  border-bottom: 0;
+}
+
+.eventMeta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.eventName {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--db-text-primary);
+}
+
+.eventDesc {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--db-text-secondary);
+}
+
+.channelCell {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+label.channelCell {
+  cursor: pointer;
+}
+
+label.channelCell:has(input:disabled) {
+  cursor: not-allowed;
+}
+
+.rulesGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 16px;
+}
+
+.matrixWrap {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--db-border-subtle);
+  border-radius: var(--db-radius-md);
+  background: var(--db-bg-subtle);
+}
+
+.matrixHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.matrixTable {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.matrixTable th,
+.matrixTable td {
+  padding: 8px 12px;
+  text-align: left;
+  border-bottom: 1px solid var(--db-border-subtle);
+  font-size: 13px;
+}
+
+.matrixTable th {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--db-text-muted);
+}
+
+.matrixTable tr:last-child td {
+  border-bottom: 0;
+}
+
+.daysInput {
+  max-width: 90px;
+}
+
+.recipientRow {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.recipientCheck {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--db-text-primary);
+  cursor: pointer;
+}
+
+.saveBar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+}
+
+@media (max-width: 640px) {
+  .card {
+    padding: 16px;
+  }
+
+  .tableHead,
+  .tableRow {
+    grid-template-columns: minmax(0, 1fr) 56px 56px;
+    padding: 8px 12px;
+  }
+}

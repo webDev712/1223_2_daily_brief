@@ -6,6 +6,8 @@ import getReportsTypes from "@/lib/config";
 import { defaultStarterShift, starterShifts } from "@/lib/starterShifts";
 import { getStarterLibrary } from "@/lib/starterLibrary";
 import { saveReportSchedules, syncDepartmentReports, validateReportAssignment } from "@/lib/briefs";
+import { scheduleTranslations } from "@/lib/aiClient";
+import { ensureNotificationSchema } from "@/lib/notifications";
 
 interface RawScheduleInput {
   slot_key?: unknown;
@@ -71,7 +73,9 @@ export async function POST(request: Request) {
     let createdDepartments = 0;
     let createdReports = 0;
     const resolvedDepartments: Array<{ id: string; name: string }> = [];
+    const textsToTranslate: string[] = [];
 
+    await ensureNotificationSchema();
     await client.query("BEGIN");
     await client.query("SELECT id FROM company WHERE id = $1 FOR UPDATE", [companyId]);
 
@@ -133,6 +137,7 @@ export async function POST(request: Request) {
         throw Object.assign(new Error("invalid_department"), { status: 400 });
       }
       resolvedDepartments.push(resolvedDept);
+      if (resolvedDept.name) textsToTranslate.push(resolvedDept.name);
 
       const reportsInput = Array.isArray(deptItem?.reports) ? deptItem.reports : [];
       for (const reportItem of reportsInput) {
@@ -200,11 +205,13 @@ export async function POST(request: Request) {
         const reportId = insertedReport.rows[0].id;
         await saveReportSchedules(client, companyId, reportId, normalizedSchedules);
         await syncDepartmentReports(client, companyId, reportId);
+        textsToTranslate.push(reportName);
         createdReports += 1;
       }
     }
 
     await client.query("COMMIT");
+    if (textsToTranslate.length) scheduleTranslations(companyId, textsToTranslate);
     return NextResponse.json({
       success: true,
       createdDepartments,

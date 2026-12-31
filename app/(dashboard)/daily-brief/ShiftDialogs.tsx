@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useTranslations } from "next-intl";
-import { Button, Field, Input, Modal } from "@/app/src/ui";
+import { Button, Field, Input, Modal, Select } from "@/app/src/ui";
 import type { Shift } from "@/lib/types";
 import modalStyles from "./dailyBriefModals.module.css";
 
@@ -12,13 +12,32 @@ type Props = {
   onClose: () => void;
   onConfirm: () => void;
   onAdd?: (from: string, to: string) => Promise<boolean>;
+  autoMatchedDepartments?: string[];
+  unmatchedDepartments?: { departmentId: string; departmentName: string; options: Shift[] }[];
+  extraShifts?: Record<string, string>;
+  onExtraShiftChange?: (departmentId: string, shiftId: string) => void;
 };
 
-export default function ShiftDialogs({ open, shifts, selectedShift, setSelectedShift, onClose, onConfirm, onAdd }: Props) {
+export default function ShiftDialogs({
+  open,
+  shifts,
+  selectedShift,
+  setSelectedShift,
+  onClose,
+  onConfirm,
+  onAdd,
+  autoMatchedDepartments = [],
+  unmatchedDepartments = [],
+  extraShifts = {},
+  onExtraShiftChange,
+}: Props) {
   const translation = useTranslations("DailyBrief");
   const [showAddShift, setShowAddShift] = useState(false);
   const [shiftFrom, setShiftFrom] = useState('08:00');
   const [shiftTo, setShiftTo] = useState('16:00');
+  const missingExtraShift = Boolean(selectedShift) && unmatchedDepartments.some(
+    dept => dept.options.length > 0 && !extraShifts[dept.departmentId]
+  );
 
   return (
     <>
@@ -37,7 +56,7 @@ export default function ShiftDialogs({ open, shifts, selectedShift, setSelectedS
               <Button
                 variant="primary"
                 size="md"
-                disabled={!selectedShift}
+                disabled={!selectedShift || missingExtraShift}
                 onClick={onConfirm}
               >
                 {translation('confirm')}
@@ -65,6 +84,26 @@ export default function ShiftDialogs({ open, shifts, selectedShift, setSelectedS
               );
             })}
           </div>
+          {selectedShift && autoMatchedDepartments.length > 0 && (
+            <div className={modalStyles.infoBanner}>
+              <span>{translation('join_shift_auto_departments', { departments: autoMatchedDepartments.join(', ') })}</span>
+            </div>
+          )}
+          {selectedShift && unmatchedDepartments.map(dept => (
+            dept.options.length > 0 ? (
+              <Field key={dept.departmentId} label={translation('join_shift_for_department', { department: dept.departmentName })}>
+                <Select
+                  value={extraShifts[dept.departmentId] ?? ''}
+                  onChange={e => onExtraShiftChange?.(dept.departmentId, e.target.value)}
+                >
+                  <option value="">{translation('select_shift')}</option>
+                  {dept.options.map(s => (
+                    <option key={s.id} value={s.id}>{s.name}</option>
+                  ))}
+                </Select>
+              </Field>
+            ) : null
+          ))}
           <div className={modalStyles.infoBanner}>
             <span>{translation('join_shift_note')}</span>
           </div>

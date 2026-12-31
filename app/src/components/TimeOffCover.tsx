@@ -2,9 +2,10 @@
 /** OLD VERSION */
 import { interfaceFetch as fetch } from "@/lib/interfaceRequests";
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { TimeOffPeriod, TimeOffReport } from '@/lib/types';
+import { useTextTranslations } from '@/app/src/hooks/useTextTranslations';
 
 import { Button, Field, Input, Modal, Select } from '@/app/src/ui';
 import styles from '@/app/(dashboard)/daily-brief/dailyBriefModals.module.css';
@@ -130,7 +131,16 @@ export default function TimeOffCover({ userId, onSaved, initialPeriod, onClose }
         }
     }
 
-    const reports = ready ? data?.reports ?? [] : [];
+    const reports = useMemo(() => (ready ? data?.reports ?? [] : []), [ready, data]);
+    const translatableTexts = useMemo(() => {
+        const items: string[] = [];
+        for (const r of reports) {
+            if (r.name) items.push(r.name);
+            if (r.department_name) items.push(r.department_name);
+        }
+        return items;
+    }, [reports]);
+    const tr = useTextTranslations(translatableTexts);
     const dates = [...new Set(reports.map(r => r.date))];
     const unavailable = (id: string, date: string) => data?.unavailable.some(p => p.employee_id === id && p.date === date) ?? false;
     const unavailableSelection = !!draft && reports.some(r => unavailable(draft.replacements[assignmentKey(r)], r.date));
@@ -234,10 +244,10 @@ export default function TimeOffCover({ userId, onSaved, initialPeriod, onClose }
                                     const occurrences = groupBy === 'reports' ? reports.filter(r => r.report_id === report.report_id) : [report];
                                     return <div className={styles.timeOffReportRow} key={groupBy === 'reports' ? report.report_id : assignmentKey(report)}>
                                     <div className={styles.timeOffReportMeta}>
-                                        <span>{report.name}</span>
+                                        <span>{tr(report.name)}</span>
                                         <span className={styles.timeOffReportSub}>{groupBy === 'reports'
-                                            ? [...new Set(occurrences.map(r => r.department_name).filter(Boolean))].join(', ')
-                                            : [report.department_name, report.day_time, report.shift_name,
+                                            ? [...new Set(occurrences.map(r => r.department_name ? tr(r.department_name) : '').filter(Boolean))].join(', ')
+                                            : [report.department_name ? tr(report.department_name) : '', report.day_time, report.shift_name,
                                                 report.check_before ? t('check_before', { time: report.check_before }) : ''].filter(Boolean).join(' · ')}</span>
                                         {occurrences.some(r => r.locked) && <span className={styles.timeOffReportSub}>{t('protected_report')}</span>}
                                     </div>

@@ -128,6 +128,21 @@ export async function POST(request: Request) {
             )
             RETURNING id;
         `;
+            if (Array.isArray(body.smrt_employee_ids) && rows[0]?.id) {
+                const smrtIds = [...new Set(
+                    body.smrt_employee_ids
+                        .map((v: unknown) => (typeof v === "number" || (typeof v === "string" && /^\d+$/.test(v.trim())) ? Number(v) : NaN))
+                        .filter((n: number) => Number.isInteger(n) && n > 0)
+                )];
+                if (smrtIds.length > 0) {
+                    await sql`
+                        UPDATE smrt_employee
+                        SET user_id = ${rows[0].id}::uuid
+                        WHERE company_id = ${company_id}::uuid
+                            AND external_id = ANY(${smrtIds}::integer[]);
+                    `;
+                }
+            }
         }
 
         const safeName = escapeHtml(name);
@@ -396,7 +411,7 @@ export async function PUT(request: Request) {
         if (!owner.length && !currentUser.permissions.add_users) {
             return NextResponse.json({ error: "Forbidden" }, { status: 403 });
         }
-        const { id, email, name, phone, lead_letter, role_id, department_id } = await request.json();
+        const { id, email, name, phone, lead_letter, role_id, department_id, smrt_employee_ids } = await request.json();
         const normalizedDepartmentId = typeof department_id === "string" ? department_id.trim() || null : department_id ?? null;
         const existingUser = await sql`
             SELECT id FROM website_user WHERE LOWER(email) = LOWER(${email}) AND id <> ${id} LIMIT 1;
@@ -418,6 +433,26 @@ export async function PUT(request: Request) {
         `;
         if (!rows.length) {
             return NextResponse.json({ error: "Invalid user, role or department" }, { status: 400 });
+        }
+        if (Array.isArray(smrt_employee_ids)) {
+            const smrtIds = [...new Set(
+                smrt_employee_ids
+                    .map((v: unknown) => (typeof v === "number" || (typeof v === "string" && /^\d+$/.test(v.trim())) ? Number(v) : NaN))
+                    .filter((n: number) => Number.isInteger(n) && n > 0)
+            )];
+            await sql`
+                WITH cleared AS (
+                    UPDATE smrt_employee
+                    SET user_id = NULL
+                    WHERE company_id = ${company_id}::uuid
+                        AND user_id = ${id}::uuid
+                        AND NOT (external_id = ANY(${smrtIds}::integer[]))
+                )
+                UPDATE smrt_employee
+                SET user_id = ${id}::uuid
+                WHERE company_id = ${company_id}::uuid
+                    AND external_id = ANY(${smrtIds}::integer[]);
+            `;
         }
         return NextResponse.json({ success: true, id: rows[0].id });
     } catch (error) {
@@ -468,21 +503,28 @@ export async function PATCH(request: Request) {
             return NextResponse.json({ error: "Forbidden" }, { status: 403 });
         }
 
-        if (
-            editingSelf &&
-            !canManageUsers &&
-            permissions.edit_profile_settings !== true &&
-            permissions.edit_app_settings !== true
-        ) {
-            return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-        }
+        const hasFullSelfProfileEdit = Boolean(
+            canManageUsers || permissions.edit_profile_settings === true || permissions.edit_app_settings === true
+        );
 
         const hasPhone = Object.prototype.hasOwnProperty.call(body, "phone");
         const nextPhone = hasPhone ? (phone ?? "") : null;
         const rawDepartment = department !== undefined ? department : department_id;
         const normalizedDepartmentId = typeof rawDepartment === "string" ? rawDepartment.trim() || null : rawDepartment ?? null;
 
-        if (!canManageUsers && editingSelf) {
+        if (!hasFullSelfProfileEdit && editingSelf) {
+            const trimmedName = typeof name === "string" ? name.trim() : "";
+            if (!trimmedName) {
+                return NextResponse.json({ error: "Name is required" }, { status: 400 });
+            }
+            await sql`
+                UPDATE website_user
+                SET
+                    name = ${trimmedName},
+                    phone = COALESCE(${nextPhone}, phone)
+                WHERE id = ${user_id}::uuid AND company_id = ${company_id};
+            `;
+        } else if (!canManageUsers && editingSelf) {
             await sql`
                 UPDATE website_user
                 SET

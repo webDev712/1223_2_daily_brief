@@ -3,10 +3,12 @@ import { NextResponse } from "next/server";
 import sql, { pool } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import { syncDepartmentReports } from "@/lib/briefs";
+import { ensureNotificationSchema } from "@/lib/notifications";
 import { DEFAULT_WORKING_DAYS_MASK, maskToWorkingDays, workingDaysToMask } from "@/lib/date";
 import { User } from "@/lib/types";
 
 async function syncScheduleToday(companyId: string) {
+    await ensureNotificationSchema();
     const client = await pool.connect();
     try {
         await client.query("BEGIN");

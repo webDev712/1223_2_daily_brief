@@ -1646,14 +1646,15 @@ async function handleListBriefTasksTool(ctx: BotAuthContext, args: Record<string
     sql(
       `
         SELECT st.id, st.text, st.checked, st.task_type, st.roll_to_next_brief,
-          st.saved_brief_id, st.user_id, st.created_at,
-          author.name AS author_name,
+          st.saved_brief_id, st.user_id, st.assigned_to_user_id, st.created_at,
+          author.name AS author_name, assignee.name AS assigned_to_name,
           b.date::text AS brief_date, b.department_id, d.name AS department_name,
           b.freezed AS brief_submitted
         FROM saved_task st
         JOIN saved_brief b ON b.id = st.saved_brief_id AND b.company_id = st.company_id
         LEFT JOIN department d ON d.id = b.department_id AND d.company_id = b.company_id
         LEFT JOIN website_user author ON author.id = st.user_id AND author.company_id = st.company_id
+        LEFT JOIN website_user assignee ON assignee.id = st.assigned_to_user_id AND assignee.company_id = st.company_id
         ${whereClause}
         ORDER BY b.date DESC, d.name ASC NULLS LAST, st.id ASC
         LIMIT $10 OFFSET $11
@@ -2150,7 +2151,7 @@ const TOOLS: Record<string, ToolEntry> = {
     requiresAllDepartments: true,
     method: "GET",
     path: "/api/users",
-    handler: () => usersGet(),
+    handler: (req) => usersGet(req),
     inputSchema: { type: "object", properties: {} },
   },
   list_roles: {

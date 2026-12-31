@@ -4,10 +4,84 @@ import { getCurrentUser } from "@/lib/auth";
 import { beforeCheckTime, companyDate } from "@/lib/date";
 import { getBriefs, managesBriefs, syncTimeOffAssignments } from "@/lib/briefs";
 import { getActionLogCategories } from "@/lib/config";
-import { schedulePush, type PushNotice } from "@/lib/push";
+import {
+    ensureNotificationSchema,
+    getCompanyManagerIds,
+    getDepartmentLeadIds,
+    scheduleNotifications,
+    type NotificationDispatchItem,
+} from "@/lib/notifications";
+import { isTargetValueOutOfRange } from "@/lib/notificationEvents";
 import { scheduleTranslations } from "@/lib/aiClient";
 import { clearInvenassetReconcileThrottle, formatInvenassetMaintenanceText, formatInvenassetSupplySummary, invenassetCompanyConnection, invenassetWebhookUrl, requestInvenasset, submitInvenassetSupplyRequest } from "@/lib/invenasset";
 import { InvenassetMaintenanceStep } from "@/lib/types";
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+async function resolveTaskAssignee(client: any, rawValue: unknown, companyId: string): Promise<string | null> {
+    const raw = typeof rawValue === "string" ? rawValue.trim() : "";
+    if (!raw) return null;
+    if (!UUID_RE.test(raw)) throw Object.assign(new Error("invalid_value"), { status: 400 });
+    const assignee = await client.query(
+        "SELECT id FROM website_user WHERE id = $1 AND company_id = $2 AND archived IS NOT TRUE",
+        [raw, companyId]
+    );
+    if (!assignee.rows.length) throw Object.assign(new Error("invalid_value"), { status: 400 });
+    return assignee.rows[0].id;
+}
+
+function buildTaskAssignedNotification(params: {
+    briefId: number | string;
+    briefDate: string;
+    departmentId: string;
+    departmentName: string;
+    taskId: string;
+    taskText: string;
+    taskType: string;
+    actorId: string;
+    actorName: string;
+    assigneeId: string;
+}): NotificationDispatchItem {
+    const deptName = String(params.departmentName || "Department");
+    const trimmedText = params.taskText.trim();
+    const shortText = trimmedText.length > 220 ? `${trimmedText.slice(0, 217)}...` : trimmedText;
+    const briefDateParam = params.briefDate ? `&date=${params.briefDate.split("-").reverse().join("-")}` : "";
+    const taskUrl = `/daily-brief?brief_id=${params.briefId}&task_id=${encodeURIComponent(params.taskId)}${briefDateParam}&department_id=${params.departmentId}`;
+    return {
+        eventKey: "task_assigned",
+        recipientUserIds: [params.assigneeId],
+        actorUserId: params.actorId,
+        title: `Task assigned (${deptName})`,
+        body: `${params.actorName} assigned a task to you in ${deptName}: ${shortText}`,
+        emailSubject: `Daily Brief | Task assigned in ${deptName}`,
+        ctaLabel: "Open Daily Brief",
+        url: taskUrl,
+        details: [
+            { label: "Department", value: deptName },
+            { label: "Date", value: String(params.briefDate) },
+            { label: "Type", value: params.taskType },
+            { label: "Assigned by", value: params.actorName },
+        ],
+        chat: {
+            fromUserId: params.actorId,
+            text: `INFO: ${params.actorName} assigned a task to you (${deptName}, ${params.briefDate}): "${shortText}" ${taskUrl}`,
+        },
+        localized: {
+            en: {
+                title: `Task assigned (${deptName})`,
+                body: `${params.actorName} assigned a task to you in ${deptName}: ${shortText}`,
+                emailSubject: `Daily Brief | Task assigned in ${deptName}`,
+                ctaLabel: "Open Daily Brief",
+            },
+            es: {
+                title: `Tarea asignada (${deptName})`,
+                body: `${params.actorName} te asignó una tarea en ${deptName}: ${shortText}`,
+                emailSubject: `Daily Brief | Tarea asignada en ${deptName}`,
+                ctaLabel: "Abrir Daily Brief",
+            },
+        },
+    };
+}
 
 export async function POST(request: Request) {
     const user = await getCurrentUser();
@@ -17,7 +91,9 @@ export async function POST(request: Request) {
     const client = await pool.connect();
     let inTransaction = false;
     try {
-        const findingPushNotices: PushNotice[] = [];
+        const pendingNotifications: NotificationDispatchItem[] = [];
+        let highSeverityFindingAlert: { departmentId: string; departmentName: string; description: string; url: string; findingId: string; excludeIds: string[] } | null = null;
+        let outOfRangeAlert: { reportId: number; departmentId: string; departmentName: string; reportName: string; value: string; targetFrom: number | null; targetTo: number | null; url: string } | null = null;
         const textsToTranslate: string[] = [];
         let preparedInvenassetUndo: { deleted?: boolean; nextPayload: Record<string, any> } | null = null;
         let preparedInvenassetComplete: { deleted?: boolean; finalText: string; nextPayload: Record<string, any> } | null = null;
@@ -278,10 +354,14 @@ export async function POST(request: Request) {
             }
         }
 
+        await ensureNotificationSchema();
         await client.query("BEGIN");
         inTransaction = true;
         await client.query("SELECT id FROM company WHERE id = $1 FOR UPDATE", [user.company_id]);
-        const rows = await client.query("SELECT *, date::text AS date FROM saved_brief WHERE id = $1 AND company_id = $2 FOR UPDATE", [id, user.company_id]);
+        const rows = await client.query(
+            "SELECT b.*, b.date::text AS date, (SELECT name FROM department WHERE id = b.department_id) AS department_name FROM saved_brief b WHERE b.id = $1 AND b.company_id = $2 FOR UPDATE",
+            [id, user.company_id]
+        );
         const b = rows.rows[0];
         const manager = managesBriefs(user);
         if (!b) throw Object.assign(new Error("Not found"), { status: 404 });
@@ -291,7 +371,7 @@ export async function POST(request: Request) {
         const duties = await client.query("SELECT user_id FROM brief_duty WHERE saved_brief_id = $1 AND user_id = $2 AND ended_at IS NULL", [id, user.id]);
         if (!duties.rows.length && !(manager && [
             "take", "withdraw", "reassign", "value", "complete", "undo", "submit",
-            "finding", "add_task", "task", "delete_task", "shift", "driving",
+            "finding", "edit_finding", "delete_finding", "add_task", "task", "delete_task", "shift", "driving",
             "add_cover", "cover_driver", "update_cover", "remove_cover", "transfer", "remove_transfer"
         ].includes(action))) {
             throw Object.assign(new Error("Forbidden"), { status: 403 });
@@ -342,6 +422,43 @@ export async function POST(request: Request) {
                     if (!target.rows.length) throw Object.assign(new Error("invalid_recipient"), { status: 400 });
                 }
                 await client.query("UPDATE saved_report SET holder_id = $1, assignment_overridden = true, is_time_off_cover = false WHERE id = $2", [holder_id, r.id]);
+                if (holder_id && holder_id !== user.id && holder_id !== r.holder_id) {
+                    const briefDateParam = b.date ? `&date=${b.date.split("-").reverse().join("-")}` : "";
+                    const reportUrl = `/daily-brief?brief_id=${id}${briefDateParam}&department_id=${b.department_id}`;
+                    const deptName = b.department_name ?? "Department";
+                    pendingNotifications.push({
+                        eventKey: "report_reassigned",
+                        recipientUserIds: [holder_id],
+                        actorUserId: user.id,
+                        title: `Report assigned to you: ${r.name}`,
+                        body: `${user.name} assigned "${r.name}" in ${deptName}${r.check_before ? ` (check before ${r.check_before})` : ""} to you.`,
+                        emailSubject: `Daily Brief | Report assigned: ${r.name}`,
+                        ctaLabel: "Open Daily Brief",
+                        url: reportUrl,
+                        details: [
+                            { label: "Report", value: String(r.name) },
+                            { label: "Department", value: deptName },
+                            ...(r.check_before ? [{ label: "Check before", value: String(r.check_before) }] : []),
+                            { label: "Assigned by", value: user.name },
+                        ],
+                        chat: {
+                            fromUserId: user.id,
+                            text: `INFO: ${user.name} assigned report "${r.name}" (${deptName}${r.check_before ? `, check before ${r.check_before}` : ""}) to you. ${reportUrl}`,
+                        },
+                        localized: {
+                            en: {
+                                title: `Report assigned to you: ${r.name}`,
+                                body: `${user.name} assigned "${r.name}" in ${deptName}${r.check_before ? ` (check before ${r.check_before})` : ""} to you.`,
+                                ctaLabel: "Open Daily Brief",
+                            },
+                            es: {
+                                title: `Reporte asignado: ${r.name}`,
+                                body: `${user.name} te asignó "${r.name}" en ${deptName}${r.check_before ? ` (antes de ${r.check_before})` : ""}.`,
+                                ctaLabel: "Abrir Daily Brief",
+                            },
+                        },
+                    });
+                }
             } else {
                 if (!own && !manager) throw Object.assign(new Error("Forbidden"), { status: 403 });
                 if (action === "undo") {
@@ -420,6 +537,23 @@ export async function POST(request: Request) {
                                     completed_by = CASE WHEN $2 THEN $3::uuid ELSE NULL END
                                 WHERE id = $4
                             `, [text, action === "complete", user.id, r.id]);
+                            if (
+                                action === "complete"
+                                && (metric === "metric" || metric === "count")
+                                && isTargetValueOutOfRange(text, r.target_from, r.target_to)
+                            ) {
+                                const briefDateParam = b.date ? `&date=${b.date.split("-").reverse().join("-")}` : "";
+                                outOfRangeAlert = {
+                                    reportId: Number(r.id),
+                                    departmentId: String(b.department_id),
+                                    departmentName: String(b.department_name ?? "Department"),
+                                    reportName: String(r.name ?? "Report"),
+                                    value: text.trim(),
+                                    targetFrom: r.target_from != null ? Number(r.target_from) : null,
+                                    targetTo: r.target_to != null ? Number(r.target_to) : null,
+                                    url: `/daily-brief?brief_id=${id}${briefDateParam}&department_id=${b.department_id}`,
+                                };
+                            }
                         }
                     }
                 }
@@ -431,7 +565,8 @@ export async function POST(request: Request) {
                 if (typeof body.notes === "string") textsToTranslate.push(body.notes);
             } else if (action === "driving") {
                 const targetUserId = (manager && body.user_id) ? body.user_id : user.id;
-                await client.query("UPDATE brief_duty SET driving = $1 WHERE saved_brief_id = $2 AND user_id = $3", [body.driving === true, id, targetUserId]);
+                const updated = await client.query("UPDATE brief_duty SET driving = $1 WHERE saved_brief_id = $2 AND user_id = $3 AND ended_at IS NULL", [body.driving === true, id, targetUserId]);
+                if (!updated.rowCount) throw Object.assign(new Error("Not found"), { status: 404 });
             } else if (action === "shift") {
                 if (!manager && !user.permissions.update_brief) throw Object.assign(new Error("Forbidden"), { status: 403 });
                 if (!manager) {
@@ -444,29 +579,80 @@ export async function POST(request: Request) {
                     "SELECT id, name FROM shift WHERE id = $1 AND company_id = $2 AND archived IS NOT TRUE AND (department_id IS NULL OR department_id = $3)",
                     [body.shift_id, user.company_id, b.department_id]
                 );
-                if (!shift.rows.length) throw Object.assign(new Error("invalid_recipient"), { status: 400 });
+                if (!shift.rows.length) throw Object.assign(new Error("invalid_shift"), { status: 400 });
                 const targetUserId = (manager && body.user_id) ? body.user_id : user.id;
-                await client.query("UPDATE brief_duty SET shift_id = $1, shift = $2 WHERE saved_brief_id = $3 AND user_id = $4", [shift.rows[0].id, shift.rows[0].name, id, targetUserId]);
+                const updatedDuty = await client.query("UPDATE brief_duty SET shift_id = $1, shift = $2 WHERE saved_brief_id = $3 AND user_id = $4 AND ended_at IS NULL", [shift.rows[0].id, shift.rows[0].name, id, targetUserId]);
+                if (!updatedDuty.rowCount) throw Object.assign(new Error("Not found"), { status: 404 });
                 await client.query("UPDATE saved_brief SET shift_id = $1, shift = $2 WHERE id = $3 AND lead_id = $4", [shift.rows[0].id, shift.rows[0].name, id, targetUserId]);
             } else if (action === "add_task") {
                 const t = body.task;
-                await client.query(`
-                    INSERT INTO saved_task (id, text, task_type, checked, roll_to_next_brief, saved_brief_id, company_id, user_id, created_at)
-                    VALUES ($1, $2, $3, false, $4, $5, $6, $7, $8) ON CONFLICT (id) DO NOTHING
-                `, [t.id, t.text, t.task_type, t.roll_to_next_brief === true, id, user.company_id, user.id, t.created_at]);
+                const assignedToUserId = await resolveTaskAssignee(client, t?.assigned_to_user_id, user.company_id);
+                const insertedTask = await client.query(`
+                    INSERT INTO saved_task (id, text, task_type, checked, roll_to_next_brief, saved_brief_id, company_id, user_id, assigned_to_user_id, created_at)
+                    VALUES ($1, $2, $3, false, $4, $5, $6, $7, $8, $9) ON CONFLICT (id) DO NOTHING
+                    RETURNING id
+                `, [t.id, t.text, t.task_type, t.roll_to_next_brief === true, id, user.company_id, user.id, assignedToUserId, t.created_at]);
                 if (typeof t?.text === "string") textsToTranslate.push(t.text);
+                if (insertedTask.rows.length && assignedToUserId && assignedToUserId !== user.id) {
+                    pendingNotifications.push(buildTaskAssignedNotification({
+                        briefId: id,
+                        briefDate: String(b.date ?? ""),
+                        departmentId: String(b.department_id),
+                        departmentName: String(b.department_name ?? "Department"),
+                        taskId: String(t.id),
+                        taskText: typeof t?.text === "string" ? t.text : "",
+                        taskType: String(t?.task_type ?? ""),
+                        actorId: user.id,
+                        actorName: user.name,
+                        assigneeId: assignedToUserId,
+                    }));
+                }
             } else if (action === "task") {
                 const t = body.task;
+                const hasAssignedTo = Object.prototype.hasOwnProperty.call(t ?? {}, "assigned_to_user_id");
+                const nextAssignedTo = hasAssignedTo
+                    ? await resolveTaskAssignee(client, t.assigned_to_user_id, user.company_id)
+                    : null;
                 const changed = await client.query(`
-                    UPDATE saved_task SET checked = COALESCE($1::boolean, checked),
-                        roll_to_next_brief = COALESCE($2::boolean, roll_to_next_brief),
-                        text = COALESCE($6::text, text), task_type = COALESCE($7::text, task_type)
-                    WHERE id = $3
-                        AND saved_brief_id = $4 AND company_id = $5
-                        AND (($6::text IS NULL AND $7::text IS NULL) OR user_id = $8::uuid OR $9::boolean) RETURNING id
-                `, [t.checked ?? null, t.roll_to_next_brief ?? null, t.id, id, user.company_id, t.text ?? null, t.task_type ?? null, user.id, manager]);
+                    WITH previous AS (
+                        SELECT id, assigned_to_user_id
+                        FROM saved_task
+                        WHERE id = $3 AND saved_brief_id = $4 AND company_id = $5
+                    ),
+                    updated AS (
+                        UPDATE saved_task SET checked = COALESCE($1::boolean, checked),
+                            roll_to_next_brief = COALESCE($2::boolean, roll_to_next_brief),
+                            text = COALESCE($6::text, text), task_type = COALESCE($7::text, task_type),
+                            assigned_to_user_id = CASE WHEN $10::boolean THEN $11::uuid ELSE assigned_to_user_id END
+                        WHERE id = $3
+                            AND saved_brief_id = $4 AND company_id = $5
+                            AND (($6::text IS NULL AND $7::text IS NULL AND NOT $10::boolean) OR user_id = $8::uuid OR $9::boolean)
+                        RETURNING id, text, task_type, assigned_to_user_id
+                    )
+                    SELECT u.id, u.text, u.task_type, u.assigned_to_user_id,
+                        p.assigned_to_user_id AS prev_assigned_to_user_id
+                    FROM updated u
+                    LEFT JOIN previous p ON p.id = u.id
+                `, [t.checked ?? null, t.roll_to_next_brief ?? null, t.id, id, user.company_id, t.text ?? null, t.task_type ?? null, user.id, manager, hasAssignedTo, nextAssignedTo]);
                 if (!changed.rows.length) throw Object.assign(new Error("Not found"), { status: 404 });
                 if (typeof t?.text === "string") textsToTranslate.push(t.text);
+                const updatedRow = changed.rows[0];
+                const currentAssigneeId: string | null = updatedRow.assigned_to_user_id ? String(updatedRow.assigned_to_user_id) : null;
+                const prevAssigneeId: string | null = updatedRow.prev_assigned_to_user_id ? String(updatedRow.prev_assigned_to_user_id) : null;
+                if (hasAssignedTo && currentAssigneeId && currentAssigneeId !== prevAssigneeId && currentAssigneeId !== user.id) {
+                    pendingNotifications.push(buildTaskAssignedNotification({
+                        briefId: id,
+                        briefDate: String(b.date ?? ""),
+                        departmentId: String(b.department_id),
+                        departmentName: String(b.department_name ?? "Department"),
+                        taskId: String(updatedRow.id),
+                        taskText: typeof updatedRow.text === "string" ? updatedRow.text : "",
+                        taskType: String(updatedRow.task_type ?? ""),
+                        actorId: user.id,
+                        actorName: user.name,
+                        assigneeId: currentAssigneeId,
+                    }));
+                }
             } else if (action === "delete_task") {
                 const taskId = body.task_id;
                 const deleted = await client.query(`
@@ -643,13 +829,50 @@ export async function POST(request: Request) {
                 }
                 const briefDateParam = b.date ? `&date=${b.date.split("-").reverse().join("-")}` : "";
                 const briefUrl = `/daily-brief?brief_id=${id}&finding_id=${encodeURIComponent(finding.id)}${briefDateParam}&department_id=${b.department_id}`;
-                if (updatedBrief.rows.length && Array.isArray(body.mentioned_user_ids)) {
-                    for (const userId of body.mentioned_user_ids) {
-                        if (typeof userId === "string" && userId !== user.id
-                            && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(userId)) {
-                            findingPushNotices.push({ userId, kind: "mention", url: briefUrl });
-                        }
-                    }
+                const deptName = String(b.department_name ?? "Department");
+                const mentionedIds: string[] = updatedBrief.rows.length && Array.isArray(body.mentioned_user_ids)
+                    ? Array.from(new Set<string>(
+                        (body.mentioned_user_ids as unknown[]).filter((uid): uid is string =>
+                            typeof uid === "string" && uid !== user.id
+                            && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(uid)
+                        )
+                    ))
+                    : [];
+                if (mentionedIds.length) {
+                    const shortDesc = description.length > 220 ? `${description.slice(0, 217)}...` : description;
+                    pendingNotifications.push({
+                        eventKey: "mention_finding",
+                        recipientUserIds: mentionedIds,
+                        actorUserId: user.id,
+                        title: `${user.name} mentioned you in a Finding`,
+                        body: `${deptName} (${b.date}): ${shortDesc}`,
+                        emailSubject: `Daily Brief | ${user.name} mentioned you in a Finding (${deptName})`,
+                        ctaLabel: "Open Finding",
+                        url: briefUrl,
+                        details: [
+                            { label: "Department", value: deptName },
+                            { label: "Date", value: String(b.date) },
+                            { label: "Mentioned by", value: user.name },
+                        ],
+                        chat: {
+                            fromUserId: user.id,
+                            text: `INFO: ${user.name} mentioned you in a Finding (${deptName}, ${b.date}): "${shortDesc}" ${briefUrl}`,
+                        },
+                        localized: {
+                            en: {
+                                title: `${user.name} mentioned you in a Finding`,
+                                body: `${deptName} (${b.date}): ${shortDesc}`,
+                                emailSubject: `Daily Brief | ${user.name} mentioned you in a Finding (${deptName})`,
+                                ctaLabel: "Open Finding",
+                            },
+                            es: {
+                                title: `${user.name} te mencionó en un hallazgo`,
+                                body: `${deptName} (${b.date}): ${shortDesc}`,
+                                emailSubject: `Daily Brief | ${user.name} te mencionó en un hallazgo (${deptName})`,
+                                ctaLabel: "Ver hallazgo",
+                            },
+                        },
+                    });
                 }
                 if (sendToTracker && updatedBrief.rows.length > 0) {
                     const severityMap: Record<string, string> = { info: "Low", moderate: "Med", high: "High" };
@@ -680,17 +903,56 @@ export async function POST(request: Request) {
                         finding.id
                     ]);
                     if (assignedToUserId && assignedToUserId !== user.id) {
-                        findingPushNotices.push({ userId: assignedToUserId, kind: "responsible", url: "/action-tracker" });
+                        const issueUrl = `/action-tracker?issue_id=${encodeURIComponent(String(actionTrackerId))}`;
                         await client.query(`
                             INSERT INTO chat (from_user, to_user, text, read, timestamp, company_id)
                             VALUES ($1, $2, $3, false, clock_timestamp(), $4)
                         `, [
                             user.id,
                             assignedToUserId,
-                            `INFO: ${user.name} assigned an Action Tracker issue to you (${category}, ${severityMap[f.type]}): ${description} ${briefUrl}`,
+                            `INFO: ${user.name} assigned an Action Tracker issue to you (${category}, ${severityMap[f.type]}): ${description} ${issueUrl}`,
                             user.company_id
                         ]);
+                        pendingNotifications.push({
+                            eventKey: "at_assigned",
+                            recipientUserIds: [assignedToUserId],
+                            actorUserId: user.id,
+                            title: `Assigned as Responsible (${severityMap[f.type]})`,
+                            body: `${user.name} assigned an Action Tracker issue to you in ${deptName}: ${description}`,
+                            emailSubject: `Daily Brief | Assigned as Responsible (${category}, ${severityMap[f.type]})`,
+                            ctaLabel: "Open Action Tracker",
+                            url: issueUrl,
+                            tone: f.type === "high" ? "danger" : "warning",
+                            details: [
+                                { label: "Department", value: deptName },
+                                { label: "Category", value: String(category ?? "") },
+                                { label: "Priority", value: severityMap[f.type] },
+                                { label: "Assigned by", value: user.name },
+                            ],
+                            localized: {
+                                en: {
+                                    title: `Assigned as Responsible (${severityMap[f.type]})`,
+                                    body: `${user.name} assigned an Action Tracker issue to you in ${deptName}: ${description}`,
+                                    ctaLabel: "Open Action Tracker",
+                                },
+                                es: {
+                                    title: `Asignado como responsable (${severityMap[f.type]})`,
+                                    body: `${user.name} te asignó un caso en Action Tracker en ${deptName}: ${description}`,
+                                    ctaLabel: "Abrir Action Tracker",
+                                },
+                            },
+                        });
                     }
+                }
+                if (updatedBrief.rows.length && f.type === "high") {
+                    highSeverityFindingAlert = {
+                        departmentId: String(b.department_id),
+                        departmentName: deptName,
+                        description,
+                        url: briefUrl,
+                        findingId: String(finding.id),
+                        excludeIds: [user.id, ...(assignedToUserId ? [assignedToUserId] : []), ...mentionedIds],
+                    };
                 }
             } else if (action === "edit_finding" || action === "delete_finding") {
                 const findingId = String((action === "edit_finding" ? body.finding?.id : body.finding_id) ?? "");
@@ -754,7 +1016,93 @@ export async function POST(request: Request) {
         `, [id]);
         await client.query("COMMIT");
         inTransaction = false;
-        if (findingPushNotices.length) schedulePush(user.company_id, findingPushNotices);
+        if (highSeverityFindingAlert) {
+            const managers = await getCompanyManagerIds(user.company_id, { departmentId: highSeverityFindingAlert.departmentId });
+            const exclude = new Set(highSeverityFindingAlert.excludeIds);
+            const targetManagers = managers.filter((mid) => !exclude.has(mid));
+            if (targetManagers.length) {
+                pendingNotifications.push({
+                    eventKey: "finding_high_severity",
+                    recipientUserIds: targetManagers,
+                    actorUserId: user.id,
+                    title: `High-priority Finding (${highSeverityFindingAlert.departmentName})`,
+                    body: `${user.name} logged a High-priority finding: ${highSeverityFindingAlert.description}`,
+                    emailSubject: `Daily Brief | High-priority Finding in ${highSeverityFindingAlert.departmentName}`,
+                    ctaLabel: "Review Finding",
+                    url: highSeverityFindingAlert.url,
+                    tone: "danger",
+                    details: [
+                        { label: "Department", value: highSeverityFindingAlert.departmentName },
+                        { label: "Reported by", value: user.name },
+                        { label: "Priority", value: "High" },
+                    ],
+                    localized: {
+                        en: {
+                            title: `High-priority Finding (${highSeverityFindingAlert.departmentName})`,
+                            body: `${user.name} logged a High-priority finding: ${highSeverityFindingAlert.description}`,
+                            ctaLabel: "Review Finding",
+                        },
+                        es: {
+                            title: `Hallazgo de alta prioridad (${highSeverityFindingAlert.departmentName})`,
+                            body: `${user.name} registró un hallazgo de alta prioridad: ${highSeverityFindingAlert.description}`,
+                            ctaLabel: "Ver hallazgo",
+                        },
+                    },
+                });
+            }
+        }
+        if (outOfRangeAlert) {
+            const [managers, leads] = await Promise.all([
+                getCompanyManagerIds(user.company_id, { departmentId: outOfRangeAlert.departmentId }),
+                getDepartmentLeadIds(user.company_id, outOfRangeAlert.departmentId),
+            ]);
+            const rangeText = outOfRangeAlert.targetFrom != null && outOfRangeAlert.targetTo != null
+                ? `${outOfRangeAlert.targetFrom} – ${outOfRangeAlert.targetTo}`
+                : outOfRangeAlert.targetFrom != null
+                    ? `≥ ${outOfRangeAlert.targetFrom}`
+                    : `≤ ${outOfRangeAlert.targetTo}`;
+            const recipients = [...new Set([...managers, ...leads])];
+            if (recipients.length) {
+                pendingNotifications.push({
+                    eventKey: "report_metric_out_of_range",
+                    recipientUserIds: recipients,
+                    actorUserId: null,
+                    title: `Metric outside target: ${outOfRangeAlert.reportName}`,
+                    body: `${outOfRangeAlert.departmentName}: entered ${outOfRangeAlert.value} (target: ${rangeText}) by ${user.name}.`,
+                    emailSubject: `Daily Brief | Out-of-target metric: ${outOfRangeAlert.reportName} (${outOfRangeAlert.departmentName})`,
+                    ctaLabel: "Open Daily Brief",
+                    url: outOfRangeAlert.url,
+                    tone: "danger",
+                    tag: `report_target:${outOfRangeAlert.reportId}`,
+                    emailCooldownKey: `report_target:${outOfRangeAlert.reportId}`,
+                    emailCooldownMinutes: 30,
+                    details: [
+                        { label: "Report", value: outOfRangeAlert.reportName },
+                        { label: "Department", value: outOfRangeAlert.departmentName },
+                        { label: "Entered value", value: outOfRangeAlert.value },
+                        { label: "Target range", value: rangeText },
+                        { label: "Submitted by", value: user.name },
+                    ],
+                    chat: {
+                        fromUserId: user.id,
+                        text: `INFO: Report "${outOfRangeAlert.reportName}" (${outOfRangeAlert.departmentName}) metric ${outOfRangeAlert.value} is outside target range (${rangeText}). ${outOfRangeAlert.url}`,
+                    },
+                    localized: {
+                        en: {
+                            title: `Metric outside target: ${outOfRangeAlert.reportName}`,
+                            body: `${outOfRangeAlert.departmentName}: entered ${outOfRangeAlert.value} (target: ${rangeText}) by ${user.name}.`,
+                            ctaLabel: "Open Daily Brief",
+                        },
+                        es: {
+                            title: `Métrica fuera de objetivo: ${outOfRangeAlert.reportName}`,
+                            body: `${outOfRangeAlert.departmentName}: se ingresó ${outOfRangeAlert.value} (objetivo: ${rangeText}) por ${user.name}.`,
+                            ctaLabel: "Abrir Daily Brief",
+                        },
+                    },
+                });
+            }
+        }
+        if (pendingNotifications.length) scheduleNotifications(user.company_id, pendingNotifications);
         if (textsToTranslate.length) scheduleTranslations(user.company_id, textsToTranslate);
         const briefs = await getBriefs(user, { id });
         return NextResponse.json({ success: true, brief: briefs[0] });

@@ -3,7 +3,7 @@ import type { CompanyDayOff, Department, Finding, Report, SavedBrief, Shift, Tim
 import { hasDepartmentEmployees } from "./dashboardActivity";
 
 export type AttentionSeverity = "critical" | "warning" | "info";
-export type AttentionType = "uncovered" | "not_started" | "not_closed" | "unassigned" | "overdue" | "handoff" | "finding";
+export type AttentionType = "uncovered" | "not_started" | "not_closed" | "unassigned" | "overdue" | "handoff" | "finding" | "ppoh_mention";
 
 export interface AttentionAlert {
   id: string;
@@ -19,10 +19,19 @@ export interface AttentionAlert {
   fromName?: string;
   toName?: string;
   requestedAt?: string | null;
+  ppohMention?: {
+    logId: string;
+    url: string;
+    title: string;
+    body: string;
+    actorName?: string;
+    employeeName?: string;
+    departmentName?: string;
+  };
 }
 
 const SEVERITY_ORDER: Record<AttentionSeverity, number> = { critical: 0, warning: 1, info: 2 };
-const TYPE_ORDER: Record<AttentionType, number> = { uncovered: 0, finding: 1, not_started: 2, not_closed: 3, overdue: 4, unassigned: 5, handoff: 6 };
+const TYPE_ORDER: Record<AttentionType, number> = { uncovered: 0, finding: 1, not_started: 2, not_closed: 3, overdue: 4, unassigned: 5, handoff: 6, ppoh_mention: 7 };
 
 export function buildAttentionAlerts(
   briefs: SavedBrief[],

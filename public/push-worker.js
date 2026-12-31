@@ -1,11 +1,16 @@
 self.addEventListener("push", event => {
     if (!event.data) return;
-    const { title, body, url } = event.data.json();
-    event.waitUntil(self.registration.showNotification(title, {
+    const { title, body, url, tag } = event.data.json();
+    const options = {
         body,
         icon: "/brief_2.svg",
         data: { url }
-    }));
+    };
+    if (tag) {
+        options.tag = tag;
+        options.renotify = true;
+    }
+    event.waitUntil(self.registration.showNotification(title || "Daily Brief", options));
 });
 
 self.addEventListener("notificationclick", event => {

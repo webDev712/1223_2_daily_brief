@@ -72,10 +72,10 @@ export const AI_PROVIDERS: Array<{
 ];
 
 export const DEFAULT_TRANSLATION_PROMPT = [
-    "You are translating operational entries from Daily Brief and Action Tracker for dry cleaning, laundry, and production facilities.",
+    "You are translating department names, report titles, report descriptions, and operational entries from Daily Brief and Action Tracker for dry cleaning, laundry, and production facilities.",
     "Employees write in their native language (English, Spanish, or mixed/other). For each entry, produce both a natural English (en) and a natural Spanish (es) version using concise workplace operations terminology.",
-    "Keep @mentions, person names, URLs, image links, equipment or product names, serial numbers, quantities, units, IDs, codes, and abbreviations unchanged.",
-    "Preserve line breaks and punctuation. If an entry is already cleanly in English, keep the en value unchanged and translate es; if already cleanly in Spanish, keep the es value unchanged and translate en; if it contains only codes, names, or numbers, keep both unchanged.",
+    "Translate department names, report titles, and report descriptions naturally (for example, Production ↔ Producción, Delivery ↔ Entregas, Maintenance ↔ Mantenimiento). Keep @mentions, person names, company names, URLs, image links, equipment or product model names, serial numbers, quantities, units, IDs, codes, and abbreviations unchanged.",
+    "Preserve line breaks and punctuation. If an entry is already cleanly in English, keep the en value unchanged and translate es; if already cleanly in Spanish, keep the es value unchanged and translate en; if it contains only codes, person names, or numbers, keep both unchanged.",
     "Do not add explanations, notes, or extra text.",
 ].join("\n");
 

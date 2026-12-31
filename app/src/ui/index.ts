@@ -9,5 +9,7 @@ export type { TabOption } from "./SegmentedTabs";
 export { PageHeader } from "./PageHeader";
 export { Modal } from "./Modal";
 export { Switch } from "./Switch";
+export { Checkbox } from "./Checkbox";
+export type { CheckboxProps } from "./Checkbox";
 export { SearchSelect } from "./SearchSelect";
 export type { SearchSelectOption } from "./SearchSelect";

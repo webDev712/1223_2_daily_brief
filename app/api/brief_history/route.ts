@@ -4,11 +4,13 @@ import { ensureDepartmentBrief, ensureTimeOffBriefs, getBriefCalendarSummary, ge
 import sql, { pool } from "@/lib/db";
 import { companyDate } from "@/lib/date";
 import { syncInvenassetMaintenanceTasks } from "@/lib/invenasset";
+import { ensureNotificationSchema } from "@/lib/notifications";
 
 export async function GET(request: Request) {
     try {
         const user = await getCurrentUser();
         if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+        await ensureNotificationSchema();
         const { searchParams } = new URL(request.url);
         const filters = {
             from: searchParams.get("date_from"),

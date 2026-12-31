@@ -28,9 +28,9 @@ import "react-date-range/dist/theme/default.css";
 import { toast } from "sonner";
 import Loader from "@/app/src/components/Loader";
 import MentionsHelper from "@/app/src/components/MentionsHelper";
-import { sendMessageGlobal } from "@/app/src/components/Chat";
 import { useDate } from "@/app/src/components/DateContext";
 import { useUser } from "@/app/src/components/UserProvider";
+import { useTextTranslations } from "@/app/src/hooks/useTextTranslations";
 import { Department, ProductionRow, SavedBrief, User } from "@/lib/types";
 import { Badge, Button, Modal, PageHeader, SearchSelect, SearchSelectOption, SegmentedTabs } from "@/app/src/ui";
 import { PRODUCTION_DASHBOARD_LEGACY_UI } from "./productionDashboardConfig";
@@ -163,6 +163,16 @@ function ProductionContent() {
 
   const paramDate = searchParams.get("date");
   const paramEmployeeId = searchParams.get("employee_id");
+  const paramRowId = searchParams.get("row_id");
+  const openedParamRowRef = useRef<string | null>(null);
+
+  const parsedParamDate = useMemo(() => {
+    if (!paramDate) return null;
+    const iso = /^\d{4}-\d{2}-\d{2}$/.test(paramDate)
+      ? parse(paramDate, "yyyy-MM-dd", new Date())
+      : parse(paramDate, "MM-dd-yyyy", new Date());
+    return Number.isNaN(iso.getTime()) ? null : iso;
+  }, [paramDate]);
 
   const todayDate = useMemo(
     () => parse(todayString, "yyyy-MM-dd", new Date()),
@@ -184,10 +194,10 @@ function ProductionContent() {
   const [showPpohInfo, setShowPpohInfo] = useState(false);
 
   const [dateFrom, setDateFrom] = useState<Date>(() =>
-    paramDate ? parse(paramDate, "MM-dd-yyyy", new Date()) : yesterdayDate
+    parsedParamDate ?? yesterdayDate
   );
   const [dateTo, setDateTo] = useState<Date>(() =>
-    paramDate ? parse(paramDate, "MM-dd-yyyy", new Date()) : yesterdayDate
+    parsedParamDate ?? yesterdayDate
   );
   const [showDateRange, setShowDateRange] = useState(false);
   const [draftRange, setDraftRange] = useState<Range>({
@@ -325,6 +335,15 @@ function ProductionContent() {
     return Array.from(names).sort((a, b) => a.localeCompare(b));
   }, [departments, smrtDepartments]);
 
+  const translatableTexts = useMemo(() => {
+    const items: string[] = [];
+    for (const dep of departments) {
+      if (dep.name) items.push(dep.name);
+    }
+    return items;
+  }, [departments]);
+  const tr = useTextTranslations(translatableTexts);
+
   const currentWindowDates = useMemo(() => {
     const list: Date[] = [];
     for (let i = periodInt; i >= 0; i -= 1) {
@@ -430,8 +449,8 @@ function ProductionContent() {
   }, [ppohRows, smrtEmployees]);
 
   const departmentSelectOptions = useMemo<SearchSelectOption[]>(
-    () => departmentFilterOptions.map((dep) => ({ value: dep, label: dep })),
-    [departmentFilterOptions]
+    () => departmentFilterOptions.map((dep) => ({ value: dep, label: tr(dep) })),
+    [departmentFilterOptions, tr]
   );
 
   const employeeSelectOptions = useMemo<SearchSelectOption[]>(() => {
@@ -558,6 +577,19 @@ function ProductionContent() {
     setNoteModalRowId(row.id);
   };
 
+  useEffect(() => {
+    if (!paramRowId || openedParamRowRef.current === paramRowId || !ppohRows.length) return;
+    const target = ppohRows.find((r) => String(r.id) === paramRowId);
+    if (!target) return;
+    openedParamRowRef.current = paramRowId;
+    setActiveTab("employees");
+    setNoteDrafts((prev) => ({
+      ...prev,
+      [target.id]: prev[target.id] ?? target.notes ?? "",
+    }));
+    setNoteModalRowId(target.id);
+  }, [paramRowId, ppohRows]);
+
   const syncMentionedUsersForRow = (rowId: string, text: string) => {
     const ids = users.filter((u) => text.includes(`@${u.name}`)).map((u) => u.id);
     setMentionedUsersByRow((prev) => ({ ...prev, [rowId]: ids }));
@@ -565,12 +597,17 @@ function ProductionContent() {
 
   const handleSaveRowNotes = async (row: ProductionRow) => {
     const draft = noteDrafts[row.id] ?? row.notes ?? "";
+    const mentionedIds = (mentionedUsersByRow[row.id] || []).filter((uid) => uid !== user.id);
     setSavingRowId(row.id);
     try {
       const res = await fetch("/api/ppohMaster", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: row.id, notes: draft }),
+        body: JSON.stringify({
+          id: row.id,
+          notes: draft,
+          ...(mentionedIds.length ? { mentioned_user_ids: mentionedIds } : {}),
+        }),
       });
       if (!res.ok) {
         toast.error(t("toasts.saveNotesFailed"));
@@ -582,34 +619,7 @@ function ProductionContent() {
       );
       toast.success(t("toasts.notesUpdated"));
 
-      const mentionedIds = mentionedUsersByRow[row.id] || [];
       if (mentionedIds.length > 0) {
-        mentionedIds.forEach((userId) => {
-          if (userId !== user.id) {
-            sendMessageGlobal(
-              {
-                text: t("table.mentionedNotification", {
-                  date: row.date,
-                  employee: row.employee_name,
-                  department: row.department,
-                  pieces: row.pieces,
-                  value: row.value,
-                  hours: row.hours,
-                  ppoh: row.ppoh,
-                  targetPpoh: row.target_ppoh,
-                  delta: row.delta_ppoh > 0 ? `+${row.delta_ppoh}` : row.delta_ppoh,
-                  efficiency: row.efficiency,
-                  notes: draft || "-",
-                }),
-                from_user: user.id,
-                to_user: userId,
-                timestamp: new Date(),
-              },
-              user,
-              users.find((u) => u.id === userId)
-            );
-          }
-        });
         setMentionedUsersByRow((prev) => ({ ...prev, [row.id]: [] }));
       }
       setNoteModalRowId(null);
@@ -629,7 +639,7 @@ function ProductionContent() {
         t("csv.notClosed"),
       ];
       const lines = displayedDepartmentRows.map((row) => [
-        csvCell(row.department.name),
+        csvCell(tr(row.department.name)),
         ...row.cells.map((cell) =>
           csvCell(cell.state === "off" ? t("csv.off") : cell.pct !== null ? `${cell.pct}%` : "—")
         ),
@@ -993,12 +1003,12 @@ function ProductionContent() {
                 {deptKpiStats.notClosedDepts.length > 0 ? (
                   <>
                     <Badge tone="danger">
-                      {`${deptKpiStats.notClosedDepts[0].department.name} ${deptKpiStats.notClosedDepts[0].notClosedCount}`}
+                      {`${tr(deptKpiStats.notClosedDepts[0].department.name)} ${deptKpiStats.notClosedDepts[0].notClosedCount}`}
                     </Badge>
                     <span className={styles.kpiMeta}>
                       {deptKpiStats.notClosedDepts
                         .slice(1, 4)
-                        .map((d) => `${d.department.name} ${d.notClosedCount}`)
+                        .map((d) => `${tr(d.department.name)} ${d.notClosedCount}`)
                         .join(" · ")}
                     </span>
                   </>
@@ -1049,12 +1059,12 @@ function ProductionContent() {
                 {deptKpiStats.flaggedDepts.length > 0 ? (
                   <>
                     <Badge tone="warning">
-                      {`${deptKpiStats.flaggedDepts[0].department.name} ${deptKpiStats.flaggedDepts[0].flaggedDaysCount}`}
+                      {`${tr(deptKpiStats.flaggedDepts[0].department.name)} ${deptKpiStats.flaggedDepts[0].flaggedDaysCount}`}
                     </Badge>
                     <span className={styles.kpiMeta}>
                       {deptKpiStats.flaggedDepts
                         .slice(1, 3)
-                        .map((d) => `${d.department.name} ${d.flaggedDaysCount}`)
+                        .map((d) => `${tr(d.department.name)} ${d.flaggedDaysCount}`)
                         .join(" · ")}
                     </span>
                   </>
@@ -1087,7 +1097,7 @@ function ProductionContent() {
               <div className={styles.kpiValueRow}>
                 <span className={`${styles.kpiStat} ${styles.kpiStatText}`}>
                   {deptKpiStats.lowestDept
-                    ? deptKpiStats.lowestDept.department.name
+                    ? tr(deptKpiStats.lowestDept.department.name)
                     : t("v2.kpi.allOnTrack")}
                 </span>
                 {deptKpiStats.lowestDept?.avgPct !== null && deptKpiStats.lowestDept && (
@@ -1200,8 +1210,8 @@ function ProductionContent() {
 
                   {displayedDepartmentRows.map((row) => (
                     <div key={row.department.id} className={styles.heatmapRow}>
-                      <div className={styles.heatmapDeptName} title={row.department.name}>
-                        {row.department.name}
+                      <div className={styles.heatmapDeptName} title={tr(row.department.name)}>
+                        {tr(row.department.name)}
                       </div>
 
                       {row.cells.map((cell) => {
@@ -1222,7 +1232,7 @@ function ProductionContent() {
                         }
 
                         const tooltipParts = [
-                          `${cell.departmentName} · ${format(cell.dateObj, "MMM d", {
+                          `${tr(cell.departmentName)} · ${format(cell.dateObj, "MMM d", {
                             locale: dfLocale,
                           })}`,
                           cell.state === "off"

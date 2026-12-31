@@ -48,9 +48,10 @@ jobs:
           cp -a .next/static/. "$staging/.next/static/"
           cp deploy/ecosystem.config.cjs "$staging/ecosystem.config.cjs"
           cp deploy/sync-ppoh.mjs "$staging/sync-ppoh.mjs"
+          cp deploy/run-notifications-cron.mjs "$staging/run-notifications-cron.mjs"
           tar --exclude='.env*' --exclude='*/.env*' --exclude='.git' --exclude='*.dump' --exclude='*.sql' \
               --exclude='public/uploads' -czf "$RUNNER_TEMP/dailybrief-release.tar.gz" \
-              -C "$staging" server.js package.json node_modules .next public ecosystem.config.cjs sync-ppoh.mjs
+              -C "$staging" server.js package.json node_modules .next public ecosystem.config.cjs sync-ppoh.mjs run-notifications-cron.mjs
           printf 'Archive size: '
           du -h "$RUNNER_TEMP/dailybrief-release.tar.gz"
       - name: Deploy verified release through SSH

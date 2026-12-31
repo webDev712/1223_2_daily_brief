@@ -2,6 +2,7 @@ import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { pool } from "@/lib/db";
 import { invenassetConfig } from "@/lib/invenasset";
+import { scheduleNotifications } from "@/lib/notifications";
 
 export async function POST(request: NextRequest, {params}: {params: Promise<{companyId: string}>}) {
     const {companyId} = await params;
@@ -52,10 +53,28 @@ export async function POST(request: NextRequest, {params}: {params: Promise<{com
                                 await client.query(`UPDATE daily_log SET status='Resolved', date_resolved=COALESCE(date_resolved, clock_timestamp()) WHERE id=$1::uuid AND company_id=$2::uuid`, [event.source_id, companyId]);
                             }
                         } else if (typeof event.remaining_open !== "number" || event.remaining_open <= 0) {
-                            await client.query(`
+                            const resolved = await client.query(`
                                 UPDATE daily_log SET status='Resolved', date_resolved=to_timestamp($1)
-                                WHERE id=$2::uuid AND company_id=$3::uuid
+                                WHERE id=$2::uuid AND company_id=$3::uuid AND status IS DISTINCT FROM 'Resolved'
+                                RETURNING id, user_id, assigned_to_user_id, text
                             `, [event.ordered_at, event.source_id, companyId]);
+                            await client.query("COMMIT");
+                            if (resolved.rows.length) {
+                                const row = resolved.rows[0];
+                                const recipients = [row.user_id, row.assigned_to_user_id].filter(Boolean);
+                                if (recipients.length) {
+                                    scheduleNotifications(companyId, [{
+                                        eventKey: "at_status_resolved",
+                                        recipientUserIds: recipients,
+                                        title: "Supply request resolved (InvenAsset)",
+                                        body: String(row.text || "Your supply request was marked as Ordered."),
+                                        ctaLabel: "Open Action Tracker",
+                                        url: `/action-tracker?issue_id=${encodeURIComponent(String(row.id))}`,
+                                        tone: "success",
+                                    }]);
+                                }
+                            }
+                            return NextResponse.json({success: true});
                         }
                         await client.query("COMMIT");
                         return NextResponse.json({success: true});
@@ -120,7 +139,28 @@ export async function POST(request: NextRequest, {params}: {params: Promise<{com
             if (removeActionLog) {
                 await client.query(`DELETE FROM daily_log WHERE company_id=$1 AND saved_brief_id=$2 AND finding_id=$3`, [companyId, briefId, event.source_id]);
             } else if (resolveActionLogTs !== null) {
-                await client.query(`UPDATE daily_log SET status='Resolved', date_resolved=to_timestamp($1) WHERE company_id=$2 AND saved_brief_id=$3 AND finding_id=$4`, [resolveActionLogTs, companyId, briefId, event.source_id]);
+                const resolved = await client.query(`
+                    UPDATE daily_log SET status='Resolved', date_resolved=to_timestamp($1)
+                    WHERE company_id=$2 AND saved_brief_id=$3 AND finding_id=$4 AND status IS DISTINCT FROM 'Resolved'
+                    RETURNING id, user_id, assigned_to_user_id, text
+                `, [resolveActionLogTs, companyId, briefId, event.source_id]);
+                await client.query("COMMIT");
+                if (resolved.rows.length) {
+                    const row = resolved.rows[0];
+                    const recipients = [row.user_id, row.assigned_to_user_id].filter(Boolean);
+                    if (recipients.length) {
+                        scheduleNotifications(companyId, [{
+                            eventKey: "at_status_resolved",
+                            recipientUserIds: recipients,
+                            title: "Supply request resolved (InvenAsset)",
+                            body: String(row.text || "Your supply request was marked as Ordered."),
+                            ctaLabel: "Open Action Tracker",
+                            url: `/action-tracker?issue_id=${encodeURIComponent(String(row.id))}`,
+                            tone: "success",
+                        }]);
+                    }
+                }
+                return NextResponse.json({success: true});
             }
             await client.query("COMMIT");
             return NextResponse.json({success: true});
@@ -142,10 +182,28 @@ export async function POST(request: NextRequest, {params}: {params: Promise<{com
                             DELETE FROM daily_log WHERE id=$1::uuid AND company_id=$2::uuid
                         `, [event.source_id, companyId]);
                     } else {
-                        await client.query(`
+                        const resolved = await client.query(`
                             UPDATE daily_log SET status='Resolved', date_resolved=to_timestamp($1)
-                            WHERE id=$2::uuid AND company_id=$3::uuid
+                            WHERE id=$2::uuid AND company_id=$3::uuid AND status IS DISTINCT FROM 'Resolved'
+                            RETURNING id, user_id, assigned_to_user_id, text
                         `, [event.resolved_at, event.source_id, companyId]);
+                        await client.query("COMMIT");
+                        if (resolved.rows.length) {
+                            const row = resolved.rows[0];
+                            const recipients = [row.user_id, row.assigned_to_user_id].filter(Boolean);
+                            if (recipients.length) {
+                                scheduleNotifications(companyId, [{
+                                    eventKey: "at_status_resolved",
+                                    recipientUserIds: recipients,
+                                    title: "InvenAsset issue resolved",
+                                    body: String(row.text || "Your InvenAsset issue was marked as Resolved."),
+                                    ctaLabel: "Open Action Tracker",
+                                    url: `/action-tracker?issue_id=${encodeURIComponent(String(row.id))}`,
+                                    tone: "success",
+                                }]);
+                            }
+                        }
+                        return NextResponse.json({success: true});
                     }
                     await client.query("COMMIT");
                     return NextResponse.json({success: true});
@@ -182,11 +240,27 @@ export async function POST(request: NextRequest, {params}: {params: Promise<{com
                 FROM jsonb_array_elements(findings) WITH ORDINALITY entries(item, position)
             ) WHERE id=$3 AND company_id=$4
         `, [event.source_id, result, briefId, companyId]);
-        await client.query(`
+        const resolved = await client.query(`
             UPDATE daily_log SET status='Resolved', date_resolved=to_timestamp($1)
-            WHERE company_id=$2 AND saved_brief_id=$3 AND finding_id=$4
+            WHERE company_id=$2 AND saved_brief_id=$3 AND finding_id=$4 AND status IS DISTINCT FROM 'Resolved'
+            RETURNING id, user_id, assigned_to_user_id, text
         `, [event.resolved_at, companyId, briefId, event.source_id]);
         await client.query("COMMIT");
+        if (resolved.rows.length) {
+            const row = resolved.rows[0];
+            const recipients = [row.user_id, row.assigned_to_user_id].filter(Boolean);
+            if (recipients.length) {
+                scheduleNotifications(companyId, [{
+                    eventKey: "at_status_resolved",
+                    recipientUserIds: recipients,
+                    title: "InvenAsset issue resolved",
+                    body: String(row.text || "Your InvenAsset issue was marked as Resolved."),
+                    ctaLabel: "Open Action Tracker",
+                    url: `/action-tracker?issue_id=${encodeURIComponent(String(row.id))}`,
+                    tone: "success",
+                }]);
+            }
+        }
         return NextResponse.json({success: true});
     } catch (error) {
         await client.query("ROLLBACK");

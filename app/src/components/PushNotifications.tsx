@@ -23,7 +23,15 @@ async function updatePushSettings(body: Record<string, unknown>) {
     return response.json();
 }
 
-export default function PushNotifications({ mode = "popover" }: { mode?: "popover" | "inline" }) {
+export default function PushNotifications({
+    mode = "popover",
+    hideWhenUnavailable = false,
+    wrapperClassName,
+}: {
+    mode?: "popover" | "inline";
+    hideWhenUnavailable?: boolean;
+    wrapperClassName?: string;
+}) {
     const t = useTranslations("Push");
     const locale = useLocale();
     const detailsRef = useRef<HTMLDetailsElement>(null);
@@ -108,10 +116,13 @@ export default function PushNotifications({ mode = "popover" }: { mode?: "popove
     }
 
     if (mode === "inline") {
+        if (hideWhenUnavailable && (status === "loading" || status === "unavailable" || status === "unsupported")) {
+            return null;
+        }
         return (
-            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
-                    <span style={{ fontSize: 13, lineHeight: "19px", fontWeight: 500, color: "var(--db-text-primary)" }}>
+            <div className={wrapperClassName} style={wrapperClassName ? undefined : { display: "flex", flexDirection: "column", gap: 6 }}>
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, width: "100%" }}>
+                    <span style={{ fontSize: 13, lineHeight: "19px", fontWeight: 600, color: "var(--db-text-primary)" }}>
                         {t("onDevice")}
                     </span>
                     <Switch

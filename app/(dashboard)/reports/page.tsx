@@ -23,6 +23,7 @@ import wizardStyles from "./StarterReportsWizard.module.css";
 import { Button, Field, Input, Modal } from "@/app/src/ui";
 import modalStyles from "./ReportModal.module.css";
 import ReportModal, { newSchedule } from "./ReportModal";
+import { useTextTranslations } from "@/app/src/hooks/useTextTranslations";
 
 function createReport(departmentId?: string): Report {
   return {
@@ -344,6 +345,18 @@ export default function Reports() {
 };
   const [reportSearch, setReportSearch] = useState('');
   const deferredSearch = useDeferredValue(reportSearch);
+  const translatableTexts = useMemo(() => {
+    const items: string[] = [];
+    for (const dep of departments) {
+      if (dep.name) items.push(dep.name);
+    }
+    for (const r of reports) {
+      if (r.name) items.push(r.name);
+      if (r.description) items.push(r.description);
+    }
+    return items;
+  }, [departments, reports]);
+  const tr = useTextTranslations(translatableTexts);
   const modalDepartmentId = String(reportToAdd.assigned_to.department.list[0] ?? reportDepartmentId ?? '');
   const toggleAll = (checked: boolean) => {
     setShowAssignedReport((prev: Report | null) => {
@@ -394,8 +407,10 @@ const reportMatchesSearch = (report: Report) => {
   if (filters.schedule && !(report.schedules?.length
     ? report.schedules.some(slot => slot.once_per === filters.schedule)
     : report.once_per === filters.schedule)) return false;
-  return report.name.toLowerCase().includes(deferredSearch.toLowerCase()) ||
-    report.source.toLowerCase().includes(deferredSearch.toLowerCase());
+  const query = deferredSearch.toLowerCase();
+  return report.name.toLowerCase().includes(query) ||
+    tr(report.name).toLowerCase().includes(query) ||
+    report.source.toLowerCase().includes(query);
 };
 
 const toggleDepartment = (
@@ -475,7 +490,7 @@ const toggleDepartment = (
                   ? ids.filter(id => id !== dep.id)
                   : [...ids, dep.id])}
               />
-              <h2>{dep.name}</h2>
+              <h2>{tr(dep.name)}</h2>
               {user?.department === dep.name && (<span>{t("your_department")}</span>)}
               <p>{assigned.length ? t("department_count", {count: reports_filtered.length, shared: reports_without_holder.length}) : t("no_reports")}</p>
               {canEditReports && <button type="button" className="button-w add-report" onClick={(e) => {
@@ -498,7 +513,7 @@ const toggleDepartment = (
                   <div className="report" key={`report_${r.id}`} id={`report_${r.id}`} style={{gridTemplateRows: `repeat(${r.schedules?.length ?? 1}, auto)`}} >
                     <div>
                       <div className="mobile">{t("col_report")}</div>
-                      <div className="show">{r.name}</div>
+                      <div className="show">{tr(r.name)}</div>
                     </div>
                     <div>
                       <div className="mobile">{t("col_source")}</div>
@@ -557,7 +572,7 @@ const toggleDepartment = (
           </div>
         </div>
       </div>)
-  }), [reports, departments, expandedIds, filters, deferredSearch, user, shifts, allUsers, leads, t, canEditReports]);
+  }), [reports, departments, expandedIds, filters, deferredSearch, user, shifts, allUsers, leads, t, canEditReports, tr]);
 return (
     <div className="reports">
       {shiftSlot && (
@@ -585,10 +600,10 @@ return (
       {showConfirmDelete && (
         <div className='confirm delete'>
           <div>
-            <h1>{t("confirm_delete_title", { name: reportToDelete?.name ?? "" })}</h1>
+            <h1>{t("confirm_delete_title", { name: tr(reportToDelete?.name ?? "") })}</h1>
             {(() => {
               const dep_name = departments.find((dep) => dep.id === reportToAdd.assigned_to.department.list[0])?.name
-              if (dep_name) return (<p>{t("board_update", { department: dep_name })}</p>)
+              if (dep_name) return (<p>{t("board_update", { department: tr(dep_name) })}</p>)
             })()}
             <div>
               <div className='button-w' onClick={() => {setShowConfirmDelete(false)}}>{t("cancel")}</div>
@@ -606,6 +621,7 @@ return (
           leads={leads}
           weekDays={weekDays}
           metricLabels={metricLabels}
+          tr={tr}
           onDelete={() => {
             const original = reports.find(report => report.id === reportToAdd.id);
             if (!original || !canEditReports) return;
@@ -631,7 +647,7 @@ return (
       {showAssigned && (
         <div className='confirm assign'>
           <div>
-            <h1>{t("assign_title", { name: showAssignedReport?.name ?? '' })}</h1>
+            <h1>{t("assign_title", { name: tr(showAssignedReport?.name ?? '') })}</h1>
             <div className="select all">
               <div>
                 <label>
@@ -683,7 +699,7 @@ return (
                         )
                       }
                     />
-                    <div>{department.name}</div>
+                    <div>{tr(department.name)}</div>
                   </label>
                 )}
               </div>

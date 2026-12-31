@@ -10,6 +10,7 @@ import {
     setPlatformSetting,
 } from "@/lib/platformAdmin";
 import { escapeHtmlText, getAppBaseUrl, isValidEmail, sanitizeRichHtml } from "@/lib/platformHtml";
+import { isOutboundEmailBlocked } from "@/lib/outboundGuard";
 
 function stripHeaderCrLf(value: string): string {
     return value.replace(/[\r\n]+/g, " ").trim();
@@ -300,14 +301,33 @@ export async function saveMailerConfig(
     return getResolvedMailerConfig();
 }
 
+const EMAIL_TIMEOUT_MS = 15000;
+
+function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+    return new Promise<T>((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error(`${label} timed out after ${ms}ms`)), ms);
+        promise.then(
+            (val) => {
+                clearTimeout(timer);
+                resolve(val);
+            },
+            (err) => {
+                clearTimeout(timer);
+                reject(err);
+            }
+        );
+    });
+}
+
 export async function sendPlatformEmail(params: {
     to: string | string[];
     subject: string;
     html: string;
     text?: string;
 }): Promise<{ ok: boolean; from: string; error?: string }> {
-    if (process.env.NODE_ENV !== "production" || process.env.DISABLE_OUTBOUND_EMAIL === "true") {
-        return { ok: false, from: "disabled", error: "Email delivery is disabled in this environment" };
+    const blockedReason = isOutboundEmailBlocked();
+    if (blockedReason) {
+        return { ok: false, from: "disabled", error: `Outbound email blocked (${blockedReason})` };
     }
     const cfg = await getResolvedMailerConfig();
     const recipients = (Array.isArray(params.to) ? params.to : [params.to]).map(stripHeaderCrLf).filter(Boolean);
@@ -336,14 +356,18 @@ export async function sendPlatformEmail(params: {
     try {
         if (cfg.provider === "resend") {
             const resend = new Resend(cfg.resendApiKey);
-            const result = await resend.emails.send({
-                from: fromHeader,
-                to: recipients,
-                subject: cleanSubject,
-                html: params.html,
-                text: params.text,
-                replyTo: cleanReplyTo || undefined,
-            });
+            const result = await withTimeout(
+                resend.emails.send({
+                    from: fromHeader,
+                    to: recipients,
+                    subject: cleanSubject,
+                    html: params.html,
+                    text: params.text,
+                    replyTo: cleanReplyTo || undefined,
+                }),
+                EMAIL_TIMEOUT_MS,
+                "Resend email delivery"
+            );
             if ((result as { error?: { message?: string } })?.error) {
                 return {
                     ok: false,
@@ -360,18 +384,25 @@ export async function sendPlatformEmail(params: {
                 host: cfg.smtpHost,
                 port: cfg.smtpPort,
                 secure: cfg.smtpSecure,
+                connectionTimeout: 10000,
+                greetingTimeout: 10000,
+                socketTimeout: 15000,
                 ...(cfg.smtpUser ? { auth: { user: cfg.smtpUser, pass: cfg.smtpPass } } : {}),
             });
             cachedTransporterKey = key;
         }
-        await cachedTransporter.sendMail({
-            from: fromHeader,
-            to: recipients.join(", "),
-            subject: cleanSubject,
-            html: params.html,
-            text: params.text,
-            ...(cleanReplyTo && cleanReplyTo !== cleanFromEmail ? { replyTo: cleanReplyTo } : {}),
-        });
+        await withTimeout(
+            cachedTransporter.sendMail({
+                from: fromHeader,
+                to: recipients.join(", "),
+                subject: cleanSubject,
+                html: params.html,
+                text: params.text,
+                ...(cleanReplyTo && cleanReplyTo !== cleanFromEmail ? { replyTo: cleanReplyTo } : {}),
+            }),
+            EMAIL_TIMEOUT_MS,
+            "SMTP email delivery"
+        );
         return { ok: true, from: cleanFromEmail };
     } catch (err: unknown) {
         const msg = err instanceof Error ? err.message : "Failed to send email";

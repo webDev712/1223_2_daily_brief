@@ -4,6 +4,7 @@ import { interfaceFetch as fetch } from "@/lib/interfaceRequests";
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import DatePicker, { registerLocale } from "react-datepicker";
 import {
   differenceInCalendarDays,
@@ -50,7 +51,6 @@ import Loader from "@/app/src/components/Loader";
 import SmallLoader from "@/app/src/components/SmallLoader";
 import { useUser } from "@/app/src/components/UserProvider";
 import UserCircle from "@/app/src/components/UserCircle";
-import { sendMessageGlobal } from "@/app/src/components/Chat";
 import ImageUploader from "@/app/src/components/ImageUploader";
 import MentionsHelper from "@/app/src/components/MentionsHelper";
 import InvenassetSupplyPicker, {
@@ -111,10 +111,27 @@ function ClockIcon() {
   );
 }
 
+function CommentIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+      <path
+        d="M15.75 8.625C15.7526 9.6149 15.5213 10.5914 15.075 11.475C14.5458 12.5338 13.7323 13.4244 12.7256 14.047C11.7189 14.6696 10.5588 14.9995 9.375 15C8.3851 15.0026 7.40859 14.7713 6.525 14.325L2.25 15.75L3.675 11.475C3.2287 10.5914 2.99742 9.6149 3 8.625C3.00046 7.4412 3.33039 6.28108 3.95299 5.27439C4.57559 4.2677 5.46618 3.45418 6.525 2.925C7.40859 2.4787 8.3851 2.24742 9.375 2.25H9.75C11.3132 2.33624 12.7898 2.99607 13.8969 4.10313C15.0039 5.21019 15.6638 6.68675 15.75 8.25V8.625Z"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
 export default function ActionTracker() {
   const t = useTranslations("actionTracker");
   const tBrief = useTranslations("DailyBrief");
   const tHeader = useTranslations("Header");
+  const searchParams = useSearchParams();
+  const paramIssueId = searchParams.get("issue_id");
+  const openedParamIssueRef = useRef<string | null>(null);
   const locale = useLocale();
   const isEs = locale.startsWith("es");
   const dateLocale = isEs ? es : enUS;
@@ -155,6 +172,12 @@ export default function ActionTracker() {
 
   const [auditLogData, setAuditLogData] = useState<DailyLogRow[]>([]);
   const [resultsCount, setResultsCount] = useState(0);
+  const [kpiCounts, setKpiCounts] = useState({
+    unset: 0,
+    inProgress: 0,
+    resolved: 0,
+    highSeverity: 0,
+  });
   const [departments, setDepartments] = useState<Department[]>([]);
   const [users, setUsers] = useState<User[]>([]);
 
@@ -308,6 +331,7 @@ export default function ActionTracker() {
   const [rowShowActions, setRowShowActions] = useState<DailyLogRow | null>(null);
   const [actionToAdd, setActionToAdd] = useState("");
   const [actionImage, setActionImage] = useState("");
+  const [reassignToAuthor, setReassignToAuthor] = useState(false);
   const [findingCursor, setFindingCursor] = useState(0);
   const [findingFocused, setFindingFocused] = useState(false);
   const findingTextareaRef = useRef<HTMLTextAreaElement>(null);
@@ -320,7 +344,34 @@ export default function ActionTracker() {
     setMentionedUsers(remainingUsers);
   };
 
-  const sendActionTrackerRow = async (newActionTrackerRow: DailyLogRow | null) => {
+  useEffect(() => {
+    if (!paramIssueId || openedParamIssueRef.current === paramIssueId) return;
+    const found = auditLogData.find((row) => row.id === paramIssueId);
+    if (found) {
+      openedParamIssueRef.current = paramIssueId;
+      setRowShowActions(found);
+      return;
+    }
+    if (loading) return;
+    let cancelled = false;
+    openedParamIssueRef.current = paramIssueId;
+    fetch(`/api/daily_log?issue_id=${encodeURIComponent(paramIssueId)}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!cancelled && data?.rows?.[0]) {
+          setRowShowActions(data.rows[0]);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [paramIssueId, auditLogData, loading]);
+
+  const sendActionTrackerRow = async (
+    newActionTrackerRow: DailyLogRow | null,
+    options?: { reassignToAuthor?: boolean }
+  ) => {
     if (!newActionTrackerRow) {
       return false;
     }
@@ -360,11 +411,17 @@ export default function ActionTracker() {
       };
     }
 
+    const requestBody = {
+      ...(invenasset ? { ...preparedRow, invenasset } : preparedRow),
+      ...(options?.reassignToAuthor ? { reassign_to_author: true } : {}),
+      ...(mentionedUsers.length > 0 ? { mentioned_user_ids: mentionedUsers } : {}),
+    };
+
     setLoading(true);
     const actionTrackerRes = await fetch("/api/daily_log", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(invenasset ? { ...preparedRow, invenasset } : preparedRow),
+      body: JSON.stringify(requestBody),
     }).catch(() => null);
 
     if (!actionTrackerRes?.ok) {
@@ -379,20 +436,7 @@ export default function ActionTracker() {
       return false;
     }
 
-    if (!preparedRow.id && preparedRow.user_id !== user.id) {
-      sendMessageGlobal(
-        {
-          text: t("actionsList.youAreActionOwner", {
-            action: preparedRow.text.slice(0, 20),
-          }),
-          from_user: user.id,
-          to_user: preparedRow.user_id,
-          timestamp: new Date(),
-        },
-        user,
-        users.find((a: User) => a.id === preparedRow.user_id)
-      );
-    }
+    await actionTrackerRes.json().catch(() => null);
 
     if (rowShowActions) {
       setRowShowActions(preparedRow);
@@ -400,22 +444,6 @@ export default function ActionTracker() {
     }
 
     if (mentionedUsers.length > 0) {
-      mentionedUsers.forEach((userId: string) => {
-        if (userId !== user.id) {
-          sendMessageGlobal(
-            {
-              text: t("actionsList.mentionedNotification", {
-                action: preparedRow.text.slice(0, 20),
-              }),
-              from_user: user.id,
-              to_user: userId,
-              timestamp: new Date(),
-            },
-            user,
-            users.find((a: User) => a.id === userId)
-          );
-        }
-      });
       setMentionedUsers([]);
     }
 
@@ -516,6 +544,9 @@ export default function ActionTracker() {
       }
       setAuditLogData(actionLogResult.rows);
       setResultsCount(actionLogResult.count);
+      if (actionLogResult.kpiCounts) {
+        setKpiCounts(actionLogResult.kpiCounts);
+      }
 
       if (departmentsResult && usersResult) {
         const sortedDepartments = departmentsResult
@@ -548,6 +579,9 @@ export default function ActionTracker() {
             if (!active || !fresh?.rows) return;
             setAuditLogData(fresh.rows);
             setResultsCount(fresh.count);
+            if (fresh.kpiCounts) {
+              setKpiCounts(fresh.kpiCounts);
+            }
           })
           .catch(() => {});
       }
@@ -591,7 +625,14 @@ export default function ActionTracker() {
 
   const translatableTexts = useMemo(() => {
     const items: string[] = [];
+    for (const dep of departments) {
+      if (dep.name) items.push(dep.name);
+    }
+    for (const dep of filtersData?.departments ?? []) {
+      if (dep.name) items.push(dep.name);
+    }
     for (const row of auditLogData) {
+      if (row.d_name) items.push(row.d_name);
       if (row.text) items.push(row.text);
     }
     if (rowShowActions?.actions) {
@@ -602,21 +643,15 @@ export default function ActionTracker() {
       }
     }
     return items;
-  }, [auditLogData, rowShowActions]);
+  }, [auditLogData, departments, filtersData?.departments, rowShowActions]);
 
   const tr = useTextTranslations(translatableTexts);
 
   const canEditTracker = user.permissions.edit_action_tracker === true;
-  const unsetCount = auditLogData.filter((row) => row.status === "Unset").length;
-  const inProgressCount = auditLogData.filter(
-    (row) => row.status === "In progress"
-  ).length;
-  const resolvedCount = auditLogData.filter(
-    (row) => row.status === "Resolved"
-  ).length;
-  const highSeverityCount = auditLogData.filter(
-    (row) => row.severity === "High"
-  ).length;
+  const unsetCount = kpiCounts.unset;
+  const inProgressCount = kpiCounts.inProgress;
+  const resolvedCount = kpiCounts.resolved;
+  const highSeverityCount = kpiCounts.highSeverity;
 
   const isSubmitDisabled =
     !auditLogRowToAdd.department_id ||
@@ -676,8 +711,8 @@ export default function ActionTracker() {
               onClick={() => {
                 setPage(1);
                 setFilters((prev) => ({
-                  ...defaultFilters,
-                  status: prev.status === "Unset" ? "" : "Unset",
+                  ...prev,
+                  status: prev.status.toLowerCase() === "unset" ? "" : "Unset",
                 }));
               }}
             >
@@ -705,9 +740,9 @@ export default function ActionTracker() {
               onClick={() => {
                 setPage(1);
                 setFilters((prev) => ({
-                  ...defaultFilters,
+                  ...prev,
                   status:
-                    prev.status === "In progress" || prev.status === "In Progress"
+                    prev.status.toLowerCase() === "in progress"
                       ? ""
                       : "In progress",
                 }));
@@ -735,8 +770,8 @@ export default function ActionTracker() {
               onClick={() => {
                 setPage(1);
                 setFilters((prev) => ({
-                  ...defaultFilters,
-                  status: prev.status === "Resolved" ? "" : "Resolved",
+                  ...prev,
+                  status: prev.status.toLowerCase() === "resolved" ? "" : "Resolved",
                 }));
               }}
             >
@@ -762,7 +797,7 @@ export default function ActionTracker() {
               onClick={() => {
                 setPage(1);
                 setFilters((prev) => ({
-                  ...defaultFilters,
+                  ...prev,
                   severity: prev.severity === "High" ? "" : "High",
                 }));
               }}
@@ -884,7 +919,7 @@ export default function ActionTracker() {
                   >
                     <option value="">{t("filters.all")}</option>
                     <option value="Unset">{t("status.unset")}</option>
-                    <option value="In Progress">{t("status.inProgress")}</option>
+                    <option value="In progress">{t("status.inProgress")}</option>
                     <option value="Resolved">{t("status.resolved")}</option>
                   </select>
                 </div>
@@ -925,7 +960,7 @@ export default function ActionTracker() {
                         value={department.id}
                         key={`department_${department.id}`}
                       >
-                        {capitalize(department.name)}
+                        {capitalize(tr(department.name))}
                       </option>
                     ))}
                   </select>
@@ -990,9 +1025,8 @@ export default function ActionTracker() {
                     <span className={styles.overline}>{t("table.date")}</span>
                     <span className={styles.overline}>{t("table.employee")}</span>
                     <span className={styles.overline}>
-                      {t("table.departmentImpacted")}
+                      {t("table.beforeDepartment")} / {t("table.shift")}
                     </span>
-                    <span className={styles.overline}>{t("table.shift")}</span>
                     <span className={styles.overline}>{t("table.category")}</span>
                     <span className={`${styles.overline} ${styles.overlineCenter}`}>
                       {t("table.severity")}
@@ -1056,9 +1090,9 @@ export default function ActionTracker() {
                           </span>
                         </div>
 
-                        <div>
+                        <div className={styles.deptCell}>
                           <span className={styles.mobileLabel}>
-                            {t("table.departmentImpacted")}
+                            {t("table.beforeDepartment")} / {t("table.shift")}
                           </span>
                           <Link
                             className={styles.deptLink}
@@ -1076,13 +1110,11 @@ export default function ActionTracker() {
                             }department_id=${row.brief_department_id ?? row.department_id}`}
                             style={{ color: getColorsFromName(row.d_name ?? "").dark }}
                           >
-                            {row.d_name}
+                            {tr(row.d_name)}
                           </Link>
-                        </div>
-
-                        <div className={styles.shiftCell}>
-                          <span className={styles.mobileLabel}>{t("table.shift")}</span>
-                          <span>{row.shift}</span>
+                          {row.shift && row.shift !== "-" && (
+                            <span className={styles.shiftSubtext}>{row.shift}</span>
+                          )}
                         </div>
 
                         <div
@@ -1116,15 +1148,25 @@ export default function ActionTracker() {
                         </div>
 
                         <div className={styles.centerCell}>
-                          <Button
-                            variant="secondary"
-                            size="sm"
-                            onClick={() => setRowShowActions(row)}
-                          >
-                            {`${t("table.showList")}${
-                              row.actions ? ` (${row.actions.length})` : ""
-                            }`}
-                          </Button>
+                          <div>
+                            <span className={styles.mobileLabel}>
+                              {t("table.actions")}
+                            </span>
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              className={styles.commentsBtn}
+                              aria-label={`${t("table.showList")} (${row.actions?.length ?? 0})`}
+                              title={`${t("table.showList")} (${row.actions?.length ?? 0})`}
+                              onClick={() => {
+                                setReassignToAuthor(false);
+                                setRowShowActions(row);
+                              }}
+                            >
+                              <CommentIcon />
+                              <span>{row.actions?.length ?? 0}</span>
+                            </Button>
+                          </div>
                         </div>
 
                         <div className={styles.centerCell}>
@@ -1360,14 +1402,14 @@ export default function ActionTracker() {
                 >
                   {auditLogRowToAdd.id && auditLogRowToAdd.department_id &&
                     !departments.some(dept => dept.id === auditLogRowToAdd.department_id) && (
-                      <option hidden value={auditLogRowToAdd.department_id}>{auditLogRowToAdd.d_name}</option>
+                      <option hidden value={auditLogRowToAdd.department_id}>{tr(auditLogRowToAdd.d_name)}</option>
                     )}
                   {departments.map((department: Department) => (
                     <option
                       value={department.id}
                       key={`add_io_dep_${department.id}`}
                     >
-                      {department.name}
+                      {tr(department.name)}
                     </option>
                   ))}
                 </select>
@@ -1719,11 +1761,22 @@ export default function ActionTracker() {
         </div>
       )}
 
-      {rowShowActions !== null && (
+      {rowShowActions !== null && (() => {
+        const issueAuthorName =
+          rowShowActions.u_name ||
+          users.find((u: User) => u.id === rowShowActions.user_id)?.name ||
+          "";
+        const canReassignToAuthor =
+          Boolean(rowShowActions.assigned_to_user_id) &&
+          rowShowActions.assigned_to_user_id !== rowShowActions.user_id;
+        return (
         <div
           className={styles.modalScrim}
           onClick={(e) => {
-            if (e.target === e.currentTarget) setRowShowActions(null);
+            if (e.target === e.currentTarget) {
+              setRowShowActions(null);
+              setReassignToAuthor(false);
+            }
           }}
           role="dialog"
           aria-modal="true"
@@ -1734,7 +1787,10 @@ export default function ActionTracker() {
               <button
                 type="button"
                 className={styles.closeBtn}
-                onClick={() => setRowShowActions(null)}
+                onClick={() => {
+                  setRowShowActions(null);
+                  setReassignToAuthor(false);
+                }}
                 aria-label={t("actionsList.close")}
               >
                 <CloseIcon />
@@ -1828,18 +1884,50 @@ export default function ActionTracker() {
                         <input
                           type="checkbox"
                           checked={rowShowActions?.date_resolved !== null || false}
-                          onChange={(e) =>
+                          onChange={(e) => {
+                            if (e.target.checked) setReassignToAuthor(false);
+                            const savedRow = auditLogData.find(
+                              (r) => r.id === rowShowActions.id
+                            );
                             setRowShowActions({
                               ...rowShowActions,
                               date_resolved: e.target.checked
                                 ? format(new Date(), "MM-dd-yyyy hh:mm aa")
                                 : null,
-                              status: e.target.checked ? "Resolved" : rowShowActions.status,
-                            })
-                          }
+                              status: e.target.checked
+                                ? "Resolved"
+                                : savedRow?.status ?? rowShowActions.status,
+                            });
+                          }}
                         />
                         <span>{t("actionsList.issueResolved")}</span>
                       </label>
+                      {canReassignToAuthor && (
+                        <label
+                          className={`${styles.resolvedCheckbox} ${
+                            rowShowActions.date_resolved !== null
+                              ? styles.checkboxDisabled
+                              : ""
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            disabled={rowShowActions.date_resolved !== null}
+                            checked={
+                              reassignToAuthor &&
+                              rowShowActions.date_resolved === null
+                            }
+                            onChange={(e) => setReassignToAuthor(e.target.checked)}
+                          />
+                          <span>
+                            {issueAuthorName
+                              ? t("actionsList.reassignToAuthorNamed", {
+                                  name: issueAuthorName,
+                                })
+                              : t("actionsList.reassignToAuthor")}
+                          </span>
+                        </label>
+                      )}
                     </div>
                     <Button
                       variant="primary"
@@ -1848,41 +1936,48 @@ export default function ActionTracker() {
                       onClick={async () => {
                         if (!actionToAdd.trim() && !actionImage) return;
                         const trimmedText = actionToAdd.trim();
-                        const result = await sendActionTrackerRow({
-                          ...rowShowActions,
-                          actions: [
-                            ...(rowShowActions.actions ?? []),
-                            {
-                              id: safeUUID(),
-                              text:
-                                (trimmedText || (actionImage ? "" : t("actionsList.noDescription"))) +
-                                actionImage,
-                              date: new Date().toISOString(),
-                              user_id: user.id,
-                            },
-                          ],
-                        });
+                        const shouldReassign =
+                          reassignToAuthor &&
+                          canReassignToAuthor &&
+                          rowShowActions.date_resolved === null;
+                        const result = await sendActionTrackerRow(
+                          {
+                            ...rowShowActions,
+                            ...(shouldReassign
+                              ? {
+                                  assigned_to_user_id: rowShowActions.user_id,
+                                  assigned_to_name:
+                                    issueAuthorName || rowShowActions.u_name || null,
+                                }
+                              : {}),
+                            actions: [
+                              ...(rowShowActions.actions ?? []),
+                              {
+                                id: safeUUID(),
+                                text:
+                                  (trimmedText ||
+                                    (actionImage ? "" : t("actionsList.noDescription"))) +
+                                  actionImage,
+                                date: new Date().toISOString(),
+                                user_id: user.id,
+                              },
+                            ],
+                          },
+                          { reassignToAuthor: shouldReassign }
+                        );
                         if (result === true) {
                           setActionImage("");
                           setActionToAdd("");
-                        }
-                        if (result === true && user.id !== rowShowActions.user_id) {
-                          sendMessageGlobal(
-                            {
-                              text: t("actionsList.notification", {
-                                issue: rowShowActions.text.slice(0, 10),
-                                action: trimmedText || t("actionsList.addedImage"),
-                              }),
-                              from_user: user.id,
-                              to_user: rowShowActions.user_id,
-                              timestamp: new Date(),
-                            },
-                            user,
-                            users.find(
-                              (a: User) => a.id === rowShowActions.user_id
-                            ),
-                            t("toast.ownerNotified")
-                          );
+                          setReassignToAuthor(false);
+                          if (user.id !== rowShowActions.user_id) {
+                            toast.success(
+                              t(
+                                shouldReassign
+                                  ? "toast.ownerReassigned"
+                                  : "toast.ownerNotified"
+                              )
+                            );
+                          }
                         }
                       }}
                     >
@@ -1893,7 +1988,8 @@ export default function ActionTracker() {
               )}
           </div>
         </div>
-      )}
+        );
+      })()}
 
       <Modal
         open={showDelete}

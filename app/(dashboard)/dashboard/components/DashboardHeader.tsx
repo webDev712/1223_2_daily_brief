@@ -1,11 +1,12 @@
 import UserCircle from "@/app/src/components/UserCircle";
 import VideoGuide from "@/app/src/components/VideoGuide";
 import { Company, Department, Finding, SavedBrief, User } from "@/lib/types";
-import { Dispatch, SetStateAction, useEffect, useState } from "react";
+import { Dispatch, SetStateAction, useEffect, useMemo, useState } from "react";
 import { _Translator } from "next-intl";
 import format from "date-fns/format";
 import { enUS, es } from "date-fns/locale";
 import capitalize from "@/lib/text";
+import { useTextTranslations } from "@/app/src/hooks/useTextTranslations";
 import { hasDepartmentEmployees } from "../dashboardActivity";
 import './css/DashboardHeader.css';
 
@@ -26,12 +27,14 @@ interface DashboardHeaderProps {
 }
 
 const DashboardHeader = ({company, filters, setFilters, departments, user, t, locale = "en", reload, briefs, fs, fs_high, fs_moderate, updating}: DashboardHeaderProps) => {
-    if (!company || !filters || !setFilters || !departments || !user || !t) return (<div></div>)
+    const departmentNames = useMemo(() => (departments ?? []).map((dep) => dep.name), [departments]);
+    const tr = useTextTranslations(departmentNames);
     const [filtersLocal, setFiltersLocal] = useState<{department: string[]}>({ 
-        department: departments.filter((dep: Department) => dep.is_main && dep.id).map((dep: Department) => dep.id) });
-    useEffect(() => {setFilters(filtersLocal);}, [])
+        department: (departments ?? []).filter((dep: Department) => dep.is_main && dep.id).map((dep: Department) => dep.id) });
+    useEffect(() => {if (setFilters) setFilters(filtersLocal);}, [])
     const [depNameFilter, setDepNameFilter] = useState("");
     const [showOptions, setShowOptions] = useState(false);
+    if (!company || !filters || !setFilters || !departments || !user || !t) return (<div></div>)
     const toggleFiltersDep = (value: string) => {
         if (filtersLocal.department.some((dep: string) => dep === value))
             setFiltersLocal(prev => {return {...prev, department: prev.department.filter((dep: string) => dep !== value)}})
@@ -70,7 +73,7 @@ const DashboardHeader = ({company, filters, setFilters, departments, user, t, lo
                     {(() => {
                         let result = t("header.all_departments");
                         if (filters.department.length > 1) result = t("header.departments_count", { count: filters.department.length });
-                        else result = capitalize(departments.find((dep: Department) => dep.id === filters.department[0])?.name ?? t("header.no_departments"))
+                        else result = capitalize(tr(departments.find((dep: Department) => dep.id === filters.department[0])?.name) || t("header.no_departments"))
                         if (filters.department.length === departments.filter((dep: Department) => dep.is_main).length) result = t("header.all_departments")
                         return result;
                     })()}
@@ -92,19 +95,19 @@ const DashboardHeader = ({company, filters, setFilters, departments, user, t, lo
                             const depBrief = briefs.find((b: SavedBrief) => b.department_id === dep.id);
                             const alerts = (depBrief?.findings?.filter((f: Finding) => f.type === 'high') || []).length
                             const alertsStr = t("header.alerts_count", { count: alerts })
-                            if (dep.is_main && (depNameFilter === "" || dep.name.toLowerCase().includes(depNameFilter.toLowerCase())))
+                            if (dep.is_main && (depNameFilter === "" || dep.name.toLowerCase().includes(depNameFilter.toLowerCase()) || tr(dep.name).toLowerCase().includes(depNameFilter.toLowerCase())))
                                 return (
                                 <label key={`dashboard_filter_department_${dep.id}`} className={(filtersLocal.department.filter((dep_local: string) => dep_local === dep.id).length > 0 ? "selected " : "") + "option"} onClick={() => {toggleFiltersDep(dep.id)}}>
-                                    <div className={"round-" + (alerts > 1 ? "red" : "orange")}>{dep.name}</div>
+                                    <div className={"round-" + (alerts > 1 ? "red" : "orange")}>{tr(dep.name)}</div>
                                     <div>{alertsStr}</div>
                                 </label>)}) : 
                                 (<div className="no-filtered">{t("header.all_on_track")}</div>)}
                         <span>{t("header.on_track_count", { count: depOnTrack.length })}</span>
                         {depOnTrack.length ? depOnTrack.map((dep: Department) => {
-                            if (dep.is_main && (depNameFilter === "" || dep.name.toLowerCase().includes(depNameFilter.toLowerCase())))
+                            if (dep.is_main && (depNameFilter === "" || dep.name.toLowerCase().includes(depNameFilter.toLowerCase()) || tr(dep.name).toLowerCase().includes(depNameFilter.toLowerCase())))
                                 return (
                                 <label key={`dashboard_filter_department_${dep.id}`} className={(filtersLocal.department.filter((dep_local: string) => dep_local === dep.id).length > 0 ? "selected " : "") + "option"} onClick={() => {toggleFiltersDep(dep.id)}}>
-                                    <div className="round-green">{dep.name}</div>
+                                    <div className="round-green">{tr(dep.name)}</div>
                                     <div>{t("header.on_track")}</div>
                                 </label>)}) :
                                 (<div className="no-filtered">{t("header.all_need_attention")}</div>)}

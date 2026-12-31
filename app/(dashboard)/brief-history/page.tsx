@@ -289,6 +289,30 @@ function BriefHistoryContent() {
     return "incomplete";
   }, [todayString, hasCompletedReport]);
 
+  const translatableTexts = useMemo(() => {
+    const items: string[] = [];
+    for (const d of departments) {
+      if (d.name) items.push(d.name);
+    }
+    for (const brief of rawBriefs) {
+      const dept = getDepartmentName(brief);
+      if (dept && dept !== "-") items.push(dept);
+      for (const r of brief.reports ?? []) {
+        if (r.name) items.push(r.name);
+        if (r.description) items.push(r.description);
+      }
+      for (const f of brief.findings ?? []) {
+        if (f.description) items.push(f.description);
+      }
+      for (const task of brief.tasks ?? []) {
+        if (task.text) items.push(task.text);
+      }
+    }
+    return items;
+  }, [departments, rawBriefs, getDepartmentName]);
+
+  const tr = useTextTranslations(translatableTexts);
+
   const allBriefs = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
     return rawBriefs.filter((b) => {
@@ -312,7 +336,8 @@ function BriefHistoryContent() {
         }
       }
       if (query) {
-        const dept = getDepartmentName(b).toLowerCase();
+        const rawDept = getDepartmentName(b);
+        const dept = `${rawDept} ${tr(rawDept)}`.toLowerCase();
         const people = getPeopleList(b)
           .map((p) => p.name.toLowerCase())
           .join(" ");
@@ -321,40 +346,25 @@ function BriefHistoryContent() {
             ? b.duties.map((d) => d.shift || "").join(" ").toLowerCase()
             : (b.shift || "").toLowerCase();
         const reportsText = (b.reports || [])
-          .map((r) => r.name.toLowerCase())
+          .map((r) => `${r.name} ${tr(r.name)}`.toLowerCase())
           .join(" ");
         const findingsText = (b.findings || [])
-          .map((f) => f.description.toLowerCase())
+          .map((f) => `${f.description} ${tr(f.description)}`.toLowerCase())
           .join(" ");
         const tasksText = (b.tasks || [])
-          .map((task) => task.text.toLowerCase())
+          .map((task) => `${task.text} ${tr(task.text)} ${task.assigned_to_name || ""}`.toLowerCase())
           .join(" ");
         const haystack = `${dept} ${people} ${shiftText} ${reportsText} ${findingsText} ${tasksText}`;
         if (!haystack.includes(query)) return false;
       }
       return true;
     });
-  }, [rawBriefs, selectedDepartment, calendarDepartments, selectedLead, days, dateBounds, searchQuery, leads, getDepartmentName, getPeopleList]);
+  }, [rawBriefs, selectedDepartment, calendarDepartments, selectedLead, days, dateBounds, searchQuery, leads, getDepartmentName, getPeopleList, tr]);
 
   const briefs = useMemo(() => {
     if (!status) return allBriefs;
     return allBriefs.filter((b) => getBriefStatus(b) === status);
   }, [allBriefs, status, getBriefStatus]);
-
-  const translatableTexts = useMemo(() => {
-    const items: string[] = [];
-    for (const brief of briefs) {
-      for (const f of brief.findings ?? []) {
-        if (f.description) items.push(f.description);
-      }
-      for (const task of brief.tasks ?? []) {
-        if (task.text) items.push(task.text);
-      }
-    }
-    return items;
-  }, [briefs]);
-
-  const tr = useTextTranslations(translatableTexts);
 
   const { leadsCount, submittedCount, inProgressCount, incompleteCount, completionRate } = useMemo(() => {
     const ids = new Set<string>();
@@ -494,7 +504,7 @@ function BriefHistoryContent() {
       const st = getBriefStatus(b);
       return [
         csvCell(b.date || ""),
-        csvCell(getDepartmentName(b)),
+        csvCell(tr(getDepartmentName(b))),
         csvCell(shiftText),
         csvCell(peopleText || "-"),
         csvCell(done),
@@ -570,7 +580,7 @@ function BriefHistoryContent() {
           {calendarDepartments.length > 1 && <option value="calendar">{t("calendar_departments", {count: calendarDepartments.length})}</option>}
           {departments.map((d) => (
             <option key={d.id} value={d.id}>
-              {d.name}
+              {tr(d.name)}
             </option>
           ))}
         </select>
@@ -872,7 +882,7 @@ function BriefHistoryContent() {
                         >
                           <div className={styles.deptCell}>
                             <span className={styles.deptName}>
-                              {getDepartmentName(b)}
+                              {tr(getDepartmentName(b))}
                             </span>
                           </div>
 
@@ -1073,7 +1083,7 @@ function BriefHistoryContent() {
                                       </span>
                                       <div className={styles.previewTextBlock}>
                                         <span className={styles.previewTitle}>
-                                          {report.name}
+                                          {tr(report.name)}
                                         </span>
                                         {meta && (
                                           <span className={styles.previewMeta}>
@@ -1134,7 +1144,15 @@ function BriefHistoryContent() {
                                 {t("col_tasks")}
                               </span>
                               {b.tasks && b.tasks.length > 0 ? (
-                                b.tasks.map((task: Task) => (
+                                b.tasks.map((task: Task) => {
+                                  const taskAssignee = task.assigned_to_name
+                                    || (task.assigned_to_user_id ? leads.find((u) => u.id === task.assigned_to_user_id)?.name : "")
+                                    || "";
+                                  const taskMeta = [
+                                    task.task_type,
+                                    taskAssignee ? t("assigned_to", { name: taskAssignee }) : "",
+                                  ].filter(Boolean).join(" · ");
+                                  return (
                                   <div
                                     key={`preview-task-${task.id}`}
                                     className={styles.previewLine}
@@ -1158,12 +1176,15 @@ function BriefHistoryContent() {
                                       >
                                         {tr(task.text)}
                                       </span>
-                                      <span className={styles.previewMeta}>
-                                        {task.task_type}
-                                      </span>
+                                      {taskMeta && (
+                                        <span className={styles.previewMeta}>
+                                          {taskMeta}
+                                        </span>
+                                      )}
                                     </div>
                                   </div>
-                                ))
+                                  );
+                                })
                               ) : (
                                 <span className={styles.previewMeta}>
                                   {t("no_tasks")}
@@ -1241,7 +1262,7 @@ function BriefHistoryContent() {
                           aria-expanded={isExpanded}
                         >
                           <span className={styles.mobileCardTitle}>
-                            {getDepartmentName(b)}
+                            {tr(getDepartmentName(b))}
                           </span>
                           <span
                             className={`${styles.statusCell} ${
@@ -1412,7 +1433,15 @@ function BriefHistoryContent() {
                                 {t("col_tasks")}
                               </span>
                               {b.tasks && b.tasks.length > 0 ? (
-                                b.tasks.map((task: Task) => (
+                                b.tasks.map((task: Task) => {
+                                  const taskAssignee = task.assigned_to_name
+                                    || (task.assigned_to_user_id ? leads.find((u) => u.id === task.assigned_to_user_id)?.name : "")
+                                    || "";
+                                  const taskMeta = [
+                                    task.task_type,
+                                    taskAssignee ? t("assigned_to", { name: taskAssignee }) : "",
+                                  ].filter(Boolean).join(" · ");
+                                  return (
                                   <div
                                     key={`mob-t-${task.id}`}
                                     className={styles.previewLine}
@@ -1436,9 +1465,15 @@ function BriefHistoryContent() {
                                       >
                                         {tr(task.text)}
                                       </span>
+                                      {taskMeta && (
+                                        <span className={styles.previewMeta}>
+                                          {taskMeta}
+                                        </span>
+                                      )}
                                     </div>
                                   </div>
-                                ))
+                                  );
+                                })
                               ) : (
                                 <span className={styles.previewMeta}>
                                   {t("no_tasks")}
@@ -1501,7 +1536,7 @@ function BriefHistoryContent() {
             {calendarDepartments.length > 1 && <option value="calendar">{t("calendar_departments", {count: calendarDepartments.length})}</option>}
             {departments.map((d) => (
               <option key={d.id} value={d.id}>
-                {d.name}
+                {tr(d.name)}
               </option>
             ))}
           </select>
@@ -1561,7 +1596,7 @@ function BriefHistoryContent() {
                     <div className={styles.peopleCell}>
                       {author && <UserCircle user_name={author.name} size={20} />}
                       <span className={styles.previewMeta}>
-                        {author ? author.name : t("user_fallback")} · {getDepartmentName(brief)}{" "}
+                        {author ? author.name : t("user_fallback")} · {tr(getDepartmentName(brief))}{" "}
                         {finding.created_at
                           ? format(
                               new Date(finding.created_at),
@@ -1623,7 +1658,7 @@ function BriefHistoryContent() {
               {calendarDepartments.length > 1 && <option value="calendar">{t("calendar_departments", {count: calendarDepartments.length})}</option>}
               {departments.map((d) => (
                 <option key={d.id} value={d.id}>
-                  {d.name}
+                  {tr(d.name)}
                 </option>
               ))}
             </Select>

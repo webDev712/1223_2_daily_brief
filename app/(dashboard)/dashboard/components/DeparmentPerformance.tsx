@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Loader from '@/app/src/components/Loader';
 import { useLocale, useTranslations } from 'next-intl';
 import './css/DepartmentPerformance.css';
 import { differenceInCalendarDays, format, isToday, parse, subDays } from 'date-fns';
 import { enUS, es } from 'date-fns/locale';
 import { Report, SavedBrief } from '@/lib/types';
+import { useTextTranslations } from '@/app/src/hooks/useTextTranslations';
 
 interface BriefExtended extends SavedBrief{
     doneReportsPercent: number;
@@ -44,6 +45,18 @@ const DepartmentPerformance = ({refreshKey = 0}: {refreshKey?: number}) => {
     const [briefs, setBriefs] = useState<SavedBrief[]>();
     const days = Array.from({ length: 7 }, (_, i) => subDays(new Date(), 6 - i));
     const [briefsByDep, setBriefsByDep] = useState<Record<string, BriefsExtended>>();
+    const translatableTexts = useMemo(() => {
+        if (!briefsByDep) return [];
+        const items: string[] = [];
+        for (const [dep, info] of Object.entries(briefsByDep)) {
+            if (dep) items.push(dep);
+            for (const reportName of Object.keys(info.missedReports ?? {})) {
+                if (reportName) items.push(reportName);
+            }
+        }
+        return items;
+    }, [briefsByDep]);
+    const tr = useTextTranslations(translatableTexts);
     useEffect(() => {
         let active = true;
         const load = async () => {
@@ -141,7 +154,7 @@ const DepartmentPerformance = ({refreshKey = 0}: {refreshKey?: number}) => {
                             {Object.keys(briefsByDep).map((dep) => {
                                 return (
                                 <tr key={dep}>
-                                    <td style={{ width: 200 }}>{dep}</td>
+                                    <td style={{ width: 200 }}>{tr(dep)}</td>
                                     {days.map((d) => {
                                         const key = format(d, 'yyyy-MM-dd');
                                         const dayBriefs = briefsByDep[dep].briefs.filter((b) => b.date === key);
@@ -176,8 +189,8 @@ const DepartmentPerformance = ({refreshKey = 0}: {refreshKey?: number}) => {
                             return missed.map(([name, n]) => (
                                 <div key={name} className={'missed-report'}>
                                     <div>
-                                        <b>{dep}</b>
-                                        <div>{name}</div>
+                                        <b>{tr(dep)}</b>
+                                        <div>{tr(name)}</div>
                                     </div>
                                     <div className={n > 3 ? 'red red-background' : 'orange orange-background'}>{t('performance.missed_times', { count: n })}</div>
                                 </div>

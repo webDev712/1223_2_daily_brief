@@ -24,6 +24,7 @@ type Props = {
   leads: User[];
   metricLabels: Record<string, string>;
   weekDays: { full: string; small: string }[];
+  tr?: (text?: string | null) => string;
   onDelete: () => void;
   onChange: (report: Report) => void;
   onAddShift: (slotKey: string) => void;
@@ -32,7 +33,7 @@ type Props = {
 };
 
 export default function ReportModal({
-  report, departmentId, departments, shifts, leads, weekDays, metricLabels, onDelete,
+  report, departmentId, departments, shifts, leads, weekDays, metricLabels, tr = (text) => text ?? "", onDelete,
   onChange, onAddShift, onClose, onSave,
 }: Props) {
   const t = useTranslations("Reports");
@@ -90,7 +91,7 @@ export default function ReportModal({
       open
       mobileSheet
       title={report.id ? t("edit_title") : t("add_title")}
-      subtitle={[department?.name, t("board_update")].filter(Boolean).join(" · ")}
+      subtitle={[department?.name ? tr(department.name) : "", t("board_update")].filter(Boolean).join(" · ")}
       onClose={() => { if (!saving) onClose(); }}
       footer={<>
         <Button className={styles.addCheck} disabled={saving} onClick={addCheck}>
@@ -115,7 +116,7 @@ export default function ReportModal({
         <div className={styles.pair}>
           <Field label={t("field_department")}>
             <Select value={departmentId} onChange={e => changeDepartment(e.target.value)}>
-              {departments.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
+              {departments.map(d => <option key={d.id} value={d.id}>{tr(d.name)}</option>)}
             </Select>
           </Field>
           <Field label={t("field_source")}>
@@ -137,6 +138,28 @@ export default function ReportModal({
             <Field label={t("to")}>
               <Input type="number" value={max}
                 onChange={e => update({ metric_range_to: Number(e.target.value) })} />
+            </Field>
+          </div>
+        )}
+        {(metric === "Metric" || metric === "Count") && (
+          <div className={styles.pair}>
+            <Field label={t("target_from")} helper={t("target_hint")}>
+              <Input
+                type="number"
+                step="any"
+                placeholder="—"
+                value={report.target_from ?? ""}
+                onChange={e => update({ target_from: e.target.value === "" ? null : Number(e.target.value) })}
+              />
+            </Field>
+            <Field label={t("target_to")}>
+              <Input
+                type="number"
+                step="any"
+                placeholder="—"
+                value={report.target_to ?? ""}
+                onChange={e => update({ target_to: e.target.value === "" ? null : Number(e.target.value) })}
+              />
             </Field>
           </div>
         )}
@@ -219,7 +242,7 @@ export default function ReportModal({
                 </Field>
               </div>
               <Field label={t("field_employee")}
-                helper={department ? t("shared_hint", { department: department.name }) : undefined}>
+                helper={department ? t("shared_hint", { department: tr(department.name) }) : undefined}>
                 <Select value={slot.holder_id ?? ""} onChange={e => change({ holder_id: e.target.value || null })}>
                   <option value="">{t("any_employee")}</option>
                   {employees.map(lead => <option key={lead.id} value={lead.id}>{lead.name}</option>)}

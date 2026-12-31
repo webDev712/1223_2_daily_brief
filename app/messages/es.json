@@ -273,6 +273,7 @@
     "time_off_cover_open": "Abrir {department}",
     "finding_responsible": "Responsable",
     "task_created_by": "Creada por <privateName>{name}</privateName>",
+    "task_assigned_to": "Asignada a <privateName>{name}</privateName>",
     "report_completed_by": "Completado por <privateName>{name}</privateName>",
     "edit_task": "Editar tarea",
     "save_task": "Guardar",
@@ -311,7 +312,23 @@
     "carry_over_note": "Entrégalo o pásalo para mañana con un motivo — se notificará a tu gerente. (pendiente de confirmación)",
     "delete_finding": "Eliminar hallazgo",
     "confirm_delete_finding": "¿Eliminar este hallazgo?",
-    "edit_finding": "Editar hallazgo"
+    "edit_finding": "Editar hallazgo",
+    "view_by_departments": "Por departamentos",
+    "view_by_employees": "Por empleados",
+    "choose_employee": "Elegir empleado",
+    "employee_work_today": "Trabajo de {name} hoy",
+    "employee_shift_title": "Turno de {name}",
+    "group_by_department": "Departamento",
+    "col_department": "DEPARTAMENTO",
+    "department_label": "Departamento",
+    "unassigned_overview": "Reportes sin asignar por departamento",
+    "unassigned_dept_count": "{count, plural, one {# sin asignar} other {# sin asignar}}",
+    "open_department": "Abrir",
+    "join_shift_auto_departments": "También te unirás al turno correspondiente en: {departments}",
+    "join_shift_for_department": "Turno para {department}",
+    "join_shift_dept_prompt": "Aún no estás en turno en {department}",
+    "no_brief_for_employee": "No hay reportes programados para este empleado hoy.",
+    "no_active_shifts_employee": "Aún no ha iniciado turno."
   },
   "Sidebar": {
     "dashboard": "Panel",
@@ -382,6 +399,7 @@
       "reassign": "Reasignar",
       "review": "Revisar",
       "open_brief": "Abrir informe",
+      "open_production": "Abrir Producción",
       "no_holder": "Sin responsable",
       "deadline": "Antes de las {time}",
       "requested_at": "Enviado {time}",
@@ -392,6 +410,7 @@
       "type_overdue": "Reportes vencidos",
       "type_handoff": "Traspaso sin aceptar",
       "type_finding": "Hallazgo sin resolver",
+      "type_ppoh_mention": "Mención en Producción",
       "title_uncovered": "Empleado ausente · {employee}, sin suplente",
       "title_not_started": "El departamento no ha comenzado a trabajar",
       "title_not_closed": "Informe del departamento sin enviar",
@@ -432,7 +451,7 @@
       "departments_started": "Departamentos que han comenzado",
       "departments_review": "Departamentos que requieren atención",
       "department_not_started": "El departamento no ha comenzado a trabajar",
-      "reports_remaining": "{count, plural, one {# reporte sin terminar} other {# reportes sin terminar}}",
+      "reports_remaining": "{count, plural, one {# reporte pendiente} other {# reportes pendientes}}",
       "report_progress_counts": "{completed} hechos · {remaining} pendientes",
       "departments_completed": "{count, plural, one {# departamento completado} other {# departamentos completados}}",
       "started": "iniciados",
@@ -497,7 +516,27 @@
       "high_priority": "{count} de alta prioridad",
       "moderate_priority": "{count} de prioridad media",
       "tasks": "Tareas",
-      "no_tasks": "Sin tareas hoy"
+      "no_tasks": "Sin tareas hoy",
+      "modal_departments_title": "{count} Departamentos",
+      "modal_reports_title": "{count} Reportes",
+      "modal_findings_title": "{count} Hallazgos",
+      "modal_tasks_title": "{count} Tareas",
+      "status_submitted": "Enviado",
+      "status_in_progress": "En progreso",
+      "status_not_started": "Sin iniciar",
+      "status_off": "Sin actividad hoy",
+      "status_no_reports": "Sin reportes",
+      "status_completed": "Completado",
+      "status_remaining": "Pendiente",
+      "status_unassigned": "Sin responsable",
+      "priority_high": "Alta",
+      "priority_moderate": "Media",
+      "resolved": "Resuelto",
+      "open_brief": "Abrir informe",
+      "empty_departments": "No hay departamentos activos hoy.",
+      "empty_reports": "No hay reportes en informes iniciados hoy.",
+      "empty_findings": "No hay hallazgos registrados hoy.",
+      "empty_tasks": "No hay tareas hoy."
     },
     "production_no_data": "No hay datos de producción de SMRT para el {date}.",
     "production_show_available": "Ver datos del {date}",
@@ -674,6 +713,7 @@
     "no_tasks": "No hay tareas en este informe",
     "view_brief": "Ver este informe diario ➯",
     "created_by": "Creado por",
+    "assigned_to": "Asignada a {name}",
     "department": "Departamento",
     "at": "a las",
     "list_of_findings": "Lista de hallazgos",
@@ -745,7 +785,8 @@
     "errors": {
       "invalid_schedule": "Elige al menos un horario con días, turno y plazo válidos.",
       "invalid_assignment": "Elige un empleado activo del departamento asignado o Cualquier empleado.",
-      "metric_conflict": "Un reporte tiene un resultado introducido. No se puede cambiar su métrica. No se ha guardado nada."
+      "metric_conflict": "Un reporte tiene un resultado introducido. No se puede cambiar su métrica. No se ha guardado nada.",
+      "invalid_value": "Ingresa un valor válido."
     },
     "confirm_delete_title": "¿Confirmas que quieres eliminar este reporte?",
     "delete_warning": "Después de eliminarlo <strong>no podrás recuperarlo.</strong>",
@@ -755,6 +796,9 @@
     "add_title": "Ingresa los datos del nuevo reporte:",
     "edit_title": "Editar reporte:",
     "field_metric": "Métrica",
+    "target_from": "Objetivo mín. (opcional)",
+    "target_to": "Objetivo máx. (opcional)",
+    "target_hint": "Los valores fuera de rango se resaltan en rojo y alertan al líder y gerente.",
     "field_name": "Nombre",
     "field_description": "Descripción (opcional)",
     "field_source": "Fuente",
@@ -927,6 +971,10 @@
       "employeeId": "ID de empleado (2 letras XX)",
       "department": "Departamento",
       "noDepartment": "Sin departamento",
+      "smrtEmployee": "Empleado SMRT (KPI de producción)",
+      "smrtEmployeePlaceholder": "Vincular empleado SMRT...",
+      "smrtLinkedTo": "vinculado a {name}",
+      "smrtInactive": "inactivo",
       "submit": "Agregar nuevo usuario"
     },
     "editUser": {
@@ -1140,6 +1188,9 @@
       "closeDetails": "Volver a la lista de empleados",
       "period": "Período",
       "lastMonths": "Últimos {months} meses",
+      "customSixMonths": "Período personalizado de 6 meses",
+      "startDate": "Fecha de inicio",
+      "endDate": "Fecha de fin",
       "employee": "Empleado",
       "department": "Departamento / operación",
       "cases": "Casos",
@@ -1423,10 +1474,10 @@
       "category": "CATEGORÍA",
       "severity": "SEVERIDAD",
       "issueObservation": "PROBLEMA / OBSERVACIÓN",
-      "actions": "ACCIONES",
+      "actions": "COMENTARIOS",
       "daysOpen": "DÍAS ABIERTO",
       "status": "ESTADO",
-      "showList": "Ver lista",
+      "showList": "Comentarios",
       "edit": "Editar",
       "displayedRows": "Mostrando {shown} de {total} filas",
       "back": "< Atrás",
@@ -1465,11 +1516,15 @@
       "resolvedSuccessfully": "-- RESUELTO CON ÉXITO --",
       "addAction": "Agregar acción",
       "issueResolved": "¿Problema resuelto?",
+      "reassignToAuthor": "Reasignar al autor",
+      "reassignToAuthorNamed": "Reasignar al autor ({name})",
       "newActionPlaceholder": "Nueva acción...",
       "defaultUser": "Usuario",
       "notification": "INFO: Este usuario agregó una nueva acción al problema / observación que registraste ({issue}...): {action}",
+      "reassignedNotification": "INFO: Se agregó una nueva acción y se te reasignó el problema / observación ({issue}...): {action}",
       "mentionedNotification": "INFO: Te mencionaron en una acción: \"{action}...\" Abre Seguimiento de acciones para verlo.",
       "youAreActionOwner": "INFO: Fuiste seleccionado como responsable de un problema / observación \"{action}...\" Abre el Seguimiento de Acciones para verlo.",
+      "responsibleAssigned": "INFO: Te asignaron como responsable de \"{action}...\" Abre el Seguimiento de Acciones para verlo.",
       "addedImage": "Imagen agregada",
       "close": "Cerrar",
       "attachmentAlt": "Adjunto",
@@ -1487,12 +1542,14 @@
       "deleted": "Fila del seguimiento de acciones eliminada.",
       "sendRowError": "Error al guardar el registro de seguimiento de acciones.",
       "deleteRowError": "No se pudo eliminar el registro de seguimiento de acciones.",
-      "ownerNotified": "¡Se notificó al responsable sobre la nueva acción!"
+      "ownerNotified": "¡Se notificó al responsable sobre la nueva acción!",
+      "ownerReassigned": "¡El problema / observación fue reasignado al autor y se le notificó!"
     }
   },
   "settings": {
     "tabs": {
       "myProfile": "Mi perfil",
+      "notifications": "Notificaciones",
       "company": "Empresa",
       "dataSecurity": "Datos y seguridad",
       "lists": "Listas",
@@ -1518,6 +1575,10 @@
       "noShifts": "Aún no hay turnos configurados.",
       "autoCloseNote": "La jornada se cierra automáticamente {time} — 15 min después del último turno. Los reportes abiertos quedan como No realizados.",
       "autoCloseFallback": "15 min después de terminar el último turno",
+      "finishTimeTitle": "Hora límite del Daily Brief (notificación)",
+      "finishTimeSubtitle": "Notifica a los gerentes si el Daily Brief de este departamento sigue sin enviarse tras esta hora. Déjalo vacío para usar el fin del último turno.",
+      "finishTimeClear": "Usar fin de turno",
+      "finishTimeSaved": "Hora límite guardada",
       "workingDaysTitle": "Días laborales",
       "workingDaysSubtitle": "Días en los que abre el tablero. Los días libres de la empresa se suman encima.",
       "workingDaysAll": "Abierto todos los días",
@@ -1866,5 +1927,90 @@
     "demoOwnerManager": "Propietario / Gerente",
     "demoSignIn": "Iniciar sesión →",
     "demoFooter": "Entorno de demostración · Prueba los roles de gerente, líder de departamento y líder"
+  },
+  "NotificationSettings": {
+    "channelsTitle": "Canales de notificación",
+    "channelsSubtitle": "Elige cómo recibir alertas. Todas las notificaciones están activas por defecto.",
+    "masterEmailTitle": "Notificaciones por correo",
+    "masterEmailDesc": "Interruptor general para todos los correos enviados a tu dirección.",
+    "masterPushTitle": "Notificaciones push",
+    "masterPushDesc": "Interruptor general para notificaciones push en navegador y móvil.",
+    "employeeSectionTitle": "Notificaciones personales y de equipo",
+    "employeeSectionSubtitle": "Mensajes, @menciones, tus reportes asignados, Action Tracker, traspasos y suplencias.",
+    "managerSectionTitle": "Alertas de gerencia y escalaciones",
+    "managerSectionSubtitle": "Supervisión de plazos vencidos, briefs sin cerrar, casos abiertos en Action Tracker y resúmenes de producción.",
+    "companyRulesTitle": "Reglas y escalaciones de la empresa",
+    "companyRulesSubtitle": "Configura tiempos de recordatorio y umbrales automáticos de escalación para la empresa.",
+    "badgeAllUsers": "Todos los usuarios",
+    "badgeManagers": "Gerentes y Propietario",
+    "badgeCompany": "Política de empresa",
+    "enableAll": "Activar todo",
+    "disableAll": "Desactivar todo",
+    "colEvent": "Notificación",
+    "colEmail": "Correo",
+    "colPush": "Push",
+    "saveChanges": "Guardar cambios",
+    "saving": "Guardando…",
+    "saved": "Preferencias de notificación guardadas",
+    "saveError": "No se pudieron guardar las preferencias",
+    "loadError": "No se pudieron cargar las preferencias",
+    "ruleReportReminder": "Recordatorio antes del límite",
+    "ruleHandoffPending": "Escalación de traspaso sin aceptar",
+    "ruleBriefNotStarted": "Tolerancia de Daily Brief sin iniciar",
+    "ruleAtOverdueDays": "Recordatorio de caso abierto",
+    "ruleMinutesHint": "Minutos (5–240)",
+    "ruleDaysHint": "Días abierto (1–30)",
+    "escalationMatrixTitle": "Escalación por días abierto (Action Tracker)",
+    "escalationMatrixDesc": "Escala automáticamente los casos sin resolver según Estado y Prioridad al superar el límite de días.",
+    "matrixStatus": "Estado",
+    "priorityHigh": "Alta (días)",
+    "priorityMed": "Media (días)",
+    "priorityLow": "Baja (días)",
+    "notifyManagers": "Notificar a gerentes del departamento",
+    "notifyOwner": "Notificar al propietario",
+    "rulePpohDigestTitle": "Resumen diario de Producción < 90%",
+    "rulePpohDigestDesc": "Envía un resumen diario a los gerentes cuando haya registros PPOH por debajo del 90%.",
+    "groups": {
+      "chat_messages": {
+        "title": "Mensajes de chat",
+        "desc": "Mensajes directos 1-a-1 y anuncios grupales del equipo en el chat."
+      },
+      "mentions": {
+        "title": "@Menciones",
+        "desc": "Todas las @menciones en hallazgos de Daily Brief, notas de Production Dashboard y Action Tracker."
+      },
+      "action_tracker": {
+        "title": "Action Tracker",
+        "desc": "Asignaciones como responsable o autor, comentarios, reasignaciones, cierres y recordatorios."
+      },
+      "reports_deadlines": {
+        "title": "Reportes, tareas y plazos",
+        "desc": "Recordatorios antes del límite, plazos vencidos, reportes/tareas asignados y métricas fuera de objetivo."
+      },
+      "handoffs": {
+        "title": "Traspasos de turno",
+        "desc": "Solicitudes de traspaso recibidas, respuestas de aceptación/rechazo y traspasos pendientes."
+      },
+      "time_off_coverage": {
+        "title": "Ausencias y suplencias",
+        "desc": "Cuando se programa, actualiza o cancela tu suplencia por ausencia."
+      },
+      "mgr_briefs_deadlines": {
+        "title": "Daily Briefs y reportes vencidos",
+        "desc": "Daily Briefs sin iniciar o sin completar a tiempo, reportes vencidos y hallazgos de alta prioridad."
+      },
+      "mgr_action_escalations": {
+        "title": "Escalaciones de Action Tracker",
+        "desc": "Casos que superan los límites de días abiertos según Estado × Prioridad."
+      },
+      "mgr_time_off_uncovered": {
+        "title": "Ausencias sin suplente",
+        "desc": "Empleados ausentes con reportes hoy y sin reemplazo asignado."
+      },
+      "mgr_production_digest": {
+        "title": "Resumen de Producción < 90%",
+        "desc": "Resumen diario tras la sincronización SMRT con empleados por debajo del 90%."
+      }
+    }
   }
 }

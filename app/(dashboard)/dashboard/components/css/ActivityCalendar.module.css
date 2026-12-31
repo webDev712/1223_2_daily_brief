@@ -236,19 +236,117 @@
   gap: 12px;
 }
 
-.metrics > div {
+.metrics > div,
+.metricButton {
   display: flex;
   flex-direction: column;
   gap: 2px;
+  width: 100%;
   min-width: 0;
   min-height: 86px;
   padding: 12px 14px;
+  border: 1px solid transparent;
   border-radius: var(--db-radius-md);
   background-color: var(--db-bg-muted);
   color: var(--db-text-secondary);
+  font-family: var(--db-font-sans);
   font-size: 11px;
   line-height: 17px;
+  text-align: left;
   overflow-wrap: anywhere;
+  box-sizing: border-box;
+}
+
+.metricButton {
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.metricButton:hover {
+  border-color: var(--db-border-strong);
+  background-color: var(--db-bg-surface);
+}
+
+.metricButton:focus-visible {
+  outline: 2px solid var(--db-brand);
+  outline-offset: 2px;
+}
+
+.modalList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.modalItem,
+.modalItemLink {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  border: 1px solid var(--db-border-subtle);
+  border-radius: var(--db-radius-md);
+  background-color: var(--db-bg-surface);
+  color: inherit;
+  text-decoration: none;
+}
+
+.modalItemLink:hover {
+  border-color: var(--db-border-strong);
+  background-color: var(--db-bg-page);
+}
+
+.modalItemTop {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.modalItemTitle,
+.modalItemTitleLink {
+  color: var(--db-text-primary);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 19px;
+  overflow-wrap: anywhere;
+}
+
+.modalItemTitleLink {
+  text-decoration: none;
+}
+
+.modalItemTitleLink:hover {
+  color: var(--db-brand);
+}
+
+.modalItemMeta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  color: var(--db-text-secondary);
+  font-size: 11.5px;
+  line-height: 17px;
+}
+
+.modalOpenLink {
+  margin-left: auto;
+  color: var(--db-brand);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.modalOpenLink:hover {
+  text-decoration: underline;
+}
+
+.modalEmpty {
+  margin: 0;
+  padding: 20px 8px;
+  text-align: center;
+  color: var(--db-text-muted);
+  font-size: 13px;
 }
 
 .metrics strong {
@@ -573,7 +671,8 @@ a.departmentRow:hover,
     min-height: 44px;
   }
 
-  .metrics > div {
+  .metrics > div,
+  .metricButton {
     min-height: 60px;
     padding: 10px 8px;
   }

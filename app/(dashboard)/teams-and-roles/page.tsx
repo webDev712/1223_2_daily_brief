@@ -2,7 +2,8 @@
 /** OLD VERSION */
 import { interfaceFetch as fetch } from "@/lib/interfaceRequests";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { format } from "date-fns";
@@ -34,10 +35,18 @@ import generatePhoneNumber from "@/lib/phone";
 import { getPermissions } from "@/lib/config";
 import capitalize, { randomEmployeeID } from "@/lib/text";
 import BotConnectTab from "./BotConnectTab";
+import { useTextTranslations } from "@/app/src/hooks/useTextTranslations";
 import styles from "./teamsAndRoles.module.css";
 
 type ActiveTab = "team" | "roles" | "bots";
 type StatusFilter = "active" | "all" | "archived";
+
+interface SmrtEmployeeOption {
+  id: number;
+  name: string;
+  active: boolean;
+  user_id: string | null;
+}
 
 interface UserFormState {
   email: string;
@@ -46,6 +55,7 @@ interface UserFormState {
   lead_letter: string;
   phone: string;
   department_id: string;
+  smrt_employee_ids: number[];
 }
 
 const EMPTY_USER_FORM: UserFormState = {
@@ -55,6 +65,7 @@ const EMPTY_USER_FORM: UserFormState = {
   lead_letter: "",
   phone: "",
   department_id: "",
+  smrt_employee_ids: [],
 };
 
 function getRoleBadgeTone(roleName: string): "brand" | "purple" | "neutral" {
@@ -76,6 +87,8 @@ export default function TeamsAndRoles() {
   };
   const searchParams = useSearchParams();
   const scrollToId = searchParams.get("scroll_to_id");
+  const openEditFromQuery = searchParams.get("edit") === "1";
+  const editQueryHandledRef = useRef<string | null>(null);
 
   const permissions = useMemo(() => getPermissions() as Permission[], []);
 
@@ -91,6 +104,7 @@ export default function TeamsAndRoles() {
   const [departments, setDepartments] = useState<Department[]>([]);
   const [briefs, setBriefs] = useState<SavedBrief[]>([]);
   const [roles, setRoles] = useState<Role[]>([]);
+  const [smrtEmployees, setSmrtEmployees] = useState<SmrtEmployeeOption[]>([]);
 
   const [selectedPermissionsNewRole, setSelectedPermissionsNewRole] = useState<
     SelectedPermission[]
@@ -143,11 +157,12 @@ export default function TeamsAndRoles() {
         const dateStringFrom = format(daysAgo, "yyyy-MM-dd");
         const dateStringTo = format(new Date(), "yyyy-MM-dd");
 
-        const [briefsRes, usersRes, departmentsRes, rolesRes] = await Promise.all([
+        const [briefsRes, usersRes, departmentsRes, rolesRes, smrtRes] = await Promise.all([
           fetch(`/api/brief_history?date_from=${dateStringFrom}&date_to=${dateStringTo}&sync=false`),
           fetch("/api/users"),
           fetch("/api/departments"),
           fetch("/api/roles"),
+          fetch("/api/users?smrt_employees=true"),
         ]);
 
         if (!active) return;
@@ -196,10 +211,13 @@ export default function TeamsAndRoles() {
         });
 
         if (!active) return;
+        const smrtList: SmrtEmployeeOption[] = smrtRes.ok ? await smrtRes.json() : [];
+        if (!active) return;
         setBriefs(briefsData);
         setUsers(usersData);
         setDepartments(departmentsData);
         setRoles(rolesData);
+        setSmrtEmployees(Array.isArray(smrtList) ? smrtList : []);
       } finally {
         if (active) setLoading(false);
       }
@@ -218,6 +236,20 @@ export default function TeamsAndRoles() {
     const timerSwitch = setTimeout(() => {
       setActiveTab("team");
       if (targetUser.archived) setStatusFilter("all");
+      if (openEditFromQuery && canEditUsers && editQueryHandledRef.current !== scrollToId) {
+        editQueryHandledRef.current = scrollToId;
+        setShowAddUser(false);
+        setUserToEdit({ ...targetUser });
+        setUserForm({
+          email: targetUser.email ?? "",
+          name: targetUser.name ?? "",
+          user_role: targetUser.role_id ? String(targetUser.role_id) : "",
+          lead_letter: targetUser.lead_letter ?? "",
+          phone: targetUser.phone ?? "",
+          department_id: targetUser.department_id ?? "",
+          smrt_employee_ids: targetUser.smrt_employee_ids ?? [],
+        });
+      }
     }, 0);
 
     const timerScroll = setTimeout(() => {
@@ -239,7 +271,7 @@ export default function TeamsAndRoles() {
       clearTimeout(timerHighlight);
       clearTimeout(timerClear);
     };
-  }, [loading, scrollToId, users]);
+  }, [loading, scrollToId, users, openEditFromQuery, canEditUsers]);
 
   const openAddUserModal = () => {
     setUserToEdit(null);
@@ -250,6 +282,7 @@ export default function TeamsAndRoles() {
       lead_letter: randomEmployeeID(),
       phone: "",
       department_id: "",
+      smrt_employee_ids: [],
     });
     setShowAddUser(true);
   };
@@ -264,6 +297,7 @@ export default function TeamsAndRoles() {
       lead_letter: target.lead_letter ?? "",
       phone: target.phone ?? "",
       department_id: target.department_id ?? "",
+      smrt_employee_ids: target.smrt_employee_ids ?? [],
     });
   };
 
@@ -505,6 +539,18 @@ export default function TeamsAndRoles() {
     [users]
   );
 
+  const translatableTexts = useMemo(() => {
+    const items: string[] = [];
+    for (const dep of departments) {
+      if (dep.name) items.push(dep.name);
+    }
+    for (const item of users) {
+      if (item.department) items.push(item.department);
+    }
+    return items;
+  }, [departments, users]);
+  const tr = useTextTranslations(translatableTexts);
+
   const filteredUsers = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
     return users.filter((item) => {
@@ -520,10 +566,11 @@ export default function TeamsAndRoles() {
         item.phone,
         item.user_role,
         item.department,
+        item.department ? tr(item.department) : undefined,
       ];
       return haystacks.some((val) => val?.toLowerCase().includes(query));
     });
-  }, [users, searchQuery, statusFilter, departmentFilter]);
+  }, [users, searchQuery, statusFilter, departmentFilter, tr]);
 
   if (loading) {
     return (
@@ -604,7 +651,7 @@ export default function TeamsAndRoles() {
               <option value="all">{t("v2.allDepartments")}</option>
               {departments.map((dep) => (
                 <option key={dep.id} value={dep.id}>
-                  {dep.name}
+                  {tr(dep.name)}
                 </option>
               ))}
             </Select>
@@ -652,24 +699,26 @@ export default function TeamsAndRoles() {
 
               return (
                 <div key={`user_${user.id}`} id={user.id} className={rowClasses}>
-                  <div className={styles.memberIdentity}>
-                    <UserCircle user_name={user.name} size={36} />
-                    <div className={styles.memberText}>
-                      <div className={styles.memberNameRow}>
-                        <span className={styles.memberName}>{user.name}</span>
-                        <Badge tone={getRoleBadgeTone(user.user_role)}>
-                          {capitalize(user.user_role)}
-                        </Badge>
-                        {user.archived === true && (
-                          <Badge tone="danger">{t("v2.archivedTag")}</Badge>
-                        )}
+                  <Link href={`/employee?id=${user.id}`} className={styles.memberIdentityLink}>
+                    <div className={styles.memberIdentity}>
+                      <UserCircle user_name={user.name} size={36} />
+                      <div className={styles.memberText}>
+                        <div className={styles.memberNameRow}>
+                          <span className={styles.memberName}>{user.name}</span>
+                          <Badge tone={getRoleBadgeTone(user.user_role)}>
+                            {capitalize(user.user_role)}
+                          </Badge>
+                          {user.archived === true && (
+                            <Badge tone="danger">{t("v2.archivedTag")}</Badge>
+                          )}
+                        </div>
+                        <span className={styles.memberMeta}>
+                          {user.email}
+                          {user.phone?.trim() ? ` · ${user.phone}` : ""}
+                        </span>
                       </div>
-                      <span className={styles.memberMeta}>
-                        {user.email}
-                        {user.phone?.trim() ? ` · ${user.phone}` : ""}
-                      </span>
                     </div>
-                  </div>
+                  </Link>
 
                   <div className={styles.inlineEditCell}>
                     <Select
@@ -727,14 +776,14 @@ export default function TeamsAndRoles() {
                       <option value="">{t("addUser.noDepartment")}</option>
                       {user.department_id &&
                         !departments.some((dep) => dep.id === user.department_id) && (
-                          <option value={user.department_id}>{user.department}</option>
+                          <option value={user.department_id}>{tr(user.department)}</option>
                         )}
                       {departments.map((department) => (
                         <option
                           key={`update_department_${user.id}_${department.id}`}
                           value={department.id}
                         >
-                          {department.name}
+                          {tr(department.name)}
                         </option>
                       ))}
                     </Select>
@@ -896,7 +945,7 @@ export default function TeamsAndRoles() {
 
       {activeTab === "bots" && canManageBots && (
         <BotConnectTab
-          departments={departments}
+          departments={departments.map((dep) => ({ ...dep, name: tr(dep.name) }))}
           openCreateSignal={botCreateSignal}
           readOnlyOnly={!isOwner}
           actorName={meUser?.name}
@@ -1119,17 +1168,84 @@ export default function TeamsAndRoles() {
                 {userToEdit?.department_id &&
                   !departments.some((dep) => dep.id === userToEdit.department_id) && (
                     <option value={userToEdit.department_id}>
-                      {userToEdit.department}
+                      {tr(userToEdit.department)}
                     </option>
                   )}
                 {departments.map((dep) => (
                   <option key={`department_${dep.id}`} value={dep.id}>
-                    {dep.name}
+                    {tr(dep.name)}
                   </option>
                 ))}
               </Select>
             </Field>
           </div>
+
+          {smrtEmployees.length > 0 && (
+            <Field label={t("addUser.smrtEmployee")}>
+              <div className={styles.smrtLinkWrap}>
+                {userForm.smrt_employee_ids.length > 0 && (
+                  <div className={styles.smrtChipList}>
+                    {userForm.smrt_employee_ids.map((smrtId) => {
+                      const matched = smrtEmployees.find((item) => item.id === smrtId);
+                      return (
+                        <span key={smrtId} className={styles.smrtChip}>
+                          <span>{matched ? `${matched.name} (#${matched.id})` : `#${smrtId}`}</span>
+                          <button
+                            type="button"
+                            className={styles.smrtChipRemove}
+                            aria-label="Remove"
+                            onClick={() =>
+                              setUserForm((prev) => ({
+                                ...prev,
+                                smrt_employee_ids: prev.smrt_employee_ids.filter((item) => item !== smrtId),
+                              }))
+                            }
+                          >
+                            ×
+                          </button>
+                        </span>
+                      );
+                    })}
+                  </div>
+                )}
+                <Select
+                  value=""
+                  onChange={(e) => {
+                    if (!e.target.value) return;
+                    const selectedId = Number(e.target.value);
+                    if (!Number.isInteger(selectedId) || selectedId <= 0) return;
+                    setUserForm((prev) => ({
+                      ...prev,
+                      smrt_employee_ids: prev.smrt_employee_ids.includes(selectedId)
+                        ? prev.smrt_employee_ids
+                        : [...prev.smrt_employee_ids, selectedId],
+                    }));
+                  }}
+                >
+                  <option value="">{t("addUser.smrtEmployeePlaceholder")}</option>
+                  {smrtEmployees
+                    .filter((item) => !userForm.smrt_employee_ids.includes(item.id))
+                    .map((item) => {
+                      const linkedUser =
+                        item.user_id && item.user_id !== userToEdit?.id
+                          ? users.find((u) => u.id === item.user_id)
+                          : null;
+                      const suffix = [
+                        !item.active ? t("addUser.smrtInactive") : "",
+                        linkedUser ? t("addUser.smrtLinkedTo", { name: linkedUser.name }) : "",
+                      ]
+                        .filter(Boolean)
+                        .join(" · ");
+                      return (
+                        <option key={`smrt_${item.id}`} value={String(item.id)}>
+                          {item.name} (#{item.id}){suffix ? ` — ${suffix}` : ""}
+                        </option>
+                      );
+                    })}
+                </Select>
+              </div>
+            </Field>
+          )}
         </form>
       </Modal>
 
