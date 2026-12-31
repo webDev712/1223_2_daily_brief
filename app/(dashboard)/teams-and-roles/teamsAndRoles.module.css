@@ -80,6 +80,7 @@
   border-bottom: 1px solid var(--db-border-subtle);
   background-color: var(--db-bg-surface);
   transition: background-color 0.15s ease, box-shadow 0.2s ease;
+  text-decoration: none;
 }
 
 .memberRow:last-child {

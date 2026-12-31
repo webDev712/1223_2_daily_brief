@@ -249,6 +249,7 @@ export interface User {
   company_id: string,
   main_admin_id: string | null,
   timezone: string,
+  created_at: Date | null;
 }
 
 export interface UserForChat extends User {
@@ -345,6 +346,7 @@ export interface ProductionRow {
   efficiency: number,
   notes: string,
   waitingForEndEdit: boolean,
+  user_id: string | null;
 }
 
 export interface Message {

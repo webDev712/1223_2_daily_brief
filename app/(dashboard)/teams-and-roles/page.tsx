@@ -35,6 +35,8 @@ import { getPermissions } from "@/lib/config";
 import capitalize, { randomEmployeeID } from "@/lib/text";
 import BotConnectTab from "./BotConnectTab";
 import styles from "./teamsAndRoles.module.css";
+import Link from "next/link";
+import { isErrorBarRelevantForAxisType } from "recharts/types/state/selectors/axisSelectors";
 
 type ActiveTab = "team" | "roles" | "bots";
 type StatusFilter = "active" | "all" | "archived";
@@ -646,9 +648,9 @@ export default function TeamsAndRoles() {
               ]
                 .filter(Boolean)
                 .join(" ");
-
+              const href = `/employee?id=${user.id}`;
               return (
-                <div key={`user_${user.id}`} id={user.id} className={rowClasses}>
+                <Link key={`user_${user.id}`} id={user.id} className={rowClasses} href={href}>
                   <div className={styles.memberIdentity}>
                     <UserCircle user_name={user.name} size={36} />
                     <div className={styles.memberText}>
@@ -694,13 +696,16 @@ export default function TeamsAndRoles() {
                       <Button
                         variant="primary"
                         size="sm"
-                        onClick={() =>
-                          saveUser({
+                        onClick={(e) =>
+                          {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            saveUser({
                             ...user,
                             department: user.selectedAnotherDepartment
                               ? user.department || ""
                               : user.department_id ?? "",
-                          })
+                          })}
                         }
                       >
                         {t("common.save")}
@@ -739,7 +744,12 @@ export default function TeamsAndRoles() {
                       <Button
                         variant="primary"
                         size="sm"
-                        onClick={() => saveUser(user)}
+                        onClick={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+
+                          saveUser(user);
+                        }}
                       >
                         {t("common.save")}
                       </Button>
@@ -778,7 +788,10 @@ export default function TeamsAndRoles() {
                       <Button
                         variant="secondary"
                         size="sm"
-                        onClick={() => openEditUserModal(user)}
+                        onClick={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          openEditUserModal(user)}}
                       >
                         {t("common.edit")}
                       </Button>
@@ -788,7 +801,9 @@ export default function TeamsAndRoles() {
                         <Button
                           variant="danger"
                           size="sm"
-                          onClick={() => {
+                          onClick={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
                             setUserToDelete(user);
                             setShowConfirmDelete(true);
                           }}
@@ -801,7 +816,10 @@ export default function TeamsAndRoles() {
                         <Button
                           variant="primary"
                           size="sm"
-                          onClick={() => {
+                          onClick={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+
                             setUserToDelete(user);
                             setShowConfirmGiveAccess(true);
                           }}
@@ -810,7 +828,7 @@ export default function TeamsAndRoles() {
                         </Button>
                       )}
                   </div>
-                </div>
+                </Link>
               );
             })
           )}

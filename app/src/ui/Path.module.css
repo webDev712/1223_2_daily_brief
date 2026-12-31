@@ -1,0 +1,21 @@
+.path{
+    display: flex;
+    gap: 3px;
+    color: #4361EE;
+    font-weight: 500;
+    font-size: 12px;
+}
+
+.path div{
+    display: flex;
+    gap: 3px;
+}
+
+.path span{
+    color: #98A2B3;
+    font-weight: 400;
+}
+
+.path div:last-child div{
+    color: #667085;
+}

@@ -93,6 +93,18 @@ function DocumentIcon() {
   );
 }
 
+export function BriefIcon({ size = 16 }) {
+  return (
+    <svg width={size} height={size} viewBox={`0 0 16 16`} fill="none" xmlns="http://www.w3.org/2000/svg">
+      <path d="M10.0003 1.3335H4.00033C3.6467 1.3335 3.30756 1.47397 3.05752 1.72402C2.80747 1.97407 2.66699 2.31321 2.66699 2.66683V13.3335C2.66699 13.6871 2.80747 14.0263 3.05752 14.2763C3.30756 14.5264 3.6467 14.6668 4.00033 14.6668H12.0003C12.3539 14.6668 12.6931 14.5264 12.9431 14.2763C13.1932 14.0263 13.3337 13.6871 13.3337 13.3335V4.66683L10.0003 1.3335Z" strokeWidth="1.66667" stroke-linecap="round" strokeLinejoin="round" stroke="#101828"/>
+      <path d="M9.33301 1.3335V4.00016C9.33301 4.35378 9.47348 4.69292 9.72353 4.94297C9.97358 5.19302 10.3127 5.3335 10.6663 5.3335H13.333" strokeWidth="1.66667" strokeLinecap="round" strokeLinejoin="round" stroke="#101828"/>
+      <path d="M6.66634 6H5.33301" strokeWidth="1.66667" strokeLinecap="round" strokeLinejoin="round" stroke="#101828"/>
+      <path d="M10.6663 8.6665H5.33301" strokeWidth="1.66667" strokeLinecap="round" strokeLinejoin="round" stroke="#101828"/>
+      <path d="M10.6663 11.3335H5.33301" strokeWidth="1.66667" strokeLinecap="round" strokeLinejoin="round" stroke="#101828"/>
+    </svg>
+  )
+}
+
 function AlertIcon({ size = 16 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 18 18" fill="none" aria-hidden="true">
@@ -109,7 +121,7 @@ function AlertIcon({ size = 16 }: { size?: number }) {
   );
 }
 
-function ChevronIcon({ down = false }: { down?: boolean }) {
+export function ChevronIcon({ down = false }: { down?: boolean }) {
   return (
     <svg
       width="14"

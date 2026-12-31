@@ -1,0 +1,15 @@
+import styles from './Path.module.css';
+
+export default function Path({path_string}: {path_string: string[]}) {
+    return (
+        <div className={styles.path}>
+            {path_string[0]}
+            {path_string.slice(1).map(step => {
+                return (<div key={step}>
+                    <span>/</span>
+                    <div>{step}</div>
+                </div>)
+            })}
+        </div>
+    )
+}
